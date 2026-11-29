@@ -4874,10 +4874,32 @@ function parseLooseDate(str){
     if(mon){ let y=m[3]; if(y.length===2)y='20'+y; const v=validYmd(y,mon,m[1]); if(v) return v; } }
   return '';
 }
-function biggestAmount(text){
-  const nums = (text.match(/(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*\.?[0-9]{0,2})/gi)||[])
-    .map(x=>parseFloat(x.replace(/[^0-9.]/g,''))).filter(n=>!isNaN(n) && n>=1);
-  return nums.length ? Math.max(...nums) : '';
+function moneyAmounts(text){
+  // 1,35,110 or 1,35,110.00 (comma-grouped) OR 135110.00 (plain with paise).
+  // A bare run like a 10-digit phone number has neither and is ignored.
+  const out = [];
+  const re = /((?:\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?)|(?:\d+\.\d{2}))/g;
+  let m; while((m = re.exec(text))){ const n = parseFloat(m[1].replace(/,/g,'')); if(!isNaN(n) && n >= 1) out.push(n); }
+  return out;
+}
+function biggestAmount(text){ const a = moneyAmounts(text); return a.length ? Math.max(...a) : ''; }
+
+// Reads a label/value pair whether the value sits after the label on the same
+// line or on a following line - the Tally layout puts "Invoice No." in one
+// cell and the number in the cell below, which OCR returns as separate lines.
+function labelValue(lines, labelRe, valueRe, valid){
+  valid = valid || (function(){ return true; });
+  const gflags = valueRe.flags.indexOf('g') >= 0 ? valueRe.flags : valueRe.flags + 'g';
+  for(let i=0;i<lines.length;i++){
+    if(!labelRe.test(lines[i])) continue;
+    const segs = [ lines[i].replace(labelRe,' ') ];
+    for(let j=i+1;j<Math.min(i+3,lines.length);j++) segs.push(lines[j]);
+    for(const seg of segs){
+      const re = new RegExp(valueRe.source, gflags);
+      let m; while((m = re.exec(seg))){ const v = (m[1]||m[0]).trim(); if(valid(v)) return v; }
+    }
+  }
+  return '';
 }
 function extractInvoiceFields(text){
   const flat = text.replace(/[ \t]+/g,' ');
@@ -4885,11 +4907,19 @@ function extractInvoiceFields(text){
   const out = { invoiceNo:'', invoiceDate:'', vendorName:'', invoiceValue:'', itemType:'',
                 itemsDescription:'', serialNumbers:'', billedToText:'', billedToCompanyId:'' };
 
-  let m = flat.match(/(?:tax\s*invoice|invoice|inv|bill)\s*(?:no|number|#|:)\.?\s*[:#-]?\s*([A-Za-z0-9][A-Za-z0-9\/_\-]{2,})/i);
+  let m = flat.match(/(?:tax\s*invoice|invoice|inv|bill)\s*(?:no|number|#)\.?\s*[:#-]\s*([A-Za-z0-9][A-Za-z0-9\/_\-]{2,})/i);
   if(m) out.invoiceNo = m[1];
+  if(!out.invoiceNo){
+    // value on the line after "Invoice No." - must carry a digit and a / or -
+    // (e.g. SSC/15-16/9019), so a plain word like "Dated" is not taken.
+    const iv = labelValue(lines, /invoice\s*no\.?/i, /([A-Za-z0-9][A-Za-z0-9\/_\-]{3,})/,
+      function(v){ return /\d/.test(v) && /[\/\-]/.test(v); });
+    if(iv) out.invoiceNo = iv;
+  }
 
-  m = flat.match(/(?:invoice\s*date|dated|date)\s*[:#-]?\s*([0-9]{1,2}[\/\-.][0-9]{1,2}[\/\-.][0-9]{2,4}|[0-9]{1,2}\s*[A-Za-z]{3,9}\s*[0-9]{2,4})/i);
-  out.invoiceDate = parseLooseDate(m ? m[1] : '') || parseLooseDate(flat);
+  const dv = labelValue(lines, /(?:invoice\s*date|dated|date)/i, /([0-9]{1,2}[\/\-.\s][A-Za-z0-9]{2,9}[\/\-.\s][0-9]{2,4})/,
+      function(v){ return parseLooseDate(v) !== ''; });
+  out.invoiceDate = parseLooseDate(dv) || parseLooseDate(flat);
 
   const totalLine = lines.find(l=>/(grand\s*total|amount\s*payable|invoice\s*value|net\s*payable|total\s*amount)/i.test(l));
   out.invoiceValue = (totalLine && biggestAmount(totalLine)) || biggestAmount(flat) || '';
@@ -4907,7 +4937,10 @@ function extractInvoiceFields(text){
   const descLines = lines.filter(l=>/\d/.test(l) && l.length>8 && !/gstin|^total|invoice|phone|email|www\.|bank|ifsc/i.test(l));
   out.itemsDescription = (descLines.slice(0,8).join('\n') || lines.slice(0,10).join('\n')).slice(0,600);
 
-  const vend = lines.slice(0,8).find(l=> l.length>4 && !/tax\s*invoice|^invoice|gstin|^bill|^date|^to\b/i.test(l));
+  const bizRe = /(computer|system|tech|solution|enterpris|trader|electronic|infotech|pvt|ltd|llp|corporat|associat|service|sales|\bco\b|industr|& sons|and sons|marketing|distribut|digital|peripheral|network)/i;
+  const skipRe = /tax\s*invoice|^invoice$|gstin|^bill|^date|^to\b|buyer|delivery|despatch|terms|mode|reference|order|destination|supplier|e-?mail|phone|^cash$/i;
+  let vend = lines.slice(0,10).find(l=> l.length>5 && l.length<60 && bizRe.test(l) && !skipRe.test(l));
+  if(!vend) vend = lines.slice(0,8).find(l=> l.length>4 && !skipRe.test(l));
   out.vendorName = vend ? vend.replace(/[^A-Za-z0-9&.,()\- ]/g,'').trim() : '';
 
   const low = flat.toLowerCase();
@@ -4921,7 +4954,12 @@ function extractInvoiceFields(text){
     if(score>bestScore){ bestScore=score; best=c; }
   });
   if(best){ out.billedToCompanyId=best.id; out.billedToText=best.name; }
-  if(!out.billedToText){ const bt = lines.find(l=>/bill(ed)?\s*to|buyer|consignee/i.test(l)); if(bt) out.billedToText = bt.replace(/.*?(bill(ed)?\s*to|buyer|consignee)\s*[:#-]?\s*/i,'').slice(0,80); }
+  if(!out.billedToText){
+    const bt = lines.find(l=>/bill(ed)?\s*to|buyer|consignee/i.test(l));
+    let v = bt ? bt.replace(/.*?(bill(ed)?\s*to|buyer|consignee)\s*[:#-]?\s*/i,'').slice(0,80).trim() : '';
+    if(/^cash$/i.test(v)) v = '';   // cash sale - no group company billed
+    out.billedToText = v;
+  }
 
   return out;
 }
