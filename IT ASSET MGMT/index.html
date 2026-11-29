@@ -4852,13 +4852,26 @@ async function ocrFile(file){
 }
 
 /* ---------- field extraction (best-effort heuristics) ---------- */
+// Build an ISO date only if the parts are a real calendar date in a sane year.
+// OCR routinely mangles numbers, and an out-of-range value like "9019-16-15"
+// would be rejected by the database and fail the whole insert - so anything
+// invalid returns '' and the field is simply left blank for a human to fill.
+function validYmd(y, mo, d){
+  y = +y; mo = +mo; d = +d;
+  if(!(y >= 2000 && y <= 2100)) return '';
+  // tolerate a day/month swap (US-format or an OCR slip) when it disambiguates
+  if(mo > 12 && d <= 12){ const t = mo; mo = d; d = t; }
+  if(!(mo >= 1 && mo <= 12)) return '';
+  if(!(d >= 1 && d <= 31)) return '';
+  return String(y) + '-' + String(mo).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+}
 function parseLooseDate(str){
   if(!str) return '';
   let m = str.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/);
-  if(m){ let [_,d,mo,y]=m; if(y.length===2)y='20'+y; return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0'); }
+  if(m){ let [_,d,mo,y]=m; if(y.length===2)y='20'+y; const v=validYmd(y,mo,d); if(v) return v; }
   m = str.match(/\b(\d{1,2})[\s\-]*([A-Za-z]{3,9})[\s\-,]*(\d{2,4})\b/);
   if(m){ const mon={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12}[m[2].slice(0,3).toLowerCase()];
-    if(mon){ let y=m[3]; if(y.length===2)y='20'+y; return y+'-'+String(mon).padStart(2,'0')+'-'+String(m[1]).padStart(2,'0'); } }
+    if(mon){ let y=m[3]; if(y.length===2)y='20'+y; const v=validYmd(y,mon,m[1]); if(v) return v; } }
   return '';
 }
 function biggestAmount(text){
@@ -4958,7 +4971,7 @@ async function runInvBulk(){
       let text=''; try{ text = await ocrFile(q.file); }catch(err){ text=''; }
       const f = extractInvoiceFields(text||'');
       const payload = {
-        invoice_no:f.invoiceNo||null, invoice_date:f.invoiceDate||null, vendor_name:f.vendorName||null,
+        invoice_no:f.invoiceNo||null, invoice_date:(/^\d{4}-\d{2}-\d{2}$/.test(f.invoiceDate||'')?f.invoiceDate:null), vendor_name:f.vendorName||null,
         billed_to_company_id:f.billedToCompanyId||null, billed_to_text:f.billedToText||null,
         invoice_value: f.invoiceValue===''?null:Number(f.invoiceValue),
         item_type:f.itemType||null, items_description:f.itemsDescription||null,
