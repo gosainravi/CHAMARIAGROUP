@@ -1129,6 +1129,39 @@
   .inv-raw{font-size:11.5px;color:var(--ink-soft);white-space:pre-wrap;max-height:180px;overflow:auto;background:var(--paper);
     border:1px solid var(--line);border-radius:10px;padding:10px;font-family:var(--mono);margin-top:8px;}
   .inv-total-row td{border-top:2px solid var(--line);}
+  /* ---------- Header sort & filter ---------- */
+  thead th.hdr-th{white-space:nowrap;}
+  thead th.sortable:hover{background:var(--accent-soft);}
+  thead th.hdr-th .sort-arrow{margin-left:4px;}
+  .hdr-btn{margin-left:4px;border:1px solid transparent;background:transparent;color:inherit;cursor:pointer;
+    font-size:10px;line-height:1;padding:3px 4px;border-radius:5px;opacity:.55;vertical-align:middle;}
+  .hdr-btn:hover{opacity:1;border-color:var(--line);background:var(--paper);}
+  .hdr-btn.on{opacity:1;background:var(--accent);color:#fff;border-color:var(--accent);}
+  .hdr-menu{position:fixed;z-index:3000;width:270px;max-width:calc(100vw - 16px);background:var(--glass-menu, var(--paper));
+    color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.35);
+    padding:8px;font-size:12.5px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);animation:hdrIn .12s ease;}
+  @keyframes hdrIn{from{opacity:0;transform:translateY(-4px);}to{opacity:1;transform:none;}}
+  .hdr-m-title{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);padding:2px 6px 6px;font-weight:700;}
+  .hdr-m-item{display:block;width:100%;text-align:left;background:none;border:none;color:inherit;padding:7px 8px;border-radius:7px;cursor:pointer;font:inherit;}
+  .hdr-m-item:hover{background:var(--accent-soft);}
+  .hdr-m-item.on{color:var(--accent);font-weight:700;}
+  .hdr-m-sep{height:1px;background:var(--line);margin:6px 2px;}
+  .hdr-m-search{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;margin-bottom:4px;}
+  .hdr-m-list{max-height:230px;overflow:auto;border:1px solid var(--line-soft, var(--line));border-radius:8px;padding:2px 0;}
+  .hdr-m-val{display:flex;align-items:center;gap:7px;padding:5px 8px;cursor:pointer;border-radius:6px;}
+  .hdr-m-val:hover{background:var(--accent-soft);}
+  .hdr-m-val span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .hdr-m-val small{color:var(--ink-faint, var(--ink-soft));font-family:var(--mono);font-size:10.5px;}
+  .hdr-m-val.all{font-weight:600;}
+  .hdr-m-more{padding:6px 8px;color:var(--ink-soft);font-size:11.5px;font-style:italic;}
+  .hdr-m-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:8px;}
+  .hdr-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;}
+  .hdr-chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;padding:4px 6px 4px 10px;border-radius:999px;
+    background:var(--accent-soft);border:1px solid var(--accent);color:var(--ink);max-width:340px;}
+  .hdr-chip.sort{border-style:dashed;}
+  .hdr-chip button{border:none;background:transparent;color:inherit;cursor:pointer;font-size:11px;padding:0 3px;opacity:.7;}
+  .hdr-chip button:hover{opacity:1;}
+  .hdr-clear-all{border:none;background:none;color:var(--accent);cursor:pointer;font-size:12px;font-weight:600;padding:2px 6px;}
 </style>
 </head>
 <body>
@@ -1502,20 +1535,21 @@
       </div>
     </div>
     <div class="table-wrap">
+      <div class="hdr-chips" id="assetHdrChips" data-hdrchips="assets" style="display:none;"></div>
       <div class="table-card">
         <div class="scroll-x">
           <table>
             <thead><tr>
               <th style="width:36px;"><input type="checkbox" id="assetSelectAll" title="Select all on this page"></th>
               <th>Sl.No</th>
-              <th class="sortable" data-sort="assetCode">Asset Code<span class="sort-arrow">↕</span></th>
-              <th class="th-invoice">Invoice</th>
-              <th class="sortable" data-sort="companyName">Company<span class="sort-arrow">↕</span></th>
-              <th class="sortable" data-sort="category">Category<span class="sort-arrow">↕</span></th>
-              <th class="sortable" data-sort="model">Equipment<span class="sort-arrow">↕</span></th>
-              <th class="sortable" data-sort="assignedDisplayName">Assigned To<span class="sort-arrow">↕</span></th>
-              <th class="sortable" data-sort="warrantyEnd">Warranty<span class="sort-arrow">↕</span></th>
-              <th>Health</th>
+              <th data-htable="assets" data-hcol="assetCode">Asset Code</th>
+              <th class="th-invoice" data-htable="assets" data-hcol="invoice">Invoice</th>
+              <th data-htable="assets" data-hcol="company">Company</th>
+              <th data-htable="assets" data-hcol="category">Category</th>
+              <th data-htable="assets" data-hcol="equipment">Equipment</th>
+              <th data-htable="assets" data-hcol="assigned">Assigned To</th>
+              <th data-htable="assets" data-hcol="warranty">Warranty</th>
+              <th data-htable="assets" data-hcol="health">Health</th>
               <th>Actions</th>
             </tr></thead>
             <tbody id="assetTableBody"><tr class="empty-row"><td colspan="11"><span class="empty-icon">▤</span>Loading…</td></tr></tbody>
@@ -2074,14 +2108,25 @@
 
     <div id="invStatsRow" class="card-row" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px;"></div>
 
+    <div class="hdr-chips" id="invHdrChips" data-hdrchips="invoices" style="display:none;"></div>
     <div class="table-wrap" id="invListWrap"><div class="table-card"><div class="scroll-x">
       <table>
         <thead><tr>
           <th style="width:36px;"><input type="checkbox" id="invSelectAll" title="Select all shown"></th>
-          <th>Sl.No</th><th>Invoice No.</th><th>Invoice Date</th>
-          <th>Company</th><th>Category</th><th>Equipment</th><th>Serial No.</th>
-          <th>Assigned To</th><th>Location</th><th>Vendor</th><th>Value (incl GST)</th>
-          <th>Invoice</th><th>Status</th><th>Actions</th>
+          <th>Sl.No</th>
+          <th data-htable="invoices" data-hcol="invoiceNo">Invoice No.</th>
+          <th data-htable="invoices" data-hcol="date">Invoice Date</th>
+          <th data-htable="invoices" data-hcol="company">Company</th>
+          <th data-htable="invoices" data-hcol="category">Category</th>
+          <th data-htable="invoices" data-hcol="equipment">Equipment</th>
+          <th data-htable="invoices" data-hcol="serial">Serial No.</th>
+          <th data-htable="invoices" data-hcol="assigned">Assigned To</th>
+          <th data-htable="invoices" data-hcol="location">Location</th>
+          <th data-htable="invoices" data-hcol="vendor">Vendor</th>
+          <th data-htable="invoices" data-hcol="value">Value (incl GST)</th>
+          <th data-htable="invoices" data-hcol="file">Invoice</th>
+          <th data-htable="invoices" data-hcol="status">Status</th>
+          <th>Actions</th>
         </tr></thead>
         <tbody id="invTableBody"><tr class="empty-row"><td colspan="15"><span class="empty-icon">🧾</span>Loading…</td></tr></tbody>
       </table>
@@ -4467,6 +4512,229 @@ function renderDashboard(){
   }
 }
 
+/* ================= HEADER SORT & FILTER (Excel-style) =================
+   Any <th data-htable="T" data-hcol="K"> becomes a sortable, filterable header:
+   click the title to sort (A→Z, Z→A, off), click ▾ for a menu with sort
+   options and a tick-box list of the column's values. Column definitions live
+   in HDR_COLS; each table's render calls hdrFilter / hdrSort. */
+var hdrState = {};   // table -> { sort:{col,dir}|null, filters:{col:Set<string>} }
+var hdrBase  = {};   // table -> rows before header filters (feeds the value lists)
+var hdrRerender = {};
+function hdrOf(t){ return hdrState[t] || (hdrState[t] = { sort:null, filters:{} }); }
+function hdrFmtDate(d){ return d ? new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : ''; }
+function hdrBlank(v){ return v===null || v===undefined || v==='' || v==='—' || (typeof v==='number' && isNaN(v)); }
+
+var HDR_COLS = {
+  assets: function(){ return {
+    assetCode: { label:'Asset Code', value:a=>a.assetCode||'' },
+    invoice:   { label:'Invoice',    value:a=>a.hasInvoice?'Attached':'Not attached' },
+    company:   { label:'Company',    value:a=>a.companyName||'' },
+    category:  { label:'Category',   value:a=>a.category||'' },
+    equipment: { label:'Equipment',  value:a=>[a.brand,a.model].filter(Boolean).join(' ') },
+    assigned:  { label:'Assigned To',value:a=>a.assignedDisplayName||'' },
+    warranty:  { label:'Warranty',   type:'date',
+                 value:a=>{ const s=warrantyStatus(a.warrantyEnd); return s.cls==='wr-soon'?'Expiring within 30 days':s.cls==='wr-none'?'':s.label; },
+                 sortVal:a=>a.warrantyEnd||'' },
+    health:    { label:'Health',     value:a=>a.assetHealth||'' }
+  }; },
+  invoices: function(){ return {
+    invoiceNo: { label:'Invoice No.',   value:r=>r.invoiceNo||'' },
+    date:      { label:'Invoice Date',  type:'date', value:r=>hdrFmtDate(r.invoiceDate), sortVal:r=>r.invoiceDate||'' },
+    company:   { label:'Company',       value:r=>{ const v=invBilledToLabel(r); return v==='—'?'':v; } },
+    category:  { label:'Category',      value:r=>r.itemType||'' },
+    equipment: { label:'Equipment',     value:r=>[r.brand,r.model].filter(Boolean).join(' ') },
+    serial:    { label:'Serial No.',    value:r=>r.serialNumbers||'' },
+    assigned:  { label:'Assigned To',   value:r=>invAssignedLabel(r)||'' },
+    location:  { label:'Location',      value:r=>r.location||'' },
+    vendor:    { label:'Vendor',        value:r=>r.vendorName||'' },
+    value:     { label:'Value (incl GST)', type:'num',
+                 value:r=>(r.invoiceValue===null||r.invoiceValue===undefined||r.invoiceValue==='')?'':fmtMoney(Number(r.invoiceValue)),
+                 sortVal:r=>(r.invoiceValue===null||r.invoiceValue===undefined||r.invoiceValue==='')?'':Number(r.invoiceValue) },
+    file:      { label:'Invoice',       value:r=>r.attachmentPath?'Attached':'Not attached' },
+    status:    { label:'Status',        value:r=>r.movedAssetId?'In Assets':r.status==='verified'?'Verified':'Needs review' }
+  }; }
+};
+
+// rows that pass every header filter (optionally ignoring one column's own filter)
+function hdrFilter(t, rows, exceptCol){
+  const st = hdrOf(t), cols = HDR_COLS[t]();
+  const keys = Object.keys(st.filters).filter(k=>k!==exceptCol && cols[k]);
+  if(!keys.length) return rows;
+  return rows.filter(r=>keys.every(k=>st.filters[k].has(cols[k].value(r))));
+}
+function hdrSort(t, rows){
+  const st = hdrOf(t); if(!st.sort) return rows;
+  const c = HDR_COLS[t]()[st.sort.col]; if(!c) return rows;
+  const get = c.sortVal || c.value, d = st.sort.dir==='asc' ? 1 : -1;
+  return rows.slice().sort((a,b)=>{
+    const va = get(a), vb = get(b), ea = hdrBlank(va), eb = hdrBlank(vb);
+    if(ea || eb) return ea && eb ? 0 : ea ? 1 : -1;          // blanks always last
+    if(c.type==='num') return (va-vb)*d;
+    return String(va).localeCompare(String(vb), 'en', { numeric:true, sensitivity:'base' })*d;
+  });
+}
+function hdrApply(t, rows){ hdrBase[t] = rows; return hdrSort(t, hdrFilter(t, rows)); }
+
+// draw header titles, arrows and the active-filter chips
+function hdrPaint(t){
+  const st = hdrOf(t), cols = HDR_COLS[t]();
+  document.querySelectorAll('th[data-htable="'+t+'"]').forEach(th=>{
+    const k = th.dataset.hcol, c = cols[k]; if(!c) return;
+    const sorted = st.sort && st.sort.col===k, filtered = !!st.filters[k];
+    th.classList.add('sortable','hdr-th');
+    th.classList.toggle('sort-active', !!sorted);
+    th.classList.toggle('hdr-filtered', filtered);
+    th.title = 'Click to sort · ▾ to sort or filter';
+    th.innerHTML = '<span class="hdr-label">'+escapeHtml(c.label)+'</span>'+
+      '<span class="sort-arrow">'+(sorted ? (st.sort.dir==='asc'?'▲':'▼') : '↕')+'</span>'+
+      '<button type="button" class="hdr-btn'+(filtered?' on':'')+'" data-hdrmenu="'+k+'" title="Sort / filter '+escapeHtml(c.label)+'">'+(filtered?'⧩':'▾')+'</button>';
+  });
+  const box = document.getElementById(t==='assets'?'assetHdrChips':'invHdrChips');
+  if(!box) return;
+  const keys = Object.keys(st.filters).filter(k=>cols[k]);
+  if(!keys.length && !st.sort){ box.innerHTML = ''; box.style.display = 'none'; return; }
+  box.style.display = '';
+  box.innerHTML = keys.map(k=>{
+    const vals = [...st.filters[k]].map(v=>v===''?'(Blanks)':v);
+    const txt = vals.length<=2 ? vals.join(', ') : vals.length+' values';
+    return '<span class="hdr-chip">'+escapeHtml(cols[k].label)+': '+escapeHtml(txt)+'<button type="button" data-hdrclear="'+k+'" title="Remove this filter">✕</button></span>';
+  }).join('') +
+  (st.sort && cols[st.sort.col] ? '<span class="hdr-chip sort">Sorted by '+escapeHtml(cols[st.sort.col].label)+' '+(st.sort.dir==='asc'?'▲':'▼')+'<button type="button" data-hdrclear="__sort" title="Remove sorting">✕</button></span>' : '') +
+  '<button type="button" class="hdr-clear-all" data-hdrclear="__all">Clear all</button>';
+}
+
+function hdrSetSort(t, col, dir){
+  const st = hdrOf(t);
+  st.sort = dir ? { col, dir } : null;
+}
+function hdrCycleSort(t, col){
+  const st = hdrOf(t);
+  if(!st.sort || st.sort.col!==col) st.sort = { col, dir:'asc' };
+  else if(st.sort.dir==='asc') st.sort.dir = 'desc';
+  else st.sort = null;
+}
+function hdrRefresh(t){ hdrCloseMenu(); (hdrRerender[t]||function(){})(); }
+
+/* ---------- the drop-down menu ---------- */
+var hdrMenuCtx = null;
+function hdrCloseMenu(){ const m=document.getElementById('hdrMenu'); if(m) m.remove(); hdrMenuCtx = null; }
+function hdrOpenMenu(t, col, anchor){
+  hdrCloseMenu();
+  const c = HDR_COLS[t]()[col]; if(!c) return;
+  const st = hdrOf(t);
+  // values come from the rows the other filters allow, like Excel
+  const rows = hdrFilter(t, hdrBase[t]||[], col);
+  const counts = new Map();
+  rows.forEach(r=>{ const v=c.value(r); counts.set(v,(counts.get(v)||0)+1); });
+  let vals = [...counts.keys()];
+  const sv = c.sortVal ? new Map(rows.map(r=>[c.value(r), c.sortVal(r)])) : null;
+  vals.sort((a,b)=>{
+    if(a==='' || b==='') return a===b?0:a===''?1:-1;
+    if(sv){ const x=sv.get(a), y=sv.get(b); if(c.type==='num') return x-y; return String(x).localeCompare(String(y)); }
+    return a.localeCompare(b,'en',{numeric:true,sensitivity:'base'});
+  });
+  const cur = st.filters[col];
+  const pick = new Set(cur ? [...cur].filter(v=>counts.has(v)) : vals);
+  const [aLab, zLab] = c.type==='num' ? ['Smallest → Largest','Largest → Smallest']
+                     : c.type==='date' ? ['Oldest → Newest','Newest → Oldest'] : ['A → Z','Z → A'];
+  const sorted = st.sort && st.sort.col===col ? st.sort.dir : '';
+  const m = document.createElement('div');
+  m.id = 'hdrMenu'; m.className = 'hdr-menu';
+  m.innerHTML =
+    '<div class="hdr-m-title">'+escapeHtml(c.label)+'</div>'+
+    '<button type="button" class="hdr-m-item'+(sorted==='asc'?' on':'')+'" data-hm="asc">▲ Sort '+aLab+'</button>'+
+    '<button type="button" class="hdr-m-item'+(sorted==='desc'?' on':'')+'" data-hm="desc">▼ Sort '+zLab+'</button>'+
+    (sorted ? '<button type="button" class="hdr-m-item" data-hm="nosort">↕ Remove sorting</button>' : '')+
+    '<div class="hdr-m-sep"></div>'+
+    '<input type="text" class="hdr-m-search" placeholder="Search values…">'+
+    '<label class="hdr-m-val all"><input type="checkbox" data-hall> <span>(Select all)</span></label>'+
+    '<div class="hdr-m-list"></div>'+
+    '<div class="hdr-m-foot">'+
+      '<button type="button" class="btn btn-sm" data-hm="clear"'+(cur?'':' disabled')+'>Clear filter</button>'+
+      '<button type="button" class="btn btn-sm btn-primary" data-hm="ok">OK</button>'+
+    '</div>';
+  document.body.appendChild(m);
+  hdrMenuCtx = { t, col };
+
+  const list = m.querySelector('.hdr-m-list'), search = m.querySelector('.hdr-m-search'), all = m.querySelector('[data-hall]');
+  const LIMIT = 400;
+  let shown = [];
+  function drawList(){
+    const q = search.value.trim().toLowerCase();
+    shown = vals.filter(v=>!q || (v===''?'(blanks)':v.toLowerCase()).includes(q));
+    list.innerHTML = shown.slice(0,LIMIT).map((v,i)=>
+      '<label class="hdr-m-val"><input type="checkbox" data-hv="'+i+'"'+(pick.has(v)?' checked':'')+'> <span>'+
+      (v===''?'<em>(Blanks)</em>':escapeHtml(v))+'</span><small>'+counts.get(v)+'</small></label>').join('') +
+      (shown.length>LIMIT ? '<div class="hdr-m-more">'+(shown.length-LIMIT)+' more — type to narrow the list</div>' : '') +
+      (!shown.length ? '<div class="hdr-m-more">No matching values</div>' : '');
+    syncAll();
+  }
+  function syncAll(){
+    const on = shown.filter(v=>pick.has(v)).length;
+    all.checked = shown.length>0 && on===shown.length;
+    all.indeterminate = on>0 && on<shown.length;
+  }
+  list.addEventListener('change', e=>{
+    const i = e.target.dataset.hv; if(i===undefined) return;
+    const v = shown[+i]; if(e.target.checked) pick.add(v); else pick.delete(v); syncAll();
+  });
+  all.addEventListener('change', ()=>{ shown.forEach(v=>{ if(all.checked) pick.add(v); else pick.delete(v); }); drawList(); });
+  search.addEventListener('input', drawList);
+  search.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); m.querySelector('[data-hm="ok"]').click(); } });
+  drawList();
+
+  m.addEventListener('click', e=>{
+    const b = e.target.closest('[data-hm]'); if(!b) return;
+    const act = b.dataset.hm;
+    if(act==='asc' || act==='desc'){ hdrSetSort(t, col, act); }
+    else if(act==='nosort'){ hdrSetSort(t, col, null); }
+    else if(act==='clear'){ delete st.filters[col]; }
+    else if(act==='ok'){
+      const q = search.value.trim();
+      // with a search typed, OK keeps only the ticked values that match it (Excel does the same)
+      const chosen = q ? shown.filter(v=>pick.has(v)) : vals.filter(v=>pick.has(v));
+      if(!chosen.length){ showToast('Tick at least one value', true); return; }
+      if(chosen.length===vals.length && !q) delete st.filters[col]; else st.filters[col] = new Set(chosen);
+    }
+    hdrRefresh(t);
+  });
+
+  // place under the header button, kept inside the window
+  const r = anchor.getBoundingClientRect();
+  const w = m.offsetWidth, h = m.offsetHeight;
+  let left = Math.min(r.left, window.innerWidth - w - 8); left = Math.max(8, left);
+  let top = r.bottom + 4; if(top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
+  m.style.left = left+'px'; m.style.top = top+'px';
+  setTimeout(()=>search.focus(), 0);
+}
+
+// one set of listeners for every table
+document.addEventListener('click', e=>{
+  const menuBtn = e.target.closest('[data-hdrmenu]');
+  if(menuBtn){
+    e.stopPropagation();
+    const th = menuBtn.closest('th[data-htable]');
+    if(hdrMenuCtx && hdrMenuCtx.t===th.dataset.htable && hdrMenuCtx.col===th.dataset.hcol){ hdrCloseMenu(); return; }
+    hdrOpenMenu(th.dataset.htable, th.dataset.hcol, menuBtn); return;
+  }
+  const clr = e.target.closest('[data-hdrclear]');
+  if(clr){
+    const box = clr.closest('[data-hdrchips]'); if(!box) return;
+    const t = box.dataset.hdrchips, st = hdrOf(t), k = clr.dataset.hdrclear;
+    if(k==='__all'){ st.filters = {}; st.sort = null; }
+    else if(k==='__sort'){ st.sort = null; }
+    else delete st.filters[k];
+    hdrRefresh(t); return;
+  }
+  const th = e.target.closest('th[data-htable]');
+  if(th && !e.target.closest('input')){ hdrCycleSort(th.dataset.htable, th.dataset.hcol); hdrRefresh(th.dataset.htable); return; }
+  if(hdrMenuCtx && !e.target.closest('#hdrMenu')) hdrCloseMenu();
+});
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && hdrMenuCtx) hdrCloseMenu(); });
+window.addEventListener('resize', ()=>{ if(hdrMenuCtx) hdrCloseMenu(); });
+document.addEventListener('scroll', e=>{ if(hdrMenuCtx && !(e.target.closest && e.target.closest('#hdrMenu'))) hdrCloseMenu(); }, true);
+/* ================= END HEADER SORT & FILTER ================= */
+
 /* ================= ASSETS TAB ================= */
 function assetCompareValues(a, b, field){
   const type = ASSET_SORT_TYPES[field] || 'text';
@@ -4523,11 +4791,8 @@ function renderAssets(){
     return hay.includes(q);
   });
 
-  if(assetSortField){
-    const dir = assetSortDir === 'asc' ? 1 : -1;
-    filtered = filtered.slice().sort((a,b)=> assetCompareValues(a,b,assetSortField) * dir);
-  }
-  updateAssetSortHeaders();
+  filtered = hdrApply('assets', filtered);
+  hdrPaint('assets');
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   if(assetCurrentPage > totalPages) assetCurrentPage = totalPages;
@@ -4823,7 +5088,10 @@ function invNorm(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'')
 function invKey(no, vendor){ const n = invNorm(no); return n ? n + '|' + invNorm(vendor) : ''; }
 
 /* ---------- filtering ---------- */
-function invBaseFiltered(){
+// header (column) filters apply on top of the toolbar filters everywhere -
+// tabs, totals, summaries, selection and the Excel export
+function invBaseFiltered(){ return hdrFilter('invoices', invPreHdr()); }
+function invPreHdr(){
   const q = ($('invSearch').value||'').trim().toLowerCase();
   const sf = $('invStatusFilter').value;
   const cf = $('invCompanyFilter').value;
@@ -4873,7 +5141,9 @@ function renderInvoiceRegister(){
   $('invCatTabs').querySelectorAll('[data-invcat]').forEach(b=>b.addEventListener('click',()=>{ invCatTab=b.dataset.invcat; renderInvoiceRegister(); }));
   document.querySelectorAll('.inv-view-btn').forEach(b=>b.classList.toggle('active', b.dataset.invview===invView));
 
-  const rows = invFiltered();
+  hdrBase.invoices = invPreHdr().filter(invCatDef().match);
+  hdrPaint('invoices');
+  const rows = hdrSort('invoices', invFiltered());
   const value = rows.reduce((s,r)=>s+(Number(r.invoiceValue)||0),0);
   const review = rows.filter(r=>r.status==='draft').length;
   const moved = rows.filter(r=>r.movedAssetId).length;
@@ -11959,15 +12229,8 @@ $('assetAssignedFilter').addEventListener('change', ()=>{ assetCurrentPage = 1; 
 $('assetWarrantyFilter').addEventListener('change', ()=>{ assetCurrentPage = 1; renderAssets(); });
 $('assetPrevBtn').addEventListener('click', ()=>{ assetCurrentPage -= 1; renderAssets(); });
 $('assetNextBtn').addEventListener('click', ()=>{ assetCurrentPage += 1; renderAssets(); });
-document.querySelectorAll('#tab-assets th.sortable').forEach(th=>{
-  th.addEventListener('click', ()=>{
-    const field = th.dataset.sort;
-    if(assetSortField === field){ assetSortDir = assetSortDir === 'asc' ? 'desc' : 'asc'; }
-    else { assetSortField = field; assetSortDir = 'asc'; }
-    assetCurrentPage = 1;
-    renderAssets();
-  });
-});
+hdrRerender.assets = ()=>{ assetCurrentPage = 1; renderAssets(); };
+hdrRerender.invoices = ()=>renderInvoiceRegister();
 $('assetExportBtn').addEventListener('click', exportAssetsExcel);
 // Production mode — dangerous reset button removed
 $('assetImportBtn').addEventListener('click', openImportPanel);
