@@ -1129,6 +1129,9 @@
   .inv-raw{font-size:11.5px;color:var(--ink-soft);white-space:pre-wrap;max-height:180px;overflow:auto;background:var(--paper);
     border:1px solid var(--line);border-radius:10px;padding:10px;font-family:var(--mono);margin-top:8px;}
   .inv-total-row td{border-top:2px solid var(--line);}
+  /* two lines of the purchased items, full text on hover */
+  td.inv-desc{font-size:12px;min-width:180px;max-width:260px;line-height:1.4;white-space:normal;}
+  .inv-desc-txt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
   /* ---------- Header sort & filter ---------- */
   thead th.hdr-th{white-space:nowrap;}
   thead th.sortable:hover{background:var(--accent-soft);}
@@ -2119,6 +2122,7 @@
           <th data-htable="invoices" data-hcol="company">Company</th>
           <th data-htable="invoices" data-hcol="category">Category</th>
           <th data-htable="invoices" data-hcol="equipment">Equipment</th>
+          <th data-htable="invoices" data-hcol="description">Description</th>
           <th data-htable="invoices" data-hcol="serial">Serial No.</th>
           <th data-htable="invoices" data-hcol="assigned">Assigned To</th>
           <th data-htable="invoices" data-hcol="location">Location</th>
@@ -2128,7 +2132,7 @@
           <th data-htable="invoices" data-hcol="status">Status</th>
           <th>Actions</th>
         </tr></thead>
-        <tbody id="invTableBody"><tr class="empty-row"><td colspan="15"><span class="empty-icon">🧾</span>Loading…</td></tr></tbody>
+        <tbody id="invTableBody"><tr class="empty-row"><td colspan="16"><span class="empty-icon">🧾</span>Loading…</td></tr></tbody>
       </table>
     </div></div></div>
 
@@ -4543,6 +4547,7 @@ var HDR_COLS = {
     company:   { label:'Company',       value:r=>{ const v=invBilledToLabel(r); return v==='—'?'':v; } },
     category:  { label:'Category',      value:r=>r.itemType||'' },
     equipment: { label:'Equipment',     value:r=>[r.brand,r.model].filter(Boolean).join(' ') },
+    description:{ label:'Description',  value:r=>(r.itemsDescription||'').replace(/\s+/g,' ').trim() },
     serial:    { label:'Serial No.',    value:r=>r.serialNumbers||'' },
     assigned:  { label:'Assigned To',   value:r=>invAssignedLabel(r)||'' },
     location:  { label:'Location',      value:r=>r.location||'' },
@@ -5159,7 +5164,7 @@ function renderInvoiceRegister(){
 
   const body = $('invTableBody');
   if(!rows.length){
-    body.innerHTML = '<tr class="empty-row"><td colspan="15"><span class="empty-icon">\uD83E\uDDFE</span>'+
+    body.innerHTML = '<tr class="empty-row"><td colspan="16"><span class="empty-icon">\uD83E\uDDFE</span>'+
       (invoiceRows.length ? 'No invoice matches these filters.' : 'No invoices yet \u2014 click \u201CAdd invoices\u201D to add files or a whole folder.')+'</td></tr>';
     updateInvBulkUI(); return;
   }
@@ -5179,6 +5184,7 @@ function renderInvoiceRegister(){
       '<td>'+escapeHtml(invBilledToLabel(r))+'</td>'+
       '<td>'+escapeHtml(r.itemType||'\u2014')+'</td>'+
       '<td class="equip-cell"><span class="m1">'+escapeHtml(r.model||r.brand||'\u2014')+'</span>'+(r.brand&&r.model?'<span class="m2">'+escapeHtml(r.brand)+'</span>':'')+'</td>'+
+      '<td class="inv-desc" title="'+escapeHtml(r.itemsDescription||'')+'"><div class="inv-desc-txt">'+(r.itemsDescription ? escapeHtml(r.itemsDescription.replace(/\s+/g,' ').trim()) : '\u2014')+'</div></td>'+
       '<td class="mono" style="font-size:11px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+escapeHtml(r.serialNumbers||'')+'">'+escapeHtml(r.serialNumbers||'\u2014')+'</td>'+
       '<td>'+escapeHtml(invAssignedLabel(r)||'\u2014')+'</td>'+
       '<td style="font-size:12px;">'+escapeHtml(r.location||'\u2014')+'</td>'+
