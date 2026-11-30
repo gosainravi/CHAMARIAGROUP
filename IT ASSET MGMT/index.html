@@ -1129,6 +1129,9 @@
   .inv-raw{font-size:11.5px;color:var(--ink-soft);white-space:pre-wrap;max-height:180px;overflow:auto;background:var(--paper);
     border:1px solid var(--line);border-radius:10px;padding:10px;font-family:var(--mono);margin-top:8px;}
   .inv-total-row td{border-top:2px solid var(--line);}
+  .inv-scroll{overflow:auto;max-height:calc(100vh - 230px);}
+  .inv-scroll thead th{position:sticky;top:0;z-index:2;}
+  #invListWrap .pagination{border-top:1px solid var(--line);}
   /* two lines of the purchased items, full text on hover */
   td.inv-desc{font-size:12px;min-width:180px;max-width:260px;line-height:1.4;white-space:normal;}
   .inv-desc-txt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
@@ -2113,10 +2116,10 @@
     <div id="invStatsRow" class="card-row" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px;"></div>
 
     <div class="hdr-chips" id="invHdrChips" data-hdrchips="invoices" style="display:none;"></div>
-    <div class="table-wrap" id="invListWrap"><div class="table-card"><div class="scroll-x">
+    <div class="table-wrap" id="invListWrap"><div class="table-card"><div class="scroll-x inv-scroll" id="invScroll">
       <table>
         <thead><tr>
-          <th style="width:36px;"><input type="checkbox" id="invSelectAll" title="Select all shown"></th>
+          <th style="width:36px;"><input type="checkbox" id="invSelectAll" title="Select every invoice matching the filters (all pages)"></th>
           <th>Sl.No</th>
           <th data-htable="invoices" data-hcol="invoiceNo">Invoice No.</th>
           <th data-htable="invoices" data-hcol="date">Invoice Date</th>
@@ -2135,7 +2138,20 @@
         </tr></thead>
         <tbody id="invTableBody"><tr class="empty-row"><td colspan="16"><span class="empty-icon">🧾</span>Loading…</td></tr></tbody>
       </table>
-    </div></div></div>
+    </div>
+      <div class="pagination">
+        <span class="page-info" id="invPageInfo"></span>
+        <div class="page-controls">
+          <select class="filter" id="invPageSize" title="Invoices per page" style="padding:5px 8px;font-size:12px;">
+            <option value="25">25 / page</option><option value="50" selected>50 / page</option>
+            <option value="100">100 / page</option><option value="0">All</option>
+          </select>
+          <button class="btn btn-sm" id="invPrevBtn">‹ Prev</button>
+          <span class="page-current" id="invPageCurrent"></span>
+          <button class="btn btn-sm" id="invNextBtn">Next ›</button>
+        </div>
+      </div>
+    </div></div>
 
     <div class="table-wrap" id="invSummaryWrap" style="display:none;"><div class="table-card"><div class="scroll-x">
       <table><thead id="invSumHead"></thead><tbody id="invSumBody"></tbody></table>
@@ -5097,6 +5113,24 @@ function invKey(no, vendor){ const n = invNorm(no); return n ? n + '|' + invNorm
 /* ---------- filtering ---------- */
 // header (column) filters apply on top of the toolbar filters everywhere -
 // tabs, totals, summaries, selection and the Excel export
+var invPage = 1, invPageSig = '';
+// fit the list box into what is left of the window under the toolbar, tabs and totals,
+// so its horizontal scrollbar and the pager are on screen without scrolling the page
+function invFitScroll(){
+  const box = $('invScroll'); if(!box || !box.offsetParent) return;
+  let sp = box.parentElement;
+  while(sp && sp !== document.body){ const o = getComputedStyle(sp).overflowY; if((o==='auto'||o==='scroll') && sp.scrollHeight > sp.clientHeight) break; sp = sp.parentElement; }
+  const doc = !sp || sp === document.body;
+  const viewH = doc ? window.innerHeight : sp.clientHeight;
+  const spTop = doc ? 0 : sp.getBoundingClientRect().top;
+  const scrolled = doc ? (window.scrollY||0) : sp.scrollTop;
+  const top = box.getBoundingClientRect().top - spTop + scrolled;      // position with the page at the top
+  const pager = (box.parentElement.querySelector('.pagination')||{}).offsetHeight || 50;
+  const h = Math.max(320, Math.min(viewH - 24, viewH - top - pager - 28));
+  box.style.maxHeight = h + 'px';
+}
+window.addEventListener('resize', ()=>{ if(typeof invFitScroll==='function') invFitScroll(); });
+function invGoPage(p){ invPage = p; renderInvoiceRegister(); const sc = $('invScroll'); if(sc) sc.scrollTop = 0; }
 function invBaseFiltered(){ return hdrFilter('invoices', invPreHdr()); }
 function invPreHdr(){
   const q = ($('invSearch').value||'').trim().toLowerCase();
@@ -5168,13 +5202,28 @@ function renderInvoiceRegister(){
   $('invSummaryWrap').style.display = invView==='list' ? 'none' : '';
   if(invView !== 'list'){ renderInvSummary(rows); updateInvBulkUI(); return; }
 
+  // pages - the list scrolls inside its own box, so its scrollbars stay on screen
+  const sig = JSON.stringify([$('invSearch').value, $('invStatusFilter').value, $('invCompanyFilter').value, $('invYearFilter').value,
+    invCatTab, hdrOf('invoices').sort, Object.entries(hdrOf('invoices').filters).map(([k,v])=>[k,[...v]])]);
+  if(sig !== invPageSig){ invPageSig = sig; invPage = 1; }
+  const per = Number($('invPageSize').value) || 0;
+  const pages = per ? Math.max(1, Math.ceil(rows.length/per)) : 1;
+  if(invPage > pages) invPage = pages; if(invPage < 1) invPage = 1;
+  const start = per ? (invPage-1)*per : 0;
+  const pageRows = per ? rows.slice(start, start+per) : rows;
+  $('invPageInfo').textContent = rows.length ? 'Showing '+(start+1)+'\u2013'+(start+pageRows.length)+' of '+rows.length : 'Showing 0 of 0';
+  $('invPageCurrent').textContent = 'Page '+invPage+' of '+pages;
+  $('invPrevBtn').disabled = invPage <= 1;
+  $('invNextBtn').disabled = invPage >= pages;
+  requestAnimationFrame(invFitScroll); setTimeout(invFitScroll, 450);   // again once the tab's entry animation has settled
+
   const body = $('invTableBody');
   if(!rows.length){
     body.innerHTML = '<tr class="empty-row"><td colspan="16"><span class="empty-icon">\uD83E\uDDFE</span>'+
       (invoiceRows.length ? 'No invoice matches these filters.' : 'No invoices yet \u2014 click \u201CAdd invoices\u201D to add files or a whole folder.')+'</td></tr>';
     updateInvBulkUI(); return;
   }
-  body.innerHTML = rows.map((r,i)=>{
+  body.innerHTML = pageRows.map((r,i)=>{
     const dt = r.invoiceDate ? new Date(r.invoiceDate+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '\u2014';
     const chip = r.duplicateOf
       ? '<span class="tkt-badge" style="background:#e5e7eb;color:#374151;" title="Same file as invoice '+escapeHtml((invoiceRows.find(x=>x.id===r.duplicateOf)||{}).invoiceNo||'')+'">duplicate</span>'
@@ -5186,7 +5235,7 @@ function renderInvoiceRegister(){
     const flag = (r.status!=='verified' && r.aiConfidence==='low') ? ' <span class="inv-flag" title="'+escapeHtml(r.aiReviewNotes||'Check this reading')+'">\u26A0 check</span>' : '';
     return '<tr class="row-click" data-invrow="'+r.id+'">'+
       '<td><input type="checkbox" class="row-select" data-invsel="'+r.id+'" '+(selectedInvIds.has(r.id)?'checked':'')+'></td>'+
-      '<td class="mono">'+(i+1)+'</td>'+
+      '<td class="mono">'+(start+i+1)+'</td>'+
       '<td><strong>'+escapeHtml(r.invoiceNo||'\u2014')+'</strong></td>'+
       '<td class="mono" style="font-size:11.5px;">'+dt+'</td>'+
       '<td>'+escapeHtml(invBilledToLabel(r))+'</td>'+
@@ -5966,6 +6015,9 @@ $('invBulkStart').addEventListener('click', runInvBulk);
 document.querySelectorAll('.inv-view-btn').forEach(b=> b.addEventListener('click', ()=>{ invView=b.dataset.invview; renderInvoiceRegister(); }));
 $('invSearch').addEventListener('input', renderInvoiceRegister);
 ['invStatusFilter','invCompanyFilter','invYearFilter'].forEach(id=>$(id).addEventListener('change', renderInvoiceRegister));
+$('invPrevBtn').addEventListener('click', ()=>invGoPage(invPage-1));
+$('invNextBtn').addEventListener('click', ()=>invGoPage(invPage+1));
+$('invPageSize').addEventListener('change', ()=>invGoPage(1));
 $('invSelectAll').addEventListener('click', e=>e.stopPropagation());
 $('invSelectAll').addEventListener('change', ()=>{
   const ids = invFiltered().map(r=>r.id);
