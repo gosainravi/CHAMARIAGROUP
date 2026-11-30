@@ -5085,6 +5085,7 @@ async function loadInvoiceRegister(){
     invoiceRows = (data||[]).map(invFromDb);
   }catch(e){ console.warn('Invoice register unavailable', e); invoiceRows = []; }
   renderInvoiceRegister();
+  invRetireOldMoved().catch(e=>console.warn('register cleanup', e));
 }
 
 /* ---------- labels & small helpers ---------- */
@@ -5667,6 +5668,17 @@ async function runInvBulk(){
   const seenKeys = new Map();
   const noteKey = (k, v)=>{ if(!k) return; const a = seenKeys.get(k) || []; a.push(v==null||v===''?null:Number(v)); seenKeys.set(k, a); };
   invoiceRows.forEach(r=>noteKey(invKey(r.invoiceNo, r.vendorName), r.invoiceValue));
+  // bills that already went to Assets are no longer in the register - check those too
+  if(supa){
+    try{
+      const { data } = await supa.from('assets').select('invoice_file_hash,invoice_number,vendor,invoice_value,purchase_amount');
+      (data||[]).forEach(a=>{
+        if(a.invoice_file_hash) seenHashes.add(a.invoice_file_hash);
+        const v = Number(a.invoice_value) || Number(a.purchase_amount) || null;   // 0 means "not entered"
+        noteKey(invKey(a.invoice_number, a.vendor), v);
+      });
+    }catch(e){ console.warn('asset invoice check', e); }
+  }
   const keyDup = (k, v)=>{
     const a = k && seenKeys.get(k); if(!a) return false;
     const n = (v==null||v==='') ? null : Number(v);
@@ -5707,7 +5719,7 @@ async function runInvBulk(){
       q.note = 'checking\u2026'; renderInvQueue();
       const hash = await sha256Hex(q.file);
       // check-and-claim with no await in between, so parallel workers can't both pass
-      if(seenHashes.has(hash)){ q.done = true; q.status = 'dup'; q.note = 'duplicate \u2014 this file is already in the register'; dups++; return; }
+      if(seenHashes.has(hash)){ q.done = true; q.status = 'dup'; q.note = 'duplicate \u2014 this file is already in the register or in Assets'; dups++; return; }
       seenHashes.add(hash);
       if(supa){
         const old = await legacyMatch(q.file, hash);
@@ -5881,12 +5893,42 @@ async function invLinkFileToAsset(assetId, r){
   if(!supa || !r.attachmentPath) return;
   const dest = assetId + '/' + Date.now() + '_' + (r.attachmentName||'invoice').replace(/[^a-zA-Z0-9._-]/g,'_');
   const { error } = await supa.storage.from(INV_BUCKET).copy(r.attachmentPath, dest);
-  if(error){ console.warn('invoice copy failed', error); return; }
-  await supa.from('assets').update({ has_invoice:true, invoice_file_name:r.attachmentName, invoice_storage_path:dest }).eq('id', assetId);
+  if(error){ console.warn('invoice copy failed', error); return false; }
+  const up = await supa.from('assets').update({ has_invoice:true, invoice_file_name:r.attachmentName, invoice_storage_path:dest }).eq('id', assetId);
+  return !up.error;
 }
-async function invMarkMoved(r, assetId){
-  if(supa) await supa.from('invoice_register').update({ moved_asset_id: assetId }).eq('id', r.id);
+// Once a bill is in Assets it leaves the register: the asset keeps its own copy of the
+// file and the bill's fingerprint (so a re-upload is still caught as a duplicate), then
+// the register row, its hidden duplicate copies and their files are deleted.
+// If the asset could not get the file, the row stays (marked "in assets") so nothing is lost.
+async function invRetireRow(r, assetId, assetHasFile){
   r.movedAssetId = assetId;
+  if(!supa){ invoiceRows = invoiceRows.filter(x=>x.id!==r.id); return true; }
+  if(!assetHasFile){
+    await supa.from('invoice_register').update({ moved_asset_id: assetId }).eq('id', r.id);
+    return false;
+  }
+  if(r.fileHash) await supa.from('assets').update({ invoice_file_hash: r.fileHash }).eq('id', assetId);
+  const gone = invoiceRows.filter(x=>x.id===r.id || x.duplicateOf===r.id);
+  // copies first, so the foreign key never un-hides them
+  for(const x of gone.filter(x=>x.id!==r.id).concat([r])){
+    const { error } = await supa.from('invoice_register').delete().eq('id', x.id);
+    if(error){ console.warn('register cleanup', error); continue; }
+    if(x.attachmentPath) await deleteFile(INV_BUCKET, x.attachmentPath, x.id).catch(()=>{});
+    invoiceRows = invoiceRows.filter(y=>y.id!==x.id);
+    selectedInvIds.delete(x.id);
+  }
+  return true;
+}
+// rows moved before this rule existed: clear them once the asset is known to hold the file
+async function invRetireOldMoved(){
+  const moved = invoiceRows.filter(r=>r.movedAssetId);
+  if(!moved.length || !supa) return;
+  const { data } = await supa.from('assets').select('id,has_invoice,invoice_storage_path').in('id', moved.map(r=>r.movedAssetId));
+  const ok = new Set((data||[]).filter(a=>a.has_invoice && a.invoice_storage_path).map(a=>a.id));
+  let n = 0;
+  for(const r of moved){ if(ok.has(r.movedAssetId) && await invRetireRow(r, r.movedAssetId, true)) n++; }
+  if(n){ renderInvoiceRegister(); showToast(n+' bill'+(n>1?'s':'')+' already in Assets removed from the register'); }
 }
 
 // One asset, by hand: the asset form opens filled from the invoice.
@@ -5915,8 +5957,12 @@ async function linkAssetToInvoiceRow(asset){
   if(!src || !asset) return;
   const r = invoiceRows.find(x=>x.id===src.rowId); if(!r) return;
   try{
-    if(!pendingAssetInvoiceFile && !pendingAssetInvoiceRemoved) await invLinkFileToAsset(asset.id, r);
-    await invMarkMoved(r, asset.id);
+    // a file chosen in the asset form is the asset's own invoice; otherwise copy the register's
+    const hasFile = (!pendingAssetInvoiceFile && !pendingAssetInvoiceRemoved) ? await invLinkFileToAsset(asset.id, r) : true;
+    const removed = await invRetireRow(r, asset.id, hasFile);
+    renderInvoiceRegister();
+    if(removed) showToast('Added to Assets \u2014 removed from the Invoice Register');
+    else showToast('Added to Assets, but the invoice file could not be copied \u2014 it stays in the register', true);
   }catch(e){ console.warn('Could not link the asset to its invoice', e); }
 }
 
@@ -5925,13 +5971,13 @@ async function invBulkToAssets(){
   const rows = invoiceRows.filter(r=>selectedInvIds.has(r.id) && !r.movedAssetId);
   if(!rows.length) return;
   const btn = $('invBulkAssetBtn'); btn.disabled = true;
-  let added = 0; const skipped = [];
+  let added = 0; const skipped = [], kept = [];
   for(const r of rows){
     if(!r.billedToCompanyId || !r.itemType){ skipped.push((r.invoiceNo||r.attachmentName||'row')); continue; }
     try{
       const asset = await assetsTable.insert(invAssetData(r));
-      await invLinkFileToAsset(asset.id, r);
-      await invMarkMoved(r, asset.id);
+      const hasFile = r.attachmentPath ? await invLinkFileToAsset(asset.id, r) : true;
+      if(!await invRetireRow(r, asset.id, hasFile)) kept.push(r.invoiceNo||r.attachmentName||'row');
       selectedInvIds.delete(r.id);
       added++;
     }catch(e){ console.error(e); skipped.push((r.invoiceNo||'row')+' (error)'); }
@@ -5939,7 +5985,8 @@ async function invBulkToAssets(){
   btn.disabled = false;
   assets = await assetsTable.list(); decorateAssets(); renderAssets(); renderDashboard();
   renderInvoiceRegister();
-  showToast(added+' added to Assets'+(skipped.length ? ' \u00B7 '+skipped.length+' skipped \u2014 set Company and Category first: '+skipped.slice(0,4).join(', ')+(skipped.length>4?'\u2026':'') : ''), skipped.length>0 && !added);
+  if(kept.length) showToast(kept.length+' added to Assets but their file could not be copied, so they stay in the register: '+kept.slice(0,4).join(', '), true);
+  else showToast(added+' added to Assets and removed from the register'+(skipped.length ? ' \u00B7 '+skipped.length+' skipped \u2014 set Company and Category first: '+skipped.slice(0,4).join(', ')+(skipped.length>4?'\u2026':'') : ''), skipped.length>0 && !added);
 }
 
 /* ---------- Excel export with file links ---------- */
