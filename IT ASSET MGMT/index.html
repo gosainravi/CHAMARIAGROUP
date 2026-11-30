@@ -2058,6 +2058,7 @@
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn btn-primary" id="invBulkAssetBtn" style="display:none;">→ Add to Assets (<span id="invBulkAssetCount">0</span>)</button>
         <button class="btn btn-danger" id="invBulkDeleteBtn" style="display:none;">🗑 Delete Selected (<span id="invBulkCount">0</span>)</button>
+        <button class="btn" id="invRefreshBtn" title="Reload the register from the server">↻ Refresh</button>
         <button class="btn" id="invExportBtn">⬇ Export Excel</button>
         <button class="btn btn-primary" id="invBulkBtn">⬆ Add invoices</button>
       </div>
@@ -5643,6 +5644,18 @@ $('invSelectAll').addEventListener('change', ()=>{
 $('invBulkDeleteBtn').addEventListener('click', ()=> deleteInvoiceRows([...selectedInvIds]));
 $('invBulkAssetBtn').addEventListener('click', invBulkToAssets);
 $('invExportBtn').addEventListener('click', exportInvoiceRegister);
+$('invRefreshBtn').addEventListener('click', async ()=>{
+  const b = $('invRefreshBtn'); if(b.disabled) return;
+  b.disabled = true; b.textContent = '↻ Refreshing…';
+  try{
+    await loadInvoiceRegister();
+    // drop ticks on rows that no longer exist (deleted elsewhere)
+    const ids = new Set(invoiceRows.map(r=>r.id));
+    selectedInvIds.forEach(id=>{ if(!ids.has(id)) selectedInvIds.delete(id); });
+    renderInvoiceRegister();
+    showToast('Invoice register refreshed — ' + invoiceRows.length + ' invoices');
+  }finally{ b.disabled = false; b.textContent = '↻ Refresh'; }
+});
 $('invDetClose').addEventListener('click', closeInvoiceDetail);
 $('invDetailOverlay').addEventListener('click', e=>{ if(e.target.id==='invDetailOverlay') closeInvoiceDetail(); });
 $('invDetSave').addEventListener('click', ()=> saveInvoiceRow(false));
