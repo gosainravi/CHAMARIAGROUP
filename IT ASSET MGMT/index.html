@@ -1099,21 +1099,36 @@
   .cat-tabs-sub .cat-tab{padding:6px 13px;font-size:12.5px;}
 
   /* ---------- Invoice register ---------- */
-  .inv-view-btn.active{background:var(--accent-soft);color:var(--ink);border-color:var(--accent);}
+  .cat-tab .cat-value{font-family:var(--mono);font-size:11px;color:var(--ink-soft);}
+  .cat-tab.active .cat-value{color:var(--ink);}
   .inv-drop{
     border:1.5px dashed var(--line);border-radius:14px;padding:26px 18px;text-align:center;
     background:var(--paper);transition:border-color .14s ease, background .14s ease;
   }
   .inv-drop.over{border-color:var(--accent);background:var(--accent-soft);}
+  .inv-reader{margin-top:14px;font-size:12.5px;color:var(--ink-soft);display:flex;align-items:center;gap:8px;line-height:1.5;}
+  .inv-dot{width:8px;height:8px;border-radius:50%;background:var(--ink-faint);flex-shrink:0;}
+  .inv-dot.on{background:var(--success);}
+  .inv-dot.off{background:var(--warn);}
   .inv-q-row{
     display:flex;align-items:center;justify-content:space-between;gap:12px;
-    padding:9px 0;border-bottom:1px solid var(--line-soft);font-size:12.5px;
+    padding:8px 0;border-bottom:1px solid var(--line-soft);font-size:12.5px;
   }
   .inv-q-row:last-child{border-bottom:none;}
-  .inv-q-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .inv-q-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
   .inv-q-status{color:var(--ink-soft);white-space:nowrap;font-size:11.5px;}
   .inv-q-status.ok{color:var(--success);}
   .inv-q-status.err{color:var(--danger);}
+  .inv-q-status.dup{color:var(--ink-faint);font-style:italic;}
+  /* self-contained chip, so it reads on the light theme as well as the dark ones */
+  .inv-flag{font-size:10px;font-weight:700;background:#fef3c7;color:#92400e;border-radius:999px;padding:1px 7px;white-space:nowrap;}
+  .inv-check{border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:10px;padding:10px 12px;
+    font-size:12.5px;margin-bottom:14px;background:var(--paper);line-height:1.55;}
+  .inv-check.high{border-left-color:var(--success);}
+  .inv-check.low{border-left-color:var(--danger);}
+  .inv-raw{font-size:11.5px;color:var(--ink-soft);white-space:pre-wrap;max-height:180px;overflow:auto;background:var(--paper);
+    border:1px solid var(--line);border-radius:10px;padding:10px;font-family:var(--mono);margin-top:8px;}
+  .inv-total-row td{border-top:2px solid var(--line);}
 </style>
 </head>
 <body>
@@ -1482,7 +1497,7 @@
         <button class="btn btn-danger" id="assetBulkDeleteBtn" style="display:none;">🗑 Delete Selected (<span id="assetBulkCount">0</span>)</button>
         <button class="btn" id="assetDupBtn">⧉ Find Duplicates</button>
         <button class="btn" id="assetImportBtn">⬆ Import Data</button>
-        <button class="btn" id="assetExportBtn">Export CSV</button>
+        <button class="btn" id="assetExportBtn">⬇ Export Excel</button>
         <button class="btn btn-primary" id="assetAddBtn">+ Add Asset</button>
       </div>
     </div>
@@ -2026,26 +2041,34 @@
     <div class="toolbar">
       <div class="toolbar-left">
         <h3 style="margin:0;">🧾 IT Asset Invoice Register</h3>
-        <button class="btn inv-view-btn active" data-invview="list">Invoices</button>
-        <button class="btn inv-view-btn" data-invview="company">By company</button>
         <div class="search-wrap">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
           <input id="invSearch" type="text" placeholder="Search invoices...">
         </div>
         <select class="filter" id="invStatusFilter">
-          <option value="">All</option>
+          <option value="">All statuses</option>
           <option value="draft">Needs review</option>
           <option value="verified">Verified</option>
+          <option value="moved">In Assets</option>
+          <option value="notmoved">Not yet in Assets</option>
         </select>
+        <select class="filter" id="invCompanyFilter"><option value="">All companies</option></select>
+        <select class="filter" id="invYearFilter"><option value="">All years</option></select>
       </div>
-      <div style="display:flex;gap:10px;">
-        <button class="btn" id="invExportBtn">Export CSV</button>
-        <button class="btn btn-primary" id="invBulkBtn">⬆ Bulk upload invoices</button>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-primary" id="invBulkAssetBtn" style="display:none;">→ Add to Assets (<span id="invBulkAssetCount">0</span>)</button>
+        <button class="btn btn-danger" id="invBulkDeleteBtn" style="display:none;">🗑 Delete Selected (<span id="invBulkCount">0</span>)</button>
+        <button class="btn" id="invExportBtn">⬇ Export Excel</button>
+        <button class="btn btn-primary" id="invBulkBtn">⬆ Add invoices</button>
       </div>
     </div>
 
-    <div style="background:var(--paper);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:14px;padding:11px 16px;margin-bottom:16px;font-size:12.5px;color:var(--ink-soft);line-height:1.6;">
-      Upload a batch of invoice files (PDF or image). Each becomes one row; the portal reads it with OCR and fills in what it can — <strong>always review the figures</strong>, OCR is a draft. Mark a row <strong>Verified</strong> once checked. Create assets from an invoice manually, when needed.
+    <div class="cat-tabs" id="invCatTabs"></div>
+    <div class="cat-tabs cat-tabs-sub" id="invViewTabs">
+      <button class="cat-tab inv-view-btn active" data-invview="list">Invoices</button>
+      <button class="cat-tab inv-view-btn" data-invview="year">Year-wise total</button>
+      <button class="cat-tab inv-view-btn" data-invview="company">Company-wise total</button>
+      <button class="cat-tab inv-view-btn" data-invview="equipment">Equipment-wise total</button>
     </div>
 
     <div id="invStatsRow" class="card-row" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px;"></div>
@@ -2053,42 +2076,52 @@
     <div class="table-wrap" id="invListWrap"><div class="table-card"><div class="scroll-x">
       <table>
         <thead><tr>
-          <th>Invoice No.</th><th>Date</th><th>Vendor</th><th>Billed To</th><th>Value (incl GST)</th>
-          <th>Item Type</th><th>Items</th><th>Serial No(s)</th><th>File</th><th>Status</th><th>Actions</th>
+          <th style="width:36px;"><input type="checkbox" id="invSelectAll" title="Select all shown"></th>
+          <th>Sl.No</th><th>Invoice No.</th><th>Invoice Date</th>
+          <th>Company</th><th>Category</th><th>Equipment</th><th>Serial No.</th>
+          <th>Assigned To</th><th>Location</th><th>Vendor</th><th>Value (incl GST)</th>
+          <th>Invoice</th><th>Status</th><th>Actions</th>
         </tr></thead>
-        <tbody id="invTableBody"><tr class="empty-row"><td colspan="11"><span class="empty-icon">🧾</span>Loading…</td></tr></tbody>
+        <tbody id="invTableBody"><tr class="empty-row"><td colspan="15"><span class="empty-icon">🧾</span>Loading…</td></tr></tbody>
       </table>
     </div></div></div>
-    <div class="table-wrap" id="invCompanyWrap" style="display:none;"><div class="table-card"><div class="scroll-x">
-      <table><thead><tr><th>Billed-to Company</th><th>Invoices</th><th>Total Value (incl GST)</th></tr></thead>
-      <tbody id="invCompanyBody"></tbody></table>
+
+    <div class="table-wrap" id="invSummaryWrap" style="display:none;"><div class="table-card"><div class="scroll-x">
+      <table><thead id="invSumHead"></thead><tbody id="invSumBody"></tbody></table>
     </div></div></div>
   </section>
 
-  <!-- Bulk upload + OCR -->
+  <!-- Add invoices: files or whole folders, read by AI (or built-in OCR) -->
   <div class="overlay" id="invBulkOverlay">
     <div class="panel wide">
       <div class="panel-head" style="flex-shrink:0;">
-        <div><h2>Bulk upload invoices</h2><p id="invBulkMeta" style="font-size:11px;font-family:var(--mono);color:var(--ink-soft);margin-top:2px;"></p></div>
+        <div><h2>Add invoices</h2><p id="invBulkMeta" style="font-size:11px;font-family:var(--mono);color:var(--ink-soft);margin-top:2px;"></p></div>
         <button class="panel-close" id="invBulkClose">✕</button>
       </div>
       <div class="panel-body" style="overflow-y:auto;flex:1;">
         <div id="invDrop" class="inv-drop">
-          <input type="file" id="invFileInput" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" style="display:none;">
-          <div style="font-size:14px;margin-bottom:6px;">Drop invoice files here, or <button class="btn btn-sm" id="invPickBtn">choose files</button></div>
-          <div style="font-size:12px;color:var(--ink-soft);">PDF, JPG or PNG · many at once · OCR runs in your browser, one file at a time</div>
+          <input type="file" id="invFileInput" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp" style="display:none;">
+          <input type="file" id="invFolderInput" webkitdirectory directory multiple style="display:none;">
+          <div style="font-size:14px;margin-bottom:10px;">Drop invoice files or folders here, or</div>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <button class="btn btn-sm" id="invPickBtn">📄 Choose files</button>
+            <button class="btn btn-sm" id="invPickFolderBtn">📁 Choose folder (with all subfolders)</button>
+          </div>
+          <div style="font-size:12px;color:var(--ink-soft);margin-top:10px;">PDF, JPG, PNG, WEBP, GIF or BMP · duplicates are skipped automatically</div>
         </div>
-        <div id="invQueue" style="margin-top:16px;"></div>
+        <div id="invReader" class="inv-reader"></div>
+        <div id="invQueue" style="margin-top:12px;"></div>
       </div>
       <div class="panel-foot" style="flex-shrink:0;">
         <div id="invBulkProgress" style="flex:1;font-size:12px;color:var(--ink-soft);"></div>
+        <button class="btn" id="invBulkClear">Clear list</button>
         <button class="btn" id="invBulkCancel">Close</button>
         <button class="btn btn-primary" id="invBulkStart" disabled>Read &amp; add</button>
       </div>
     </div>
   </div>
 
-  <!-- Invoice row detail / edit -->
+  <!-- One invoice: same sections as the asset form -->
   <div class="overlay" id="invDetailOverlay">
     <div class="panel">
       <div class="panel-head" style="flex-shrink:0;">
@@ -2096,28 +2129,46 @@
         <button class="panel-close" id="invDetClose">✕</button>
       </div>
       <div class="panel-body" style="overflow-y:auto;flex:1;">
+        <div id="invDetCheck"></div>
+
+        <div class="section-label">Invoice</div>
         <div class="grid2">
           <div class="field"><label>Invoice No.</label><input id="if_invoice_no"></div>
           <div class="field"><label>Invoice Date</label><input type="date" id="if_invoice_date"></div>
         </div>
-        <div class="field"><label>Vendor Name</label><input id="if_vendor_name"></div>
         <div class="grid2">
-          <div class="field"><label>Billed To (our company)</label><select id="if_billed_to_company_id"><option value="">— Select —</option></select></div>
-          <div class="field"><label>Billed To (as written on invoice)</label><input id="if_billed_to_text" placeholder="OCR fills this; link the company on the left"></div>
-        </div>
-        <div class="grid2">
+          <div class="field"><label>Vendor</label><input id="if_vendor_name"></div>
           <div class="field"><label>Invoice Value (incl GST)</label><input type="number" step="0.01" id="if_invoice_value"></div>
-          <div class="field"><label>Item Type</label><input id="if_item_type" placeholder="e.g. Laptop, Printer, Networking"></div>
         </div>
-        <div class="field"><label>Items Purchased (full description)</label><textarea id="if_items_description" rows="4"></textarea></div>
-        <div class="field"><label>Serial Number(s)</label><textarea id="if_serial_numbers" rows="2" placeholder="If given on the invoice"></textarea></div>
+        <div class="field"><label>Billed To (as written on invoice)</label><input id="if_billed_to_text"></div>
+
+        <div class="section-label">Identification</div>
+        <div class="grid2">
+          <div class="field"><label>Company</label><select id="if_billed_to_company_id"></select></div>
+          <div class="field"><label>Category / Type</label><select id="if_item_type"></select></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Brand</label><input id="if_brand" placeholder="e.g. Dell, HP, Lenovo"></div>
+          <div class="field"><label>Model</label><input id="if_model" placeholder="e.g. Latitude 5420"></div>
+        </div>
+        <div class="field"><label>Serial No.</label><textarea id="if_serial_numbers" rows="2" placeholder="One or more, comma separated"></textarea></div>
+
+        <div class="section-label">Assignment</div>
+        <div class="grid2">
+          <div class="field"><label>Assigned Employee</label><select id="if_assigned_employee_id"></select></div>
+          <div class="field"><label>User Name (if not in Employees)</label><input id="if_assigned_to"></div>
+        </div>
+        <div class="field"><label>Location of the device</label><input id="if_location" placeholder="e.g. Head Office, 3rd Floor"></div>
+
+        <div class="section-label">Items purchased</div>
+        <div class="field"><textarea id="if_items_description" rows="4"></textarea></div>
         <div class="field"><label>Notes</label><input id="if_notes"></div>
 
         <div class="section-label">Invoice file</div>
         <div id="invDetFile" style="margin:10px 0 8px;"></div>
 
-        <div class="section-label">What OCR read</div>
-        <div id="invDetOcr" style="font-size:11.5px;color:var(--ink-soft);white-space:pre-wrap;max-height:160px;overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px;font-family:var(--mono);"></div>
+        <div class="section-label">What was read</div>
+        <div id="invDetOcr" class="inv-raw"></div>
       </div>
       <div class="panel-foot" style="flex-shrink:0;flex-wrap:wrap;">
         <button class="btn btn-danger" id="invDetDelete">🗑 Delete</button>
@@ -2613,6 +2664,7 @@
               <option value="Printers">Printers</option>
               <option value="Networking Equipment">Networking Equipment</option>
               <option value="Network Switches">Network Switches</option>
+              <option value="Firewall">Firewall</option>
               <option value="Routers">Routers</option>
               <option value="Wifi Access Points">Wifi Access Points</option>
               <option value="Projector">Projector</option>
@@ -3999,7 +4051,7 @@ const itServicesTable = makeTable('it_services', svcToDb, svcFromDb, 'it-service
 
 const CATEGORY_OPTIONS = [
   'Access Points','Servers','Virtual Hosts','Virtual Machines','Desktop','Laptop','Mobile Phone','Tablets',
-  'Printers','Networking Equipment','Network Switches','Routers','Wifi Access Points','Projector','Scanner',
+  'Printers','Networking Equipment','Network Switches','Firewall','Routers','Wifi Access Points','Projector','Scanner',
   'Components','Software','Licenses','SaaS / Subscription','AMC','UPS','Batteries','Monitor','TV','Conference Equipment','iPad','Domain','Email Solution'
 ];
 
@@ -4611,6 +4663,7 @@ const CLONE_CLEAR = ['serialNo','serviceTag','computerName','loggedInUser',
 // details (make, model, specs, purchase, warranty) carry over, the per-unit
 // identity fields are cleared, and it saves as a fresh record - not an edit.
 function openAssetPanel(asset, opts){
+  window._assetFromInvoice = null;
   const cloning = !!(opts && opts.clone);
   const editing = asset && !cloning;
   assetEditingId = editing ? asset.id : null;
@@ -4664,6 +4717,7 @@ function cloneAsset(id){
   showToast('Cloned from ' + (a.assetCode || 'asset') + ' \u2014 set the serial number and save');
 }
 function closeAssetPanel(){
+  window._assetFromInvoice = null;
   $('assetOverlay').classList.remove('open');
   assetEditingId = null;
   resetAssetInvoiceUI();
@@ -4682,27 +4736,56 @@ function handleAssetInvoiceFile(file){
 
 
 /* ================= IT ASSET INVOICE REGISTER =================
-   One row per invoice (invoice-wise, not equipment-wise). Files are uploaded
-   in bulk and read with in-browser OCR (Tesseract, PDFs rendered with pdf.js).
-   OCR is a draft - every figure is editable and a row is marked Verified once
-   a human has checked it. Assets are created from an invoice by hand, later. */
+   One row per invoice. Its Identification / Assignment / Location fields are
+   the Asset list's own, so a reviewed row moves into Assets column for column.
+
+   A new file is read in this order:
+     1. Claude, through the extract-invoice Edge Function (which holds the API
+        key - it is never in this page). It reads the document itself, maps the
+        buyer and category onto our own lists, and checks its own reading.
+     2. A PDF's embedded text layer - exact, for digitally generated PDFs.
+     3. Tesseract OCR, for scans and photos.
+   Whatever reads it, a row stays a draft until a person marks it Verified. */
 let invoiceRows = [];
 let invBulkQueue = [];
 let invDetailId = null;
-let invView = 'list';
+let invView = 'list';            // list | year | company | equipment
+let invCatTab = 'all';
+let selectedInvIds = new Set();
+let invAiState = 'unknown';      // unknown | on | off
+let invAiNote = '';
+let invBulkRunning = false;
 let _ocrWorker = null;
 let _ocrLibsPromise = null;
+let _ocrLock = Promise.resolve();
 
 const INV_BUCKET = 'invoices';
+const INV_AI_MEDIA = { pdf:'application/pdf', png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', gif:'image/gif' };
+const INV_ACCEPT = /\.(pdf|png|jpe?g|webp|gif|bmp)$/i;
+const INV_JUNK = /^(thumbs\.db|desktop\.ini|\.ds_store)$|^~\$/i;
+
+const INV_CAT_TABS = [
+  { id:'all',      label:'All',            match:()=>true },
+  { id:'laptop',   label:'Laptop',         match:r=>r.itemType==='Laptop' },
+  { id:'desktop',  label:'Desktop',        match:r=>r.itemType==='Desktop' },
+  { id:'printer',  label:'Printer',        match:r=>r.itemType==='Printers' },
+  { id:'switch',   label:'Network Switch', match:r=>r.itemType==='Network Switches' },
+  { id:'firewall', label:'Firewall',       match:r=>r.itemType==='Firewall' }
+];
+// "Other" is whatever the named tabs don't claim, so the tabs always add up.
+INV_CAT_TABS.push({ id:'other', label:'Other', match:r=> !INV_CAT_TABS.slice(1,6).some(t=>t.match(r)) });
 
 function invFromDb(r){
   return { id:r.id, invoiceNo:r.invoice_no||'', invoiceDate:r.invoice_date||'',
     vendorName:r.vendor_name||'', billedToCompanyId:r.billed_to_company_id||'',
     billedToText:r.billed_to_text||'', invoiceValue:r.invoice_value,
-    itemType:r.item_type||'', itemsDescription:r.items_description||'',
-    serialNumbers:r.serial_numbers||'', attachmentName:r.attachment_name||'',
-    attachmentPath:r.attachment_path||'', status:r.status||'draft',
-    ocrText:r.ocr_text||'', notes:r.notes||'', createdAt:r.created_at||'' };
+    itemType:r.item_type||'', brand:r.brand||'', model:r.model||'',
+    itemsDescription:r.items_description||'', serialNumbers:r.serial_numbers||'',
+    assignedEmployeeId:r.assigned_employee_id||'', assignedTo:r.assigned_to||'', location:r.location||'',
+    attachmentName:r.attachment_name||'', attachmentPath:r.attachment_path||'', status:r.status||'draft',
+    ocrText:r.ocr_text||'', notes:r.notes||'', createdAt:r.created_at||'',
+    fileHash:r.file_hash||'', movedAssetId:r.moved_asset_id||'', extractMethod:r.extract_method||'',
+    aiConfidence:r.ai_confidence||'', aiReviewNotes:r.ai_review_notes||'' };
 }
 
 async function loadInvoiceRegister(){
@@ -4715,92 +4798,200 @@ async function loadInvoiceRegister(){
   renderInvoiceRegister();
 }
 
-function invMoney(v){ return (v===null||v===undefined||v==='') ? '—' : fmtMoney(Number(v)); }
-function invBilledToLabel(r){
+/* ---------- labels & small helpers ---------- */
+function invMoney(v){ return (v===null||v===undefined||v==='') ? '\u2014' : fmtMoney(Number(v)); }
+function invCompanyName(r){
   if(r.billedToCompanyId){ const c=(companies||[]).find(x=>x.id===r.billedToCompanyId); if(c) return c.name; }
-  return r.billedToText || '—';
+  return '';
 }
-
-function renderInvCompanyView(){
-  const map = new Map();
-  invoiceRows.forEach(r=>{
-    const key = invBilledToLabel(r);
-    const m = map.get(key) || { n:0, value:0 };
-    m.n += 1; m.value += Number(r.invoiceValue)||0; map.set(key, m);
-  });
-  const rows = [...map.entries()].sort((a,b)=> b[1].value - a[1].value);
-  const grand = rows.reduce((s,[,m])=>s+m.value,0);
-  const body = $('invCompanyBody');
-  if(!rows.length){ body.innerHTML = '<tr class="empty-row"><td colspan="3">No invoices yet.</td></tr>'; return; }
-  body.innerHTML = rows.map(([name,m])=>
-    '<tr><td><strong>'+escapeHtml(name)+'</strong></td>'+
-    '<td class="mono">'+m.n+'</td>'+
-    '<td class="mono">'+fmtMoney(m.value)+'</td></tr>').join('') +
-    '<tr style="border-top:2px solid var(--line);"><td><strong>All companies</strong></td>'+
-    '<td class="mono"><strong>'+invoiceRows.length+'</strong></td>'+
-    '<td class="mono"><strong>'+fmtMoney(grand)+'</strong></td></tr>';
+function invBilledToLabel(r){ return invCompanyName(r) || r.billedToText || '\u2014'; }
+function invAssignedLabel(r){
+  if(r.assignedEmployeeId){ const e=(employees||[]).find(x=>x.id===r.assignedEmployeeId); if(e) return e.name; }
+  return r.assignedTo || '';
 }
+// Indian financial year (April - March), the year accounts and GST are kept in.
+function invFy(d){
+  if(!d) return '';
+  const p = String(d).split('-').map(Number);
+  if(!p[0] || !p[1]) return '';
+  const start = p[1] >= 4 ? p[0] : p[0]-1;
+  return 'FY ' + start + '-' + String((start+1) % 100).padStart(2,'0');
+}
+function invNorm(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9]/g,''); }
+// Same invoice = same invoice number from the same seller.
+function invKey(no, vendor){ const n = invNorm(no); return n ? n + '|' + invNorm(vendor) : ''; }
 
-function renderInvoiceRegister(){
-  document.querySelectorAll('.inv-view-btn').forEach(b=>b.classList.toggle('active', b.dataset.invview===invView));
-  $('invListWrap').style.display = invView==='list' ? '' : 'none';
-  $('invCompanyWrap').style.display = invView==='company' ? '' : 'none';
-  if(invView==='company') renderInvCompanyView();
-
+/* ---------- filtering ---------- */
+function invBaseFiltered(){
   const q = ($('invSearch').value||'').trim().toLowerCase();
   const sf = $('invStatusFilter').value;
+  const cf = $('invCompanyFilter').value;
+  const yf = $('invYearFilter').value;
   const terms = q.split(/\s+/).filter(Boolean);
-  const rows = invoiceRows.filter(r=>{
-    if(sf && r.status !== sf) return false;
+  return invoiceRows.filter(r=>{
+    if(sf==='draft' && r.status!=='draft') return false;
+    if(sf==='verified' && r.status!=='verified') return false;
+    if(sf==='moved' && !r.movedAssetId) return false;
+    if(sf==='notmoved' && r.movedAssetId) return false;
+    if(cf==='__none' ? !!r.billedToCompanyId : (cf && r.billedToCompanyId!==cf)) return false;
+    if(yf==='__none' ? !!invFy(r.invoiceDate) : (yf && invFy(r.invoiceDate)!==yf)) return false;
     if(!terms.length) return true;
-    const hay=[r.invoiceNo,r.vendorName,invBilledToLabel(r),r.itemType,r.itemsDescription,r.serialNumbers,r.notes]
-      .filter(Boolean).join(' ').toLowerCase();
+    const hay=[r.invoiceNo,r.vendorName,invBilledToLabel(r),r.itemType,r.brand,r.model,r.itemsDescription,
+      r.serialNumbers,invAssignedLabel(r),r.location,r.notes,r.attachmentName].filter(Boolean).join(' ').toLowerCase();
     return terms.every(t=>hay.includes(t));
   });
+}
+function invCatDef(){ return INV_CAT_TABS.find(t=>t.id===invCatTab) || INV_CAT_TABS[0]; }
+function invFiltered(){ const t = invCatDef(); return invBaseFiltered().filter(t.match); }
 
-  const total = invoiceRows.length;
-  const verified = invoiceRows.filter(r=>r.status==='verified').length;
-  const drafts = total - verified;
-  const value = invoiceRows.reduce((s,r)=>s + (Number(r.invoiceValue)||0), 0);
+function invFillFilterOptions(){
+  const cSel = $('invCompanyFilter'), ySel = $('invYearFilter');
+  const cv = cSel.value, yv = ySel.value;
+  cSel.innerHTML = '<option value="">All companies</option>' +
+    (companies||[]).slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>'<option value="'+c.id+'">'+escapeHtml(c.name)+'</option>').join('') +
+    '<option value="__none">\u2014 No company set</option>';
+  const years = [...new Set(invoiceRows.map(r=>invFy(r.invoiceDate)).filter(Boolean))].sort().reverse();
+  ySel.innerHTML = '<option value="">All years</option>' + years.map(y=>'<option>'+y+'</option>').join('') + '<option value="__none">\u2014 No date</option>';
+  cSel.value = cv; ySel.value = yv;
+  if(cSel.value !== cv) cSel.value = '';
+  if(ySel.value !== yv) ySel.value = '';
+}
+
+/* ---------- render ---------- */
+function renderInvoiceRegister(){
+  invFillFilterOptions();
+  const base = invBaseFiltered();
+
+  // category tabs, each with its count and total value under the other filters
+  $('invCatTabs').innerHTML = INV_CAT_TABS.map(t=>{
+    const rows = base.filter(t.match);
+    const val = rows.reduce((s,r)=>s+(Number(r.invoiceValue)||0),0);
+    return '<button class="cat-tab'+(invCatTab===t.id?' active':'')+'" data-invcat="'+t.id+'">'+t.label+
+      '<span class="cat-count">'+rows.length+'</span><span class="cat-value">'+fmtMoney(val)+'</span></button>';
+  }).join('');
+  $('invCatTabs').querySelectorAll('[data-invcat]').forEach(b=>b.addEventListener('click',()=>{ invCatTab=b.dataset.invcat; renderInvoiceRegister(); }));
+  document.querySelectorAll('.inv-view-btn').forEach(b=>b.classList.toggle('active', b.dataset.invview===invView));
+
+  const rows = invFiltered();
+  const value = rows.reduce((s,r)=>s+(Number(r.invoiceValue)||0),0);
+  const review = rows.filter(r=>r.status==='draft').length;
+  const moved = rows.filter(r=>r.movedAssetId).length;
   $('invStatsRow').innerHTML =
-    '<div class="stat-card"><div class="sc-num">'+total+'</div><div class="sc-label">Invoices</div></div>'+
-    '<div class="stat-card"><div class="sc-num" style="font-size:19px;">'+(value?fmtMoney(value):'₹0')+'</div><div class="sc-label">Total value (incl GST)</div></div>'+
-    '<div class="stat-card" style="border-color:#f59e0b;"><div class="sc-num" style="color:#92400e;">'+drafts+'</div><div class="sc-label">Needs review</div></div>'+
-    '<div class="stat-card" style="border-color:#10b981;"><div class="sc-num" style="color:#065f46;">'+verified+'</div><div class="sc-label">Verified</div></div>';
+    '<div class="stat-card"><div class="sc-num">'+rows.length+'</div><div class="sc-label">Invoices shown</div></div>'+
+    '<div class="stat-card"><div class="sc-num" style="font-size:19px;">'+fmtMoney(value)+'</div><div class="sc-label">Total value (incl GST)</div></div>'+
+    '<div class="stat-card" style="border-color:#f59e0b;"><div class="sc-num" style="color:#92400e;">'+review+'</div><div class="sc-label">Needs review</div></div>'+
+    '<div class="stat-card" style="border-color:#10b981;"><div class="sc-num" style="color:#065f46;">'+moved+'</div><div class="sc-label">Added to Assets</div></div>';
+
+  $('invListWrap').style.display = invView==='list' ? '' : 'none';
+  $('invSummaryWrap').style.display = invView==='list' ? 'none' : '';
+  if(invView !== 'list'){ renderInvSummary(rows); updateInvBulkUI(); return; }
 
   const body = $('invTableBody');
   if(!rows.length){
-    body.innerHTML = '<tr class="empty-row"><td colspan="11"><span class="empty-icon">🧾</span>'+
-      (total ? 'No invoice matches that search.' : 'No invoices yet — click “Bulk upload invoices” to add a batch.')+'</td></tr>';
-    return;
+    body.innerHTML = '<tr class="empty-row"><td colspan="15"><span class="empty-icon">\uD83E\uDDFE</span>'+
+      (invoiceRows.length ? 'No invoice matches these filters.' : 'No invoices yet \u2014 click \u201CAdd invoices\u201D to add files or a whole folder.')+'</td></tr>';
+    updateInvBulkUI(); return;
   }
-  body.innerHTML = rows.map(r=>{
-    const dt = r.invoiceDate ? new Date(r.invoiceDate+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—';
-    const chip = r.status==='verified'
-      ? '<span class="tkt-badge" style="background:#d1fae5;color:#065f46;">verified</span>'
-      : '<span class="tkt-badge" style="background:#fef3c7;color:#92400e;">review</span>';
-    return '<tr style="cursor:pointer;" data-invrow="'+r.id+'">'+
-      '<td><strong>'+escapeHtml(r.invoiceNo||'—')+'</strong></td>'+
+  body.innerHTML = rows.map((r,i)=>{
+    const dt = r.invoiceDate ? new Date(r.invoiceDate+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '\u2014';
+    const chip = r.movedAssetId
+      ? '<span class="tkt-badge" style="background:#dbeafe;color:#1e40af;">in assets</span>'
+      : r.status==='verified'
+        ? '<span class="tkt-badge" style="background:#d1fae5;color:#065f46;">verified</span>'
+        : '<span class="tkt-badge" style="background:#fef3c7;color:#92400e;">review</span>';
+    const flag = (r.status!=='verified' && r.aiConfidence==='low') ? ' <span class="inv-flag" title="'+escapeHtml(r.aiReviewNotes||'Check this reading')+'">\u26A0 check</span>' : '';
+    return '<tr class="row-click" data-invrow="'+r.id+'">'+
+      '<td><input type="checkbox" class="row-select" data-invsel="'+r.id+'" '+(selectedInvIds.has(r.id)?'checked':'')+'></td>'+
+      '<td class="mono">'+(i+1)+'</td>'+
+      '<td><strong>'+escapeHtml(r.invoiceNo||'\u2014')+'</strong></td>'+
       '<td class="mono" style="font-size:11.5px;">'+dt+'</td>'+
-      '<td>'+escapeHtml(r.vendorName||'—')+'</td>'+
       '<td>'+escapeHtml(invBilledToLabel(r))+'</td>'+
+      '<td>'+escapeHtml(r.itemType||'\u2014')+'</td>'+
+      '<td class="equip-cell"><span class="m1">'+escapeHtml(r.model||r.brand||'\u2014')+'</span>'+(r.brand&&r.model?'<span class="m2">'+escapeHtml(r.brand)+'</span>':'')+'</td>'+
+      '<td class="mono" style="font-size:11px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+escapeHtml(r.serialNumbers||'')+'">'+escapeHtml(r.serialNumbers||'\u2014')+'</td>'+
+      '<td>'+escapeHtml(invAssignedLabel(r)||'\u2014')+'</td>'+
+      '<td style="font-size:12px;">'+escapeHtml(r.location||'\u2014')+'</td>'+
+      '<td style="font-size:12px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+escapeHtml(r.vendorName||'')+'">'+escapeHtml(r.vendorName||'\u2014')+'</td>'+
       '<td class="mono">'+invMoney(r.invoiceValue)+'</td>'+
-      '<td style="font-size:12px;">'+escapeHtml(r.itemType||'—')+'</td>'+
-      '<td style="font-size:11px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+escapeHtml(r.itemsDescription||'')+'">'+escapeHtml(r.itemsDescription||'—')+'</td>'+
-      '<td style="font-size:11px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+escapeHtml(r.serialNumbers||'')+'">'+escapeHtml(r.serialNumbers||'—')+'</td>'+
-      '<td class="invoice-cell">'+(r.attachmentPath?'<button class="invoice-icon-btn" data-invdl="'+r.id+'" title="Open invoice">⬇</button>':'<span class="invoice-none">—</span>')+'</td>'+
-      '<td>'+chip+'</td>'+
+      '<td class="invoice-cell">'+(r.attachmentPath?'<button class="invoice-icon-btn" data-invdl="'+r.id+'" title="Open invoice">\u2B07</button>':'<span class="invoice-none">\u2014</span>')+'</td>'+
+      '<td>'+chip+flag+'</td>'+
       '<td><div class="row-actions">'+
         '<button class="btn btn-sm" data-invopen="'+r.id+'">Open</button>'+
-        '<button class="btn btn-sm" data-invasset="'+r.id+'" title="Create an asset from this invoice">+ Asset</button>'+
-        '<button class="btn btn-sm btn-danger" data-invdel="'+r.id+'">🗑</button>'+
+        (r.movedAssetId ? '' : '<button class="btn btn-sm" data-invasset="'+r.id+'" title="Create an asset from this invoice">+ Asset</button>')+
+        '<button class="btn btn-sm btn-danger" data-invdel="'+r.id+'" title="Delete">\uD83D\uDDD1</button>'+
       '</div></td></tr>';
   }).join('');
+  body.querySelectorAll('[data-invrow]').forEach(tr=>tr.addEventListener('click',e=>{ if(e.target.closest('button')||e.target.closest('input')) return; openInvoiceDetail(tr.dataset.invrow); }));
   body.querySelectorAll('[data-invopen]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();openInvoiceDetail(b.dataset.invopen);}));
-  body.querySelectorAll('[data-invrow]').forEach(tr=>tr.addEventListener('click',()=>openInvoiceDetail(tr.dataset.invrow)));
   body.querySelectorAll('[data-invasset]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();invoiceToAsset(b.dataset.invasset);}));
-  body.querySelectorAll('[data-invdel]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();deleteInvoiceRow(b.dataset.invdel);}));
+  body.querySelectorAll('[data-invdel]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();deleteInvoiceRows([b.dataset.invdel]);}));
   body.querySelectorAll('[data-invdl]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();const r=invoiceRows.find(x=>x.id===b.dataset.invdl);if(r)downloadFile(INV_BUCKET,r.attachmentPath,r.id,r.attachmentName);}));
+  body.querySelectorAll('[data-invsel]').forEach(cb=>{
+    cb.addEventListener('click', e=>e.stopPropagation());
+    cb.addEventListener('change', ()=>{ if(cb.checked) selectedInvIds.add(cb.dataset.invsel); else selectedInvIds.delete(cb.dataset.invsel); updateInvBulkUI(); });
+  });
+  updateInvBulkUI();
+}
+
+function renderInvSummary(rows){
+  const groups = new Map();
+  const keyOf = invView==='year' ? (r=>invFy(r.invoiceDate) || '\u2014 No date')
+              : invView==='company' ? (r=>invBilledToLabel(r))
+              : (r=>r.itemType || '\u2014 No category');
+  rows.forEach(r=>{ const k=keyOf(r); const g=groups.get(k)||{n:0,v:0}; g.n++; g.v+=Number(r.invoiceValue)||0; groups.set(k,g); });
+  let list = [...groups.entries()];
+  list.sort(invView==='year' ? ((a,b)=>b[0].localeCompare(a[0])) : ((a,b)=>b[1].v-a[1].v));
+  const head = invView==='year' ? 'Financial Year' : invView==='company' ? 'Company (billed to)' : 'Equipment / Category';
+  $('invSumHead').innerHTML = '<tr><th>'+head+'</th><th>Invoices</th><th>Total Value (incl GST)</th><th>Share</th></tr>';
+  const grand = list.reduce((s,[,g])=>s+g.v,0);
+  if(!list.length){ $('invSumBody').innerHTML = '<tr class="empty-row"><td colspan="4">Nothing to total under these filters.</td></tr>'; return; }
+  $('invSumBody').innerHTML = list.map(([k,g])=>{
+    const pct = grand ? Math.round(g.v/grand*100) : 0;
+    return '<tr><td><strong>'+escapeHtml(k)+'</strong></td><td class="mono">'+g.n+'</td><td class="mono">'+fmtMoney(g.v)+'</td>'+
+      '<td style="min-width:140px;"><div class="cl-bar"><span style="width:'+pct+'%;"></span></div><span style="font-size:10.5px;color:var(--ink-soft);">'+pct+'%</span></td></tr>';
+  }).join('') +
+  '<tr class="inv-total-row"><td><strong>Total</strong></td><td class="mono"><strong>'+rows.length+'</strong></td><td class="mono"><strong>'+fmtMoney(grand)+'</strong></td><td></td></tr>';
+}
+
+/* ---------- selection ---------- */
+function updateInvBulkUI(){
+  const shownIds = invView==='list' ? invFiltered().map(r=>r.id) : [];
+  // drop selections that are no longer on screen, so a bulk action never
+  // touches a row the person can't see
+  [...selectedInvIds].forEach(id=>{ if(!invoiceRows.some(r=>r.id===id)) selectedInvIds.delete(id); });
+  const n = selectedInvIds.size;
+  const movable = invoiceRows.filter(r=>selectedInvIds.has(r.id) && !r.movedAssetId).length;
+  $('invBulkDeleteBtn').style.display = n ? '' : 'none';
+  $('invBulkCount').textContent = n;
+  $('invBulkAssetBtn').style.display = movable ? '' : 'none';
+  $('invBulkAssetCount').textContent = movable;
+  const all = $('invSelectAll');
+  if(all){
+    const sel = shownIds.filter(id=>selectedInvIds.has(id)).length;
+    all.checked = shownIds.length>0 && sel===shownIds.length;
+    all.indeterminate = sel>0 && sel<shownIds.length;
+  }
+}
+
+async function deleteInvoiceRows(ids){
+  const rows = invoiceRows.filter(r=>ids.includes(r.id));
+  if(!rows.length) return;
+  const ok = await passwordConfirmDelete(rows.length===1
+    ? 'Delete invoice '+(rows[0].invoiceNo||'row')+' from the register? This cannot be undone.'
+    : 'Delete '+rows.length+' invoices from the register? This cannot be undone.');
+  if(!ok) return;
+  let failed = 0;
+  for(const r of rows){
+    try{
+      if(supa){ const { error } = await supa.from('invoice_register').delete().eq('id', r.id); if(error) throw error; }
+      if(r.attachmentPath) await deleteFile(INV_BUCKET, r.attachmentPath, r.id);
+      invoiceRows = invoiceRows.filter(x=>x.id!==r.id);
+      selectedInvIds.delete(r.id);
+      if(invDetailId===r.id) closeInvoiceDetail();
+    }catch(e){ console.error(e); failed++; }
+  }
+  renderInvoiceRegister();
+  showToast(failed ? failed+' could not be deleted' : (rows.length+' invoice'+(rows.length>1?'s':'')+' deleted'), !!failed);
 }
 
 /* ---------- OCR engine (loaded only when first needed) ---------- */
@@ -4814,52 +5005,125 @@ function loadOcrLibs(){
     ]).then(()=>{
       try{ window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'; }catch(e){}
       resolve();
-    }).catch(reject);
+    }).catch(e=>{ _ocrLibsPromise = null; reject(e); });
   });
   return _ocrLibsPromise;
 }
-
-async function pdfToCanvases(file){
-  const buf = new Uint8Array(await file.arrayBuffer());
-  const doc = await window.pdfjsLib.getDocument({ data: buf }).promise;
-  const canvases = [];
-  const pages = Math.min(doc.numPages, 2);
-  for(let p=1; p<=pages; p++){
-    const page = await doc.getPage(p);
-    const viewport = page.getViewport({ scale: 2.0 });
-    const canvas = document.createElement('canvas');
-    canvas.width = viewport.width; canvas.height = viewport.height;
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-    canvases.push(canvas);
-  }
-  return canvases;
+// One Tesseract worker, one job at a time - parallel file workers queue here.
+function withOcrLock(fn){
+  const run = _ocrLock.then(async ()=>{
+    if(!_ocrWorker) _ocrWorker = await window.Tesseract.createWorker('eng');
+    return fn(_ocrWorker);
+  });
+  _ocrLock = run.catch(()=>{});
+  return run;
 }
 
-async function ocrFile(file){
+async function localExtract(file){
+  await loadOcrLibs();
   const isPdf = /\.pdf$/i.test(file.name) || file.type==='application/pdf';
-  let text = '';
   if(isPdf){
-    const canvases = await pdfToCanvases(file);
-    for(let i=0;i<canvases.length;i++){
-      const { data } = await _ocrWorker.recognize(canvases[i]);
-      text += '\n' + data.text;
+    const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const pages = Math.min(doc.numPages, 3);
+    // digitally generated PDFs carry their exact text - no OCR needed
+    let layer = '';
+    for(let p=1; p<=pages; p++){
+      const tc = await (await doc.getPage(p)).getTextContent();
+      layer += tc.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('') + '\n';
     }
-  } else {
-    const { data } = await _ocrWorker.recognize(file);
-    text = data.text;
+    if(layer.replace(/\s/g,'').length > 120){
+      return { text: layer.trim(), method: 'pdf-text', fields: extractInvoiceFields(layer) };
+    }
+    let text = '';
+    for(let p=1; p<=Math.min(doc.numPages,2); p++){
+      const page = await doc.getPage(p);
+      const vp = page.getViewport({ scale: 2.0 });
+      const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      text += '\n' + await withOcrLock(async w => (await w.recognize(cv)).data.text);
+    }
+    return { text: text.trim(), method: 'ocr', fields: extractInvoiceFields(text) };
   }
-  return text.trim();
+  const text = await withOcrLock(async w => (await w.recognize(file)).data.text);
+  return { text: text.trim(), method: 'ocr', fields: extractInvoiceFields(text) };
 }
 
-/* ---------- field extraction (best-effort heuristics) ---------- */
-// Build an ISO date only if the parts are a real calendar date in a sane year.
-// OCR routinely mangles numbers, and an out-of-range value like "9019-16-15"
-// would be rejected by the database and fail the whole insert - so anything
-// invalid returns '' and the field is simply left blank for a human to fill.
+/* ---------- AI reading (Claude, via the Edge Function) ---------- */
+function fileToBase64(file){
+  return new Promise((res, rej)=>{ const fr = new FileReader(); fr.onload = ()=> res(String(fr.result).split(',')[1]||''); fr.onerror = ()=> rej(fr.error); fr.readAsDataURL(file); });
+}
+async function sha256Hex(file){
+  const buf = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function imageToPng(file){
+  try{
+    const bmp = await createImageBitmap(file);
+    const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+    cv.getContext('2d').drawImage(bmp, 0, 0);
+    const blob = await new Promise(r=>cv.toBlob(r,'image/png'));
+    return blob ? new File([blob], file.name.replace(/\.\w+$/,'')+'.png', { type:'image/png' }) : null;
+  }catch(e){ return null; }
+}
+async function aiExtract(file){
+  if(invAiState==='off' || !supa || !supa.functions) return null;
+  const ext = (file.name.split('.').pop()||'').toLowerCase();
+  let send = file, media = INV_AI_MEDIA[ext];
+  if(!media){ send = await imageToPng(file); media = 'image/png'; if(!send) return null; }
+  if(send.size > 10*1024*1024) return null;   // too large for one AI request - OCR it instead
+  const data = await fileToBase64(send);
+  const { data: res, error } = await supa.functions.invoke('extract-invoice', {
+    body: { data, media_type: media, companies: (companies||[]).map(c=>c.name), categories: CATEGORY_OPTIONS }
+  });
+  if(error){
+    let code = '';
+    try{ code = (await error.context.json()).error || ''; }catch(e){}
+    const why = {
+      ai_not_configured: 'AI reading is not switched on yet (no API key set) \u2014 using built-in OCR.',
+      forbidden: 'AI reading needs an IT-staff account \u2014 using built-in OCR.',
+      not_signed_in: 'AI reading needs you to be signed in \u2014 using built-in OCR.',
+      bad_api_key: 'The AI API key was rejected \u2014 using built-in OCR.'
+    }[code];
+    if(why){ invAiState = 'off'; invAiNote = why; renderInvReader(); }
+    return null;   // anything else: fall back for this one file only
+  }
+  if(!res || !res.ok) return null;
+  if(invAiState !== 'on'){ invAiState = 'on'; renderInvReader(); }
+  return res.fields;
+}
+
+function rowFromAi(f){
+  const comp = (companies||[]).find(c=>c.name===f.billed_to_company);
+  const d = String(f.invoice_date||'').split('-');
+  const date = d.length===3 ? validYmd(d[0],d[1],d[2]) : '';
+  const notes = [ f.is_invoice===false ? 'Not recognised as an invoice.' : '', f.review_notes||'' ].filter(Boolean).join(' ');
+  return {
+    invoice_no: f.invoice_no||null, invoice_date: date||null, vendor_name: f.vendor_name||null,
+    billed_to_company_id: comp ? comp.id : null, billed_to_text: f.billed_to_text||null,
+    invoice_value: Number(f.invoice_value) > 0 ? Number(f.invoice_value) : null,
+    item_type: f.category||null, brand: f.brand||null, model: f.model||null,
+    serial_numbers: (Array.isArray(f.serial_numbers) ? f.serial_numbers : []).filter(Boolean).join(', ') || null,
+    items_description: f.items_description||null,
+    ai_confidence: f.is_invoice===false ? 'low' : (f.confidence||null),
+    ai_review_notes: notes || null
+  };
+}
+function rowFromLocal(f){
+  return {
+    invoice_no: f.invoiceNo||null,
+    invoice_date: /^\d{4}-\d{2}-\d{2}$/.test(f.invoiceDate||'') ? f.invoiceDate : null,
+    vendor_name: f.vendorName||null, billed_to_company_id: f.billedToCompanyId||null, billed_to_text: f.billedToText||null,
+    invoice_value: (f.invoiceValue==='' || f.invoiceValue==null || isNaN(Number(f.invoiceValue))) ? null : Number(f.invoiceValue),
+    item_type: f.itemType||null, brand: f.brand||null, model: null,
+    serial_numbers: f.serialNumbers||null, items_description: f.itemsDescription||null,
+    ai_confidence: null, ai_review_notes: null
+  };
+}
+
+/* ---------- fallback field extraction (heuristics on OCR / PDF text) ---------- */
 function validYmd(y, mo, d){
   y = +y; mo = +mo; d = +d;
   if(!(y >= 2000 && y <= 2100)) return '';
-  // tolerate a day/month swap (US-format or an OCR slip) when it disambiguates
   if(mo > 12 && d <= 12){ const t = mo; mo = d; d = t; }
   if(!(mo >= 1 && mo <= 12)) return '';
   if(!(d >= 1 && d <= 31)) return '';
@@ -4875,18 +5139,12 @@ function parseLooseDate(str){
   return '';
 }
 function moneyAmounts(text){
-  // 1,35,110 or 1,35,110.00 (comma-grouped) OR 135110.00 (plain with paise).
-  // A bare run like a 10-digit phone number has neither and is ignored.
   const out = [];
   const re = /((?:\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?)|(?:\d+\.\d{2}))/g;
   let m; while((m = re.exec(text))){ const n = parseFloat(m[1].replace(/,/g,'')); if(!isNaN(n) && n >= 1) out.push(n); }
   return out;
 }
 function biggestAmount(text){ const a = moneyAmounts(text); return a.length ? Math.max(...a) : ''; }
-
-// Reads a label/value pair whether the value sits after the label on the same
-// line or on a following line - the Tally layout puts "Invoice No." in one
-// cell and the number in the cell below, which OCR returns as separate lines.
 function labelValue(lines, labelRe, valueRe, valid){
   valid = valid || (function(){ return true; });
   const gflags = valueRe.flags.indexOf('g') >= 0 ? valueRe.flags : valueRe.flags + 'g';
@@ -4901,24 +5159,47 @@ function labelValue(lines, labelRe, valueRe, valid){
   }
   return '';
 }
+// Hardware before software, and model names count: a ThinkPad is a laptop even
+// when the word "laptop" never appears. Names are the Asset list's categories.
+const INV_KINDS = [
+  ['Laptop', /\blaptop|notebook|thinkpad|ideapad|thinkbook|latitude|vostro|inspiron|probook|elitebook|zbook|macbook|vivobook|zenbook|travelmate/i],
+  ['Desktop', /desktop|optiplex|prodesk|elitedesk|thinkcentre|all[- ]?in[- ]?one|\baio\b|tower\s*pc|assembled\s*(?:pc|cpu)|\bcpu\b/i],
+  ['Servers', /\bserver\b|poweredge|proliant|thinksystem/i],
+  ['Printers', /printer|laserjet|deskjet|officejet|inkjet|ink\s*tank|ecotank|\bmfp\b/i],
+  ['Firewall', /firewall|fortigate|sonicwall|\butm\b/i],
+  ['Network Switches', /\bswitch(?:es)?\b|catalyst/i],
+  ['Routers', /\brouter\b/i],
+  ['Wifi Access Points', /access\s*point|unifi|ruckus/i],
+  ['UPS', /\bups\b|uninterrupt/i],
+  ['Monitor', /\bmonitor\b/i],
+  ['TV', /\btv\b|television|\bqled\b|\boled\b/i],
+  ['Projector', /projector/i],
+  ['Scanner', /scanner/i],
+  ['Conference Equipment', /conference|video\s*bar|\brally\b|polycom|speakerphone|webcam/i],
+  ['Tablets', /tablet|galaxy\s*tab/i],
+  ['Mobile Phone', /smartphone|mobile\s*phone|iphone|\bredmi\b/i],
+  ['Software', /software|licen[cs]e|subscription|antivirus|microsoft\s*365|office\s*365/i]
+];
+const INV_BRANDS = ['Lenovo','Dell','HP','Apple','Asus','Acer','Samsung','LG','Sony','Canon','Epson','Brother','Xerox','Kyocera','Ricoh',
+  'Cisco','Fortinet','SonicWall','Sophos','TP-Link','D-Link','Netgear','Ubiquiti','Ruckus','Aruba','Juniper','MikroTik','APC','Microtek',
+  'Luminous','Logitech','Poly','BenQ','ViewSonic','Microsoft','MSI','Gigabyte','Intel','Seagate','Western Digital','Synology','QNAP',
+  'Hikvision','Xiaomi','OnePlus','Motorola','Zebra'];
+const INV_BRAND_ALIAS = { thinkpad:'Lenovo', ideapad:'Lenovo', thinkcentre:'Lenovo', optiplex:'Dell', latitude:'Dell', vostro:'Dell',
+  inspiron:'Dell', probook:'HP', elitebook:'HP', laserjet:'HP', prodesk:'HP', macbook:'Apple', iphone:'Apple', ipad:'Apple', fortigate:'Fortinet' };
+
 function extractInvoiceFields(text){
   const flat = text.replace(/[ \t]+/g,' ');
   const lines = text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
-  const out = { invoiceNo:'', invoiceDate:'', vendorName:'', invoiceValue:'', itemType:'',
+  const out = { invoiceNo:'', invoiceDate:'', vendorName:'', invoiceValue:'', itemType:'', brand:'',
                 itemsDescription:'', serialNumbers:'', billedToText:'', billedToCompanyId:'' };
 
   let m = flat.match(/(?:tax\s*invoice|invoice|inv|bill)\s*(?:no|number|#)\.?\s*[:#-]\s*([A-Za-z0-9][A-Za-z0-9\/_\-]{2,})/i);
   if(m) out.invoiceNo = m[1];
   if(!out.invoiceNo){
-    // value on the line after "Invoice No." - must carry a digit and a / or -
-    // (e.g. SSC/15-16/9019), so a plain word like "Dated" is not taken.
-    const iv = labelValue(lines, /invoice\s*no\.?/i, /([A-Za-z0-9][A-Za-z0-9\/_\-]{3,})/,
-      function(v){ return /\d/.test(v) && /[\/\-]/.test(v); });
+    const iv = labelValue(lines, /invoice\s*no\.?/i, /([A-Za-z0-9][A-Za-z0-9\/_\-]{3,})/, v=>/\d/.test(v) && /[\/\-]/.test(v));
     if(iv) out.invoiceNo = iv;
   }
-
-  const dv = labelValue(lines, /(?:invoice\s*date|dated|date)/i, /([0-9]{1,2}[\/\-.\s][A-Za-z0-9]{2,9}[\/\-.\s][0-9]{2,4})/,
-      function(v){ return parseLooseDate(v) !== ''; });
+  const dv = labelValue(lines, /(?:invoice\s*date|dated|date)/i, /([0-9]{1,2}[\/\-.\s][A-Za-z0-9]{2,9}[\/\-.\s][0-9]{2,4})/, v=>parseLooseDate(v)!=='');
   out.invoiceDate = parseLooseDate(dv) || parseLooseDate(flat);
 
   const totalLine = lines.find(l=>/(grand\s*total|amount\s*payable|invoice\s*value|net\s*payable|total\s*amount)/i.test(l));
@@ -4929,10 +5210,12 @@ function extractInvoiceFields(text){
   let sm; while((sm = serRe.exec(flat))){ if(/\d/.test(sm[1])) serials.push(sm[1]); }
   out.serialNumbers = [...new Set(serials)].join(', ');
 
-  const kinds = [['Laptop',/laptop|notebook/i],['Desktop',/desktop|all[- ]?in[- ]?one/i],['Printer',/printer/i],
-    ['Monitor',/monitor|display/i],['Networking',/switch|router|firewall|access point/i],['Server',/server/i],
-    ['UPS',/\bups\b/i],['Mobile',/mobile|smartphone|phone/i],['TV',/\btv\b|television/i],['Software',/software|licen[cs]e|subscription/i]];
-  const k = kinds.find(([,re])=>re.test(flat)); if(k) out.itemType = k[0];
+  const kind = INV_KINDS.find(([cat,re])=> CATEGORY_OPTIONS.includes(cat) && re.test(flat));
+  if(kind) out.itemType = kind[0];
+  const low = flat.toLowerCase();
+  const aliasHit = Object.keys(INV_BRAND_ALIAS).find(k=>low.includes(k));
+  out.brand = aliasHit ? INV_BRAND_ALIAS[aliasHit]
+            : (INV_BRANDS.find(b=> new RegExp('\\b'+b.replace(/[-]/g,'\\-')+'\\b','i').test(flat)) || '');
 
   const descLines = lines.filter(l=>/\d/.test(l) && l.length>8 && !/gstin|^total|invoice|phone|email|www\.|bank|ifsc/i.test(l));
   out.itemsDescription = (descLines.slice(0,8).join('\n') || lines.slice(0,10).join('\n')).slice(0,600);
@@ -4943,7 +5226,6 @@ function extractInvoiceFields(text){
   if(!vend) vend = lines.slice(0,8).find(l=> l.length>4 && !skipRe.test(l));
   out.vendorName = vend ? vend.replace(/[^A-Za-z0-9&.,()\- ]/g,'').trim() : '';
 
-  const low = flat.toLowerCase();
   const alias = [[/star\s*cement\s*meghalaya/,'scml'],[/star\s*cement(?!\s*meghalaya)/,'scl']];
   let best=null, bestScore=0;
   (companies||[]).forEach(c=>{
@@ -4957,102 +5239,191 @@ function extractInvoiceFields(text){
   if(!out.billedToText){
     const bt = lines.find(l=>/bill(ed)?\s*to|buyer|consignee/i.test(l));
     let v = bt ? bt.replace(/.*?(bill(ed)?\s*to|buyer|consignee)\s*[:#-]?\s*/i,'').slice(0,80).trim() : '';
-    if(/^cash$/i.test(v)) v = '';   // cash sale - no group company billed
+    if(/^cash$/i.test(v)) v = '';
     out.billedToText = v;
   }
-
   return out;
 }
 
-/* ---------- bulk upload ---------- */
+/* ---------- adding files ---------- */
+function renderInvReader(){
+  const el = $('invReader'); if(!el) return;
+  if(invAiState==='on') el.innerHTML = '<span class="inv-dot on"></span>Reader: <strong>Claude AI</strong> \u2014 reads each invoice, maps it to your companies and categories, and checks its own reading.';
+  else if(invAiState==='off') el.innerHTML = '<span class="inv-dot off"></span>'+escapeHtml(invAiNote||'Using built-in OCR.')+' PDFs with a text layer are still read exactly.';
+  else el.innerHTML = '<span class="inv-dot"></span>Reader: Claude AI when available, otherwise the PDF\u2019s own text or built-in OCR.';
+}
 function openInvBulk(){
-  invBulkQueue = [];
-  $('invQueue').innerHTML = '';
-  $('invBulkMeta').textContent = '';
-  $('invBulkProgress').textContent = '';
-  $('invBulkStart').disabled = true;
+  if(!invBulkRunning){ invBulkQueue = []; }
+  renderInvQueue(); renderInvReader();
+  if(!invBulkRunning) $('invBulkProgress').textContent = '';
   $('invBulkOverlay').classList.add('open');
 }
 function closeInvBulk(){ $('invBulkOverlay').classList.remove('open'); }
 
-function invQueueFiles(fileList){
-  const files = Array.from(fileList||[]).filter(f=>/\.(pdf|png|jpe?g|webp)$/i.test(f.name));
-  files.forEach(f=> invBulkQueue.push({ file:f, status:'queued', note:'', done:false }));
+function invQueueFiles(files){
+  // same path + same size = the same file for queue purposes (a re-picked
+  // folder hands back fresh File objects, so object identity can't be used)
+  const have = new Set(invBulkQueue.map(q=>(q.path||q.file.name)+'|'+q.file.size));
+  let added = 0;
+  for(const f of files){
+    const path = f._relPath || f.webkitRelativePath || f.name;
+    if(INV_JUNK.test(f.name)) continue;
+    const sig = path+'|'+f.size;
+    if(have.has(sig)) continue;
+    have.add(sig);
+    if(!INV_ACCEPT.test(f.name)){
+      invBulkQueue.push({ file:f, path, status:'skip', note:'skipped \u2014 not an invoice file type', done:true, skip:true });
+    } else {
+      invBulkQueue.push({ file:f, path, status:'queued', note:'', done:false });
+    }
+    added++;
+  }
   renderInvQueue();
+  return added;
+}
+// Walk a dropped folder and every subfolder inside it.
+async function invFilesFromEntry(entry, prefix){
+  if(entry.isFile){
+    const f = await new Promise((res,rej)=>entry.file(res,rej));
+    f._relPath = prefix + f.name;
+    return [f];
+  }
+  if(entry.isDirectory){
+    const reader = entry.createReader();
+    let all = [];
+    for(;;){
+      const batch = await new Promise((res,rej)=>reader.readEntries(res,rej));
+      if(!batch.length) break;
+      for(const e of batch) all = all.concat(await invFilesFromEntry(e, prefix + entry.name + '/'));
+    }
+    return all;
+  }
+  return [];
 }
 function renderInvQueue(){
-  $('invBulkMeta').textContent = invBulkQueue.length ? invBulkQueue.length + ' file(s) ready' : '';
-  $('invBulkStart').disabled = !invBulkQueue.some(q=>!q.done);
-  $('invQueue').innerHTML = invBulkQueue.map((q)=>
+  const todo = invBulkQueue.filter(q=>!q.done).length;
+  const dups = invBulkQueue.filter(q=>q.status==='dup').length;
+  const skips = invBulkQueue.filter(q=>q.skip).length;
+  $('invBulkMeta').textContent = invBulkQueue.length
+    ? invBulkQueue.length+' file(s) \u00B7 '+todo+' to read'+(dups?' \u00B7 '+dups+' duplicate':'')+(skips?' \u00B7 '+skips+' skipped':'')
+    : '';
+  $('invBulkStart').disabled = invBulkRunning || !todo;
+  $('invQueue').innerHTML = invBulkQueue.map(q=>
     '<div class="inv-q-row">'+
-      '<span class="inv-q-name">🧾 '+escapeHtml(q.file.name)+'</span>'+
-      '<span class="inv-q-status'+(q.status==='error'?' err':q.done?' ok':'')+'">'+escapeHtml(q.note||q.status)+'</span>'+
+      '<span class="inv-q-name" title="'+escapeHtml(q.path)+'">\uD83E\uDDFE '+escapeHtml(q.path)+'</span>'+
+      '<span class="inv-q-status'+(q.status==='error'?' err':q.status==='dup'||q.skip?' dup':q.done?' ok':'')+'">'+escapeHtml(q.note||q.status)+'</span>'+
     '</div>').join('');
 }
 
 async function runInvBulk(){
   const pending = invBulkQueue.filter(q=>!q.done);
-  if(!pending.length) return;
-  const start = $('invBulkStart'); start.disabled = true;
-  $('invBulkProgress').textContent = 'Loading OCR engine…';
-  try{ await loadOcrLibs(); }
-  catch(e){ $('invBulkProgress').textContent = 'Could not load the OCR engine (no internet?).'; start.disabled=false; return; }
-  if(!_ocrWorker){ _ocrWorker = await window.Tesseract.createWorker('eng'); }
+  if(!pending.length || invBulkRunning) return;
+  invBulkRunning = true; renderInvQueue();
+  const seenHashes = new Set(invoiceRows.map(r=>r.fileHash).filter(Boolean));
+  const seenKeys = new Set(invoiceRows.map(r=>invKey(r.invoiceNo, r.vendorName)).filter(Boolean));
+  let next = 0, finished = 0, added = 0, dups = 0, failed = 0;
+  const progress = ()=>{ $('invBulkProgress').textContent = 'Read '+finished+' of '+pending.length+' \u00B7 '+added+' added'+(dups?' \u00B7 '+dups+' duplicate skipped':'')+(failed?' \u00B7 '+failed+' failed':''); };
+  progress();
 
-  let done = 0;
-  for(const q of pending){
+  async function one(q){
     try{
-      q.status='uploading'; q.note='uploading…'; renderInvQueue();
-      const up = await uploadFile(INV_BUCKET, 'register', q.file);
-      q.note='reading (OCR)…'; renderInvQueue();
-      $('invBulkProgress').textContent = 'Reading '+(done+1)+' of '+pending.length+': '+q.file.name;
-      let text=''; try{ text = await ocrFile(q.file); }catch(err){ text=''; }
-      const f = extractInvoiceFields(text||'');
-      const payload = {
-        invoice_no:f.invoiceNo||null, invoice_date:(/^\d{4}-\d{2}-\d{2}$/.test(f.invoiceDate||'')?f.invoiceDate:null), vendor_name:f.vendorName||null,
-        billed_to_company_id:f.billedToCompanyId||null, billed_to_text:f.billedToText||null,
-        invoice_value: f.invoiceValue===''?null:Number(f.invoiceValue),
-        item_type:f.itemType||null, items_description:f.itemsDescription||null,
-        serial_numbers:f.serialNumbers||null, attachment_name:q.file.name, attachment_path:up.storagePath,
-        status:'draft', ocr_done:true, ocr_text:(text||'').slice(0,8000)
-      };
-      if(supa){ const { error } = await supa.from('invoice_register').insert(payload); if(error) throw error; }
-      q.done=true; q.status='done'; q.note = '✓ '+(f.invoiceNo||'added')+(f.invoiceValue?(' · '+fmtMoney(Number(f.invoiceValue))):'');
-    }catch(err){ q.status='error'; q.note='failed: '+(err.message||err); }
-    done++; renderInvQueue();
+      q.note = 'checking\u2026'; renderInvQueue();
+      const hash = await sha256Hex(q.file);
+      // check-and-claim with no await in between, so parallel workers can't both pass
+      if(seenHashes.has(hash)){ q.done = true; q.status = 'dup'; q.note = 'duplicate \u2014 this file is already in the register'; dups++; return; }
+      seenHashes.add(hash);
+
+      q.note = invAiState==='off' ? 'reading\u2026' : 'reading with AI\u2026'; renderInvQueue();
+      let row = null, method = '', raw = '';
+      const ai = await aiExtract(q.file).catch(()=>null);
+      if(ai){ row = rowFromAi(ai); method = 'ai'; raw = JSON.stringify(ai, null, 1); }
+      else {
+        q.note = 'reading (OCR)\u2026'; renderInvQueue();
+        try{
+          const loc = await localExtract(q.file);
+          row = rowFromLocal(loc.fields); method = loc.method; raw = loc.text;
+        }catch(readErr){
+          // Unreadable here - still register it, so no invoice drops out of the
+          // batch; the row says it needs filling in by hand.
+          row = rowFromLocal({}); method = 'manual'; raw = '';
+          row.ai_confidence = 'low';
+          row.ai_review_notes = 'Could not be read automatically (' + (readErr.message||readErr) + ') \u2014 open the file and fill the details in by hand.';
+        }
+      }
+
+      const key = invKey(row.invoice_no, row.vendor_name);
+      if(key && seenKeys.has(key)){ q.done = true; q.status = 'dup'; q.note = 'duplicate \u2014 invoice '+row.invoice_no+' is already registered'; dups++; return; }
+      if(key) seenKeys.add(key);
+
+      q.note = 'saving\u2026'; renderInvQueue();
+      const up = await uploadFile(INV_BUCKET, 'register/' + hash.slice(0,16), q.file);
+      const dir = q.path.indexOf('/') >= 0 ? q.path.slice(0, q.path.lastIndexOf('/')) : '';
+      const payload = Object.assign({}, row, {
+        attachment_name: q.file.name, attachment_path: up.storagePath,
+        status: 'draft', ocr_done: true, ocr_text: String(raw||'').slice(0,8000),
+        file_hash: hash, extract_method: method, notes: dir ? ('Folder: ' + dir) : null
+      });
+      if(supa){
+        const { error } = await supa.from('invoice_register').insert(payload);
+        if(error){
+          if(error.code === '23505'){ await deleteFile(INV_BUCKET, up.storagePath, null).catch(()=>{}); q.done = true; q.status = 'dup'; q.note = 'duplicate \u2014 already in the register'; dups++; return; }
+          throw error;
+        }
+      }
+      const via = { ai:'AI', 'pdf-text':'PDF text', ocr:'OCR' }[method] || method;
+      q.done = true; q.status = 'done';
+      if(method === 'manual'){ q.note = '\u26A0 added \u2014 could not be read, fill it in by hand'; added++; return; }
+      q.note = '\u2713 '+via+' \u00B7 '+(row.invoice_no||'no invoice no.')+(row.invoice_value?(' \u00B7 '+fmtMoney(row.invoice_value)):'')+(row.ai_confidence==='low'?' \u00B7 \u26A0 check':'');
+      added++;
+    }catch(err){ q.status = 'error'; q.note = 'failed: '+(err.message||err); failed++; }
   }
-  $('invBulkProgress').textContent = done+' processed. Review each row and mark it Verified.';
-  await loadInvoiceRegister();
-  start.disabled = !invBulkQueue.some(x=>!x.done);
+  async function worker(){ while(next < pending.length){ const q = pending[next++]; await one(q); finished++; progress(); renderInvQueue(); } }
+  try{
+    await Promise.all([worker(), worker(), worker()]);
+  } finally {
+    invBulkRunning = false;
+    progress();
+    $('invBulkProgress').textContent += ' \u2014 done. Review each row and mark it Verified.';
+    renderInvQueue();
+    await loadInvoiceRegister();
+  }
 }
 
 /* ---------- detail / edit ---------- */
-function invCompanyOptions(sel){
-  return '<option value="">— Select —</option>' +
-    (companies||[]).slice().sort((a,b)=>a.name.localeCompare(b.name))
-      .map(c=>'<option value="'+c.id+'"'+(c.id===sel?' selected':'')+'>'+escapeHtml(c.name)+'</option>').join('');
+function invOptions(list, sel, label){
+  return '<option value="">'+label+'</option>' + list.map(([v,t])=>'<option value="'+escapeHtml(v)+'"'+(v===sel?' selected':'')+'>'+escapeHtml(t)+'</option>').join('');
 }
 function openInvoiceDetail(id){
   const r = invoiceRows.find(x=>x.id===id); if(!r) return;
   invDetailId = id;
   $('invDetTitle').textContent = r.invoiceNo ? ('Invoice '+r.invoiceNo) : 'Invoice';
-  $('invDetMeta').textContent = (r.vendorName||'') + (r.createdAt?(' · added '+new Date(r.createdAt).toLocaleDateString('en-IN')):'');
+  const via = { ai:'read by Claude AI', 'pdf-text':'read from PDF text', ocr:'read by OCR', manual:'entered by hand' }[r.extractMethod] || '';
+  $('invDetMeta').textContent = [r.vendorName, via, r.createdAt ? 'added '+new Date(r.createdAt).toLocaleDateString('en-IN') : '', r.movedAssetId ? 'in Assets' : ''].filter(Boolean).join(' \u00B7 ');
   $('if_invoice_no').value = r.invoiceNo;
   $('if_invoice_date').value = r.invoiceDate || '';
   $('if_vendor_name').value = r.vendorName;
-  $('if_billed_to_company_id').innerHTML = invCompanyOptions(r.billedToCompanyId);
-  $('if_billed_to_text').value = r.billedToText;
   $('if_invoice_value').value = (r.invoiceValue===null||r.invoiceValue===undefined)?'':r.invoiceValue;
-  $('if_item_type').value = r.itemType;
-  $('if_items_description').value = r.itemsDescription;
+  $('if_billed_to_text').value = r.billedToText;
+  $('if_billed_to_company_id').innerHTML = invOptions((companies||[]).slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>[c.id,c.name]), r.billedToCompanyId, 'Select company\u2026');
+  const cats = CATEGORY_OPTIONS.slice(); if(r.itemType && !cats.includes(r.itemType)) cats.unshift(r.itemType);
+  $('if_item_type').innerHTML = invOptions(cats.map(c=>[c,c]), r.itemType, 'Select category\u2026');
+  $('if_brand').value = r.brand; $('if_model').value = r.model;
   $('if_serial_numbers').value = r.serialNumbers;
+  $('if_assigned_employee_id').innerHTML = invOptions((employees||[]).slice().sort((a,b)=>a.name.localeCompare(b.name)).map(e=>[e.id, e.name+(e.department?' ('+e.department+')':'')]), r.assignedEmployeeId, '\u2014 Not assigned via employee record \u2014');
+  $('if_assigned_to').value = r.assignedTo;
+  $('if_location').value = r.location;
+  $('if_items_description').value = r.itemsDescription;
   $('if_notes').value = r.notes;
-  $('invDetVerify').textContent = r.status==='verified' ? '✓ Verified — undo' : '✓ Verify';
+  $('invDetVerify').textContent = r.status==='verified' ? '\u2713 Verified \u2014 undo' : '\u2713 Verify';
+  $('invDetToAsset').style.display = r.movedAssetId ? 'none' : '';
+  $('invDetCheck').innerHTML = (r.aiConfidence || r.aiReviewNotes)
+    ? '<div class="inv-check '+(r.aiConfidence||'')+'"><strong>AI check: '+escapeHtml(r.aiConfidence||'\u2014')+' confidence.</strong> '+escapeHtml(r.aiReviewNotes||'Every field was clearly legible and consistent.')+'</div>'
+    : '';
   $('invDetFile').innerHTML = r.attachmentPath
-    ? '<div class="ex-attach-row"><span class="ex-attach-name">📎 '+escapeHtml(r.attachmentName||'invoice')+'</span><button class="btn btn-sm" id="invDetOpenFile">Open</button></div>'
+    ? '<div class="ex-attach-row"><span class="ex-attach-name">\uD83D\uDCCE '+escapeHtml(r.attachmentName||'invoice')+'</span><button class="btn btn-sm" id="invDetOpenFile">Open</button></div>'
     : '<div style="font-size:12px;color:var(--ink-soft);">No file.</div>';
   const of = $('invDetOpenFile'); if(of) of.addEventListener('click', ()=> downloadFile(INV_BUCKET, r.attachmentPath, r.id, r.attachmentName));
-  $('invDetOcr').textContent = r.ocrText || '(no OCR text stored)';
+  $('invDetOcr').textContent = r.ocrText || '(nothing stored)';
   $('invDetailOverlay').classList.add('open');
 }
 function closeInvoiceDetail(){ $('invDetailOverlay').classList.remove('open'); invDetailId=null; }
@@ -5062,106 +5433,225 @@ function invCollect(){
     invoice_no: $('if_invoice_no').value.trim()||null,
     invoice_date: $('if_invoice_date').value||null,
     vendor_name: $('if_vendor_name').value.trim()||null,
-    billed_to_company_id: $('if_billed_to_company_id').value||null,
-    billed_to_text: $('if_billed_to_text').value.trim()||null,
     invoice_value: $('if_invoice_value').value===''?null:Number($('if_invoice_value').value),
-    item_type: $('if_item_type').value.trim()||null,
-    items_description: $('if_items_description').value.trim()||null,
+    billed_to_text: $('if_billed_to_text').value.trim()||null,
+    billed_to_company_id: $('if_billed_to_company_id').value||null,
+    item_type: $('if_item_type').value||null,
+    brand: $('if_brand').value.trim()||null,
+    model: $('if_model').value.trim()||null,
     serial_numbers: $('if_serial_numbers').value.trim()||null,
+    assigned_employee_id: $('if_assigned_employee_id').value||null,
+    assigned_to: $('if_assigned_to').value.trim()||null,
+    location: $('if_location').value.trim()||null,
+    items_description: $('if_items_description').value.trim()||null,
     notes: $('if_notes').value.trim()||null
   };
 }
 async function saveInvoiceRow(quiet){
-  const r = invoiceRows.find(x=>x.id===invDetailId); if(!r) return;
+  const r = invoiceRows.find(x=>x.id===invDetailId); if(!r) return false;
   const patch = invCollect();
   try{
     if(supa){ const { error } = await supa.from('invoice_register').update(patch).eq('id', r.id); if(error) throw error; }
-    Object.assign(r, invFromDb(Object.assign({ id:r.id, status:r.status, ocr_text:r.ocrText,
-      attachment_name:r.attachmentName, attachment_path:r.attachmentPath, created_at:r.createdAt }, patch)));
+    Object.assign(r, invFromDb(Object.assign({}, invToDbSnapshot(r), patch)));
     renderInvoiceRegister();
     if(!quiet) showToast('Saved');
-  }catch(e){ showToast('Could not save — '+(e.message||'error'), true); }
+    return true;
+  }catch(e){ showToast('Could not save \u2014 '+(e.message||'error'), true); return false; }
+}
+// The current row in DB shape, so a partial patch can be re-read through invFromDb.
+function invToDbSnapshot(r){
+  return { id:r.id, invoice_no:r.invoiceNo, invoice_date:r.invoiceDate, vendor_name:r.vendorName,
+    billed_to_company_id:r.billedToCompanyId, billed_to_text:r.billedToText, invoice_value:r.invoiceValue,
+    item_type:r.itemType, brand:r.brand, model:r.model, items_description:r.itemsDescription,
+    serial_numbers:r.serialNumbers, assigned_employee_id:r.assignedEmployeeId, assigned_to:r.assignedTo,
+    location:r.location, attachment_name:r.attachmentName, attachment_path:r.attachmentPath, status:r.status,
+    ocr_text:r.ocrText, notes:r.notes, created_at:r.createdAt, file_hash:r.fileHash, moved_asset_id:r.movedAssetId,
+    extract_method:r.extractMethod, ai_confidence:r.aiConfidence, ai_review_notes:r.aiReviewNotes };
 }
 async function toggleInvoiceVerified(){
   const r = invoiceRows.find(x=>x.id===invDetailId); if(!r) return;
-  await saveInvoiceRow(true);
+  if(!(await saveInvoiceRow(true))) return;
   const next = r.status==='verified' ? 'draft' : 'verified';
   try{
     if(supa){ const { error } = await supa.from('invoice_register').update({status:next}).eq('id', r.id); if(error) throw error; }
     r.status = next;
-    $('invDetVerify').textContent = next==='verified' ? '✓ Verified — undo' : '✓ Verify';
+    $('invDetVerify').textContent = next==='verified' ? '\u2713 Verified \u2014 undo' : '\u2713 Verify';
     renderInvoiceRegister();
     showToast(next==='verified' ? 'Marked verified' : 'Verification removed');
-  }catch(e){ showToast('Could not update — '+(e.message||'error'), true); }
-}
-async function deleteInvoiceRow(id){
-  const r = invoiceRows.find(x=>x.id===id);
-  const ok = await passwordConfirmDelete('Delete invoice '+(r&&r.invoiceNo?r.invoiceNo:'row')+' from the register? This cannot be undone.');
-  if(!ok) return;
-  try{
-    if(supa){ const { error } = await supa.from('invoice_register').delete().eq('id', id); if(error) throw error; }
-    if(r && r.attachmentPath) await deleteFile(INV_BUCKET, r.attachmentPath, id);
-    invoiceRows = invoiceRows.filter(x=>x.id!==id);
-    if(invDetailId===id) closeInvoiceDetail();
-    renderInvoiceRegister();
-    showToast('Invoice deleted');
-  }catch(e){ showToast('Could not delete — '+(e.message||'error'), true); }
+  }catch(e){ showToast('Could not update \u2014 '+(e.message||'error'), true); }
 }
 
+/* ---------- into Assets ---------- */
+function invAssetData(r){
+  const serials = String(r.serialNumbers||'').split(/[,\n]/).map(s=>s.trim()).filter(Boolean);
+  return {
+    companyId: r.billedToCompanyId, category: r.itemType, brand: r.brand, model: r.model,
+    serialNo: serials[0] || '', employeeId: r.assignedEmployeeId, assignedUserName: r.assignedTo,
+    location: r.location, vendor: r.vendorName, invoiceNumber: r.invoiceNo, invoiceDate: r.invoiceDate,
+    purchaseDate: r.invoiceDate, purchaseAmount: r.invoiceValue || 0, invoiceValue: r.invoiceValue || 0,
+    qty: 1, assetHealth: 'Good', verified: false,
+    remarks: 'From invoice ' + (r.invoiceNo||'') + (r.vendorName ? ' \u00B7 ' + r.vendorName : '') +
+             (serials.length > 1 ? ' \u00B7 serials on invoice: ' + serials.join(', ') : '')
+  };
+}
+// The asset gets its own copy of the invoice file, so deleting the asset later
+// can never delete the file the register row still points to.
+async function invLinkFileToAsset(assetId, r){
+  if(!supa || !r.attachmentPath) return;
+  const dest = assetId + '/' + Date.now() + '_' + (r.attachmentName||'invoice').replace(/[^a-zA-Z0-9._-]/g,'_');
+  const { error } = await supa.storage.from(INV_BUCKET).copy(r.attachmentPath, dest);
+  if(error){ console.warn('invoice copy failed', error); return; }
+  await supa.from('assets').update({ has_invoice:true, invoice_file_name:r.attachmentName, invoice_storage_path:dest }).eq('id', assetId);
+}
+async function invMarkMoved(r, assetId){
+  if(supa) await supa.from('invoice_register').update({ moved_asset_id: assetId }).eq('id', r.id);
+  r.movedAssetId = assetId;
+}
+
+// One asset, by hand: the asset form opens filled from the invoice.
 function invoiceToAsset(id){
   const r = invoiceRows.find(x=>x.id===id); if(!r) return;
   openAssetPanel(null);
-  $('af_companyId').value = r.billedToCompanyId || '';
-  $('af_vendor').value = r.vendorName || '';
-  $('af_invoiceNumber').value = r.invoiceNo || '';
-  $('af_invoiceDate').value = r.invoiceDate || '';
-  $('af_purchaseDate').value = r.invoiceDate || '';
-  if(r.invoiceValue!=null){ $('af_purchaseAmount').value = r.invoiceValue; $('af_invoiceValue').value = r.invoiceValue; }
-  if(r.serialNumbers) $('af_serialNo').value = r.serialNumbers.split(/[,\n]/)[0].trim();
-  if(r.itemType) setCategoryFieldValue(r.itemType);
-  $('af_remarks').value = 'From invoice ' + (r.invoiceNo||'') + (r.vendorName?(' · '+r.vendorName):'') +
-    (r.attachmentName?(' · file: '+r.attachmentName+' (in Invoice Register)'):'');
+  const d = invAssetData(r);
+  $('af_companyId').value = d.companyId || '';
+  if(d.category) setCategoryFieldValue(d.category);
+  $('af_brand').value = d.brand || ''; $('af_model').value = d.model || ''; $('af_serialNo').value = d.serialNo;
+  $('af_employeeId').value = d.employeeId || ''; $('af_assignedUserName').value = d.assignedUserName || '';
+  $('af_location').value = d.location || ''; $('af_vendor').value = d.vendor || '';
+  $('af_invoiceNumber').value = d.invoiceNumber || ''; $('af_invoiceDate').value = d.invoiceDate || '';
+  $('af_purchaseDate').value = d.purchaseDate || '';
+  if(r.invoiceValue != null){ $('af_purchaseAmount').value = r.invoiceValue; $('af_invoiceValue').value = r.invoiceValue; }
+  $('af_remarks').value = d.remarks;
+  window._assetFromInvoice = { rowId: r.id };
+  if(r.attachmentPath) showAssetInvoiceAttached((r.attachmentName||'invoice') + ' (from Invoice Register)');
   closeInvoiceDetail();
   switchTab('assets');
-  showToast('Asset pre-filled from invoice — set category/model and save');
+  showToast('Asset filled from invoice \u2014 check it and save');
+}
+// Called by saveAsset after a NEW asset is inserted.
+async function linkAssetToInvoiceRow(asset){
+  const src = window._assetFromInvoice; window._assetFromInvoice = null;
+  if(!src || !asset) return;
+  const r = invoiceRows.find(x=>x.id===src.rowId); if(!r) return;
+  try{
+    if(!pendingAssetInvoiceFile && !pendingAssetInvoiceRemoved) await invLinkFileToAsset(asset.id, r);
+    await invMarkMoved(r, asset.id);
+  }catch(e){ console.warn('Could not link the asset to its invoice', e); }
 }
 
-function exportInvoiceRegister(){
-  if(!invoiceRows.length){ showToast('Nothing to export', true); return; }
-  const rows = invoiceRows.map((r,i)=>({ 'Sl.No':i+1, 'Invoice No':r.invoiceNo, 'Invoice Date':r.invoiceDate,
-    'Vendor':r.vendorName, 'Billed To':invBilledToLabel(r), 'Value (incl GST)':r.invoiceValue==null?'':r.invoiceValue,
-    'Item Type':r.itemType, 'Items':r.itemsDescription, 'Serial No(s)':r.serialNumbers,
-    'Status':r.status, 'File':r.attachmentName }));
+// Many at once: every selected row with a Company and Category becomes an asset.
+async function invBulkToAssets(){
+  const rows = invoiceRows.filter(r=>selectedInvIds.has(r.id) && !r.movedAssetId);
+  if(!rows.length) return;
+  const btn = $('invBulkAssetBtn'); btn.disabled = true;
+  let added = 0; const skipped = [];
+  for(const r of rows){
+    if(!r.billedToCompanyId || !r.itemType){ skipped.push((r.invoiceNo||r.attachmentName||'row')); continue; }
+    try{
+      const asset = await assetsTable.insert(invAssetData(r));
+      await invLinkFileToAsset(asset.id, r);
+      await invMarkMoved(r, asset.id);
+      selectedInvIds.delete(r.id);
+      added++;
+    }catch(e){ console.error(e); skipped.push((r.invoiceNo||'row')+' (error)'); }
+  }
+  btn.disabled = false;
+  assets = await assetsTable.list(); decorateAssets(); renderAssets(); renderDashboard();
+  renderInvoiceRegister();
+  showToast(added+' added to Assets'+(skipped.length ? ' \u00B7 '+skipped.length+' skipped \u2014 set Company and Category first: '+skipped.slice(0,4).join(', ')+(skipped.length>4?'\u2026':'') : ''), skipped.length>0 && !added);
+}
+
+/* ---------- Excel export with file links ---------- */
+// Links are signed for a year; re-export to refresh them. Anyone holding the
+// sheet can open the files in that time, which is what a link in Excel means.
+async function signedUrlMap(bucket, paths){
+  const map = {};
+  const list = [...new Set(paths.filter(Boolean))];
+  if(!list.length || !supa) return map;
+  for(let i=0; i<list.length; i+=100){
+    const { data, error } = await supa.storage.from(bucket).createSignedUrls(list.slice(i,i+100), 31536000);
+    if(!error && data) data.forEach(d=>{ if(d.signedUrl && d.path) map[d.path] = d.signedUrl; });
+  }
+  return map;
+}
+function sheetWithLinks(rows, linkCols){
   const ws = XLSX.utils.json_to_sheet(rows);
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Invoice Register');
-  XLSX.writeFile(wb, 'invoice-register-'+isoLocalDate(new Date())+'.csv', { bookType:'csv' });
+  const headers = Object.keys(rows[0]||{});
+  linkCols.forEach(col=>{
+    const c = headers.indexOf(col); if(c < 0) return;
+    rows.forEach((row,i)=>{
+      const url = row[col]; if(!url) return;
+      const addr = XLSX.utils.encode_cell({ r:i+1, c });
+      ws[addr] = { t:'s', v:'Open file', l:{ Target:url, Tooltip:'Open file' } };
+    });
+  });
+  ws['!cols'] = headers.map(h=>({ wch: Math.min(Math.max(h.length, 12), 40) }));
+  return ws;
+}
+async function exportInvoiceRegister(){
+  const rows = invFiltered();
+  if(!rows.length){ showToast('Nothing to export under these filters', true); return; }
+  showToast('Preparing Excel\u2026');
+  const links = await signedUrlMap(INV_BUCKET, rows.map(r=>r.attachmentPath));
+  const out = rows.map((r,i)=>({
+    'Sl.No': i+1, 'Invoice No': r.invoiceNo, 'Invoice Date': r.invoiceDate, 'Financial Year': invFy(r.invoiceDate),
+    'Vendor': r.vendorName, 'Company': invBilledToLabel(r), 'Category': r.itemType, 'Brand': r.brand, 'Model': r.model,
+    'Serial No': r.serialNumbers, 'Assigned To': invAssignedLabel(r), 'Location': r.location,
+    'Value (incl GST)': r.invoiceValue==null ? '' : Number(r.invoiceValue),
+    'Items Purchased': r.itemsDescription, 'Status': r.movedAssetId ? 'In Assets' : r.status,
+    'Read By': r.extractMethod, 'AI Confidence': r.aiConfidence, 'Notes': r.notes,
+    'File Name': r.attachmentName, 'Invoice Link': links[r.attachmentPath] || ''
+  }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheetWithLinks(out, ['Invoice Link']), 'Invoice Register');
+  XLSX.writeFile(wb, 'invoice-register-'+isoLocalDate(new Date())+'.xlsx');
 }
 
 /* ---------- wiring ---------- */
 $('invBulkBtn').addEventListener('click', openInvBulk);
 $('invBulkClose').addEventListener('click', closeInvBulk);
 $('invBulkCancel').addEventListener('click', closeInvBulk);
+$('invBulkClear').addEventListener('click', ()=>{ if(invBulkRunning) return; invBulkQueue = []; $('invBulkProgress').textContent=''; renderInvQueue(); });
 $('invBulkOverlay').addEventListener('click', e=>{ if(e.target.id==='invBulkOverlay') closeInvBulk(); });
 $('invPickBtn').addEventListener('click', ()=> $('invFileInput').click());
-$('invFileInput').addEventListener('change', e=>{ invQueueFiles(e.target.files); e.target.value=''; });
+$('invPickFolderBtn').addEventListener('click', ()=> $('invFolderInput').click());
+$('invFileInput').addEventListener('change', e=>{ invQueueFiles(Array.from(e.target.files||[])); e.target.value=''; });
+$('invFolderInput').addEventListener('change', e=>{ const n = invQueueFiles(Array.from(e.target.files||[])); e.target.value=''; showToast(n+' file(s) found in the folder'); });
 $('invBulkStart').addEventListener('click', runInvBulk);
 (function(){ const d=$('invDrop'); if(!d) return;
   ['dragover','dragenter'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add('over');}));
   ['dragleave','drop'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.remove('over');}));
-  d.addEventListener('drop', e=>{ if(e.dataTransfer&&e.dataTransfer.files) invQueueFiles(e.dataTransfer.files); });
+  d.addEventListener('drop', async e=>{
+    const items = e.dataTransfer && e.dataTransfer.items ? Array.from(e.dataTransfer.items) : [];
+    const entries = items.map(it=>it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+    if(entries.length){
+      let files = [];
+      for(const en of entries) files = files.concat(await invFilesFromEntry(en, ''));
+      const n = invQueueFiles(files); showToast(n+' file(s) added');
+    } else if(e.dataTransfer && e.dataTransfer.files){ invQueueFiles(Array.from(e.dataTransfer.files)); }
+  });
 })();
 document.querySelectorAll('.inv-view-btn').forEach(b=> b.addEventListener('click', ()=>{ invView=b.dataset.invview; renderInvoiceRegister(); }));
 $('invSearch').addEventListener('input', renderInvoiceRegister);
-$('invStatusFilter').addEventListener('change', renderInvoiceRegister);
+['invStatusFilter','invCompanyFilter','invYearFilter'].forEach(id=>$(id).addEventListener('change', renderInvoiceRegister));
+$('invSelectAll').addEventListener('click', e=>e.stopPropagation());
+$('invSelectAll').addEventListener('change', ()=>{
+  const ids = invFiltered().map(r=>r.id);
+  if($('invSelectAll').checked) ids.forEach(id=>selectedInvIds.add(id)); else ids.forEach(id=>selectedInvIds.delete(id));
+  renderInvoiceRegister();
+});
+$('invBulkDeleteBtn').addEventListener('click', ()=> deleteInvoiceRows([...selectedInvIds]));
+$('invBulkAssetBtn').addEventListener('click', invBulkToAssets);
 $('invExportBtn').addEventListener('click', exportInvoiceRegister);
 $('invDetClose').addEventListener('click', closeInvoiceDetail);
 $('invDetailOverlay').addEventListener('click', e=>{ if(e.target.id==='invDetailOverlay') closeInvoiceDetail(); });
 $('invDetSave').addEventListener('click', ()=> saveInvoiceRow(false));
 $('invDetVerify').addEventListener('click', toggleInvoiceVerified);
-$('invDetDelete').addEventListener('click', ()=>{ if(invDetailId) deleteInvoiceRow(invDetailId); });
-$('invDetToAsset').addEventListener('click', ()=>{ if(invDetailId) invoiceToAsset(invDetailId); });
+$('invDetDelete').addEventListener('click', ()=>{ if(invDetailId) deleteInvoiceRows([invDetailId]); });
+$('invDetToAsset').addEventListener('click', async ()=>{ if(!invDetailId) return; const id = invDetailId; if(await saveInvoiceRow(true)) invoiceToAsset(id); });
 
 /* ================= END INVOICE REGISTER ================= */
+
 
 /* ================= CHECKLISTS =================
    A template is the reusable list; a run is one time someone actually worked
@@ -8160,6 +8650,7 @@ async function saveAsset(){
     } else {
       asset = await assetsTable.insert(data);
       showToast('Asset added — ' + asset.assetCode);
+      await linkAssetToInvoiceRow(asset);   // no-op unless opened from the Invoice Register
     }
 
     // Send allocation email + log issue/return history if the assigned holder changed
@@ -8510,30 +9001,41 @@ async function saveHistoryEntry(){
   }
 }
 
-function exportAssetsCSV(){
+// Excel, with clickable links to each asset's invoice and attachments.
+async function exportAssetsExcel(){
   if(assets.length===0){ showToast('No data to export', true); return; }
   decorateAssets();
-  const headers = ['Sl.No','Asset Code','Company','Category','Brand','Model','Serial No','Assigned To','Date Assigned','Department',
-    'Authorised By','Location','Purchase Date','Purchase Amount','Vendor','Qty','PO Number','PO Date','PO Qty','PO Amount',
-    'Invoice Number','Invoice Date','Invoice Value','Invoice File','Warranty Start','Warranty Ends','Insurance Date','Asset Health',
-    'Depreciated Value','Depreciation Class','Remarks'];
+  showToast('Preparing Excel\u2026');
+  // expiry-page uploads live in subscription-docs (svc/...); everything else in invoices
+  const bucketOf = p => String(p).startsWith('svc/') ? 'subscription-docs' : 'invoices';
+  const att = [];
+  assets.forEach(a=>(a.attachments||[]).forEach(f=>{ if(f && f.storagePath) att.push(f.storagePath); }));
+  const invLinks = await signedUrlMap('invoices', assets.filter(a=>a.hasInvoice).map(a=>a.invoiceStoragePath));
+  const attInv = await signedUrlMap('invoices', att.filter(p=>bucketOf(p)==='invoices'));
+  const attSvc = await signedUrlMap('subscription-docs', att.filter(p=>bucketOf(p)==='subscription-docs'));
+  const attLink = p => attInv[p] || attSvc[p] || '';
   const rows = assets.map((a,i)=>{
     const dep = getDepreciation(a);
-    return [
-    i+1, a.assetCode, a.companyName, a.category, a.brand, a.model, a.serialNo, a.assignedDisplayName, a.dateAssigned, a.department,
-    a.authorisedBy, a.location, a.purchaseDate, a.purchaseAmount, a.vendor, a.qty, a.poNumber, a.poDate, a.poQty, a.poAmount,
-    a.invoiceNumber, a.invoiceDate, a.invoiceValue, (a.hasInvoice ? a.invoiceFileName : ''), a.warrantyStart, a.warrantyEnd, a.insuranceDate, a.assetHealth,
-    dep.applicable ? Math.round(dep.depreciatedValue) : '', dep.applicable ? dep.classLabel : (dep.reason||''), a.remarks
-  ];});
-  const csv = [headers, ...rows].map(r => r.map(v=>{
-    const s = String(v ?? '');
-    return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
-  }).join(',')).join('\n');
-  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a'); link.href = url; link.download = 'it-asset-inventory.csv';
-  document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(url);
-  showToast('CSV exported');
+    const files = (a.attachments||[]).filter(f=>f && f.storagePath);
+    return {
+      'Sl.No': i+1, 'Asset Code': a.assetCode, 'Company': a.companyName, 'Category': a.category, 'Brand': a.brand, 'Model': a.model,
+      'Serial No': a.serialNo, 'Assigned To': a.assignedDisplayName, 'Date Assigned': a.dateAssigned, 'Department': a.department,
+      'Authorised By': a.authorisedBy, 'Location': a.location, 'Purchase Date': a.purchaseDate, 'Purchase Amount': a.purchaseAmount,
+      'Vendor': a.vendor, 'Qty': a.qty, 'PO Number': a.poNumber, 'PO Date': a.poDate, 'PO Qty': a.poQty, 'PO Amount': a.poAmount,
+      'Invoice Number': a.invoiceNumber, 'Invoice Date': a.invoiceDate, 'Invoice Value': a.invoiceValue,
+      'Warranty Start': a.warrantyStart, 'Warranty Ends': a.warrantyEnd, 'Insurance Date': a.insuranceDate, 'Asset Health': a.assetHealth,
+      'Depreciated Value': dep.applicable ? Math.round(dep.depreciatedValue) : '', 'Depreciation Class': dep.applicable ? dep.classLabel : (dep.reason||''),
+      'Verified': a.verified ? 'Yes' : 'No', 'Entered On': a.createdAt ? isoLocalDate(new Date(a.createdAt)) : '',
+      'Remarks': a.remarks, 'Invoice File': a.hasInvoice ? (a.invoiceFileName||'') : '',
+      'Invoice Link': a.hasInvoice ? (invLinks[a.invoiceStoragePath]||'') : '',
+      'Attachment 1 Link': files[0] ? attLink(files[0].storagePath) : '',
+      'Attachment 2 Link': files[1] ? attLink(files[1].storagePath) : '',
+      'Attachment 3 Link': files[2] ? attLink(files[2].storagePath) : ''
+    };
+  });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheetWithLinks(rows, ['Invoice Link','Attachment 1 Link','Attachment 2 Link','Attachment 3 Link']), 'Assets');
+  XLSX.writeFile(wb, 'it-asset-inventory-'+isoLocalDate(new Date())+'.xlsx');
 }
 
 /* ================= BULK IMPORT ================= */
@@ -11453,7 +11955,7 @@ document.querySelectorAll('#tab-assets th.sortable').forEach(th=>{
     renderAssets();
   });
 });
-$('assetExportBtn').addEventListener('click', exportAssetsCSV);
+$('assetExportBtn').addEventListener('click', exportAssetsExcel);
 // Production mode — dangerous reset button removed
 $('assetImportBtn').addEventListener('click', openImportPanel);
 $('assetSelectAll').addEventListener('change', ()=>{
@@ -11697,7 +12199,8 @@ const TAB_SEARCH = {
   discovery: { input:'discoverySearch',apply(){ renderDiscovery(); } },
   companies: { input:'companySearch',  apply(){ renderCompanies(); } },
   employees: { input:'employeeSearch', apply(){ renderEmployees(); } },
-  vendors:   { input:'vendorSearch',   apply(){ renderVendors(); } }
+  vendors:   { input:'vendorSearch',   apply(){ renderVendors(); } },
+  invoices:  { input:'invSearch',      apply(){ renderInvoiceRegister(); } }
 };
 
 function visibleTab(){
