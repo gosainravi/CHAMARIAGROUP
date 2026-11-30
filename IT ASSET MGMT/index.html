@@ -2088,6 +2088,7 @@
           <option value="verified">Verified</option>
           <option value="moved">In Assets</option>
           <option value="notmoved">Not yet in Assets</option>
+          <option value="dups">Duplicates (hidden)</option>
         </select>
         <select class="filter" id="invCompanyFilter"><option value="">All companies</option></select>
         <select class="filter" id="invYearFilter"><option value="">All years</option></select>
@@ -4556,7 +4557,7 @@ var HDR_COLS = {
                  value:r=>(r.invoiceValue===null||r.invoiceValue===undefined||r.invoiceValue==='')?'':fmtMoney(Number(r.invoiceValue)),
                  sortVal:r=>(r.invoiceValue===null||r.invoiceValue===undefined||r.invoiceValue==='')?'':Number(r.invoiceValue) },
     file:      { label:'Invoice',       value:r=>r.attachmentPath?'Attached':'Not attached' },
-    status:    { label:'Status',        value:r=>r.movedAssetId?'In Assets':r.status==='verified'?'Verified':'Needs review' }
+    status:    { label:'Status',        value:r=>r.duplicateOf?'Duplicate':r.movedAssetId?'In Assets':r.status==='verified'?'Verified':'Needs review' }
   }; }
 };
 
@@ -5056,7 +5057,8 @@ function invFromDb(r){
     attachmentName:r.attachment_name||'', attachmentPath:r.attachment_path||'', status:r.status||'draft',
     ocrText:r.ocr_text||'', notes:r.notes||'', createdAt:r.created_at||'',
     fileHash:r.file_hash||'', movedAssetId:r.moved_asset_id||'', extractMethod:r.extract_method||'',
-    aiConfidence:r.ai_confidence||'', aiReviewNotes:r.ai_review_notes||'' };
+    aiConfidence:r.ai_confidence||'', aiReviewNotes:r.ai_review_notes||'',
+    duplicateOf:r.duplicate_of||'', fileSize:r.file_size==null ? null : Number(r.file_size) };
 }
 
 async function loadInvoiceRegister(){
@@ -5103,6 +5105,8 @@ function invPreHdr(){
   const yf = $('invYearFilter').value;
   const terms = q.split(/\s+/).filter(Boolean);
   return invoiceRows.filter(r=>{
+    // duplicate copies never show (or count) unless "Duplicates (hidden)" is chosen
+    if(sf==='dups' ? !r.duplicateOf : !!r.duplicateOf) return false;
     if(sf==='draft' && r.status!=='draft') return false;
     if(sf==='verified' && r.status!=='verified') return false;
     if(sf==='moved' && !r.movedAssetId) return false;
@@ -5127,6 +5131,8 @@ function invFillFilterOptions(){
   const years = [...new Set(invoiceRows.map(r=>invFy(r.invoiceDate)).filter(Boolean))].sort().reverse();
   ySel.innerHTML = '<option value="">All years</option>' + years.map(y=>'<option>'+y+'</option>').join('') + '<option value="__none">\u2014 No date</option>';
   cSel.value = cv; ySel.value = yv;
+  const dOpt = document.querySelector('#invStatusFilter option[value="dups"]');
+  if(dOpt) dOpt.textContent = 'Duplicates (hidden) \u00B7 ' + invoiceRows.filter(r=>r.duplicateOf).length;
   if(cSel.value !== cv) cSel.value = '';
   if(ySel.value !== yv) ySel.value = '';
 }
@@ -5170,7 +5176,9 @@ function renderInvoiceRegister(){
   }
   body.innerHTML = rows.map((r,i)=>{
     const dt = r.invoiceDate ? new Date(r.invoiceDate+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '\u2014';
-    const chip = r.movedAssetId
+    const chip = r.duplicateOf
+      ? '<span class="tkt-badge" style="background:#e5e7eb;color:#374151;" title="Same file as invoice '+escapeHtml((invoiceRows.find(x=>x.id===r.duplicateOf)||{}).invoiceNo||'')+'">duplicate</span>'
+      : r.movedAssetId
       ? '<span class="tkt-badge" style="background:#dbeafe;color:#1e40af;">in assets</span>'
       : r.status==='verified'
         ? '<span class="tkt-badge" style="background:#d1fae5;color:#065f46;">verified</span>'
@@ -5194,13 +5202,22 @@ function renderInvoiceRegister(){
       '<td>'+chip+flag+'</td>'+
       '<td><div class="row-actions">'+
         '<button class="btn btn-sm" data-invopen="'+r.id+'">Open</button>'+
-        (r.movedAssetId ? '' : '<button class="btn btn-sm" data-invasset="'+r.id+'" title="Create an asset from this invoice">+ Asset</button>')+
+        (r.duplicateOf ? '<button class="btn btn-sm" data-invnotdup="'+r.id+'" title="Show it in the register again">Not a duplicate</button>' : '')+
+        (r.movedAssetId || r.duplicateOf ? '' : '<button class="btn btn-sm" data-invasset="'+r.id+'" title="Create an asset from this invoice">+ Asset</button>')+
         '<button class="btn btn-sm btn-danger" data-invdel="'+r.id+'" title="Delete">\uD83D\uDDD1</button>'+
       '</div></td></tr>';
   }).join('');
   body.querySelectorAll('[data-invrow]').forEach(tr=>tr.addEventListener('click',e=>{ if(e.target.closest('button')||e.target.closest('input')) return; openInvoiceDetail(tr.dataset.invrow); }));
   body.querySelectorAll('[data-invopen]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();openInvoiceDetail(b.dataset.invopen);}));
   body.querySelectorAll('[data-invasset]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();invoiceToAsset(b.dataset.invasset);}));
+  body.querySelectorAll('[data-invnotdup]').forEach(b=>b.addEventListener('click',async e=>{
+    e.stopPropagation();
+    const r = invoiceRows.find(x=>x.id===b.dataset.invnotdup); if(!r) return;
+    try{
+      if(supa){ const { error } = await supa.from('invoice_register').update({ duplicate_of:null }).eq('id', r.id); if(error) throw error; }
+      r.duplicateOf = ''; renderInvoiceRegister(); showToast('Back in the register');
+    }catch(err){ showToast('Could not update: '+(err.message||err), true); }
+  }));
   body.querySelectorAll('[data-invdel]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();deleteInvoiceRows([b.dataset.invdel]);}));
   body.querySelectorAll('[data-invdl]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();const r=invoiceRows.find(x=>x.id===b.dataset.invdl);if(r)downloadFile(INV_BUCKET,r.attachmentPath,r.id,r.attachmentName);}));
   body.querySelectorAll('[data-invsel]').forEach(cb=>{
@@ -5597,7 +5614,41 @@ async function runInvBulk(){
   if(!pending.length || invBulkRunning) return;
   invBulkRunning = true; renderInvQueue();
   const seenHashes = new Set(invoiceRows.map(r=>r.fileHash).filter(Boolean));
-  const seenKeys = new Set(invoiceRows.map(r=>invKey(r.invoiceNo, r.vendorName)).filter(Boolean));
+  // invoice no.+vendor -> values seen, so a misread number shared by two different bills isn't a "duplicate"
+  const seenKeys = new Map();
+  const noteKey = (k, v)=>{ if(!k) return; const a = seenKeys.get(k) || []; a.push(v==null||v===''?null:Number(v)); seenKeys.set(k, a); };
+  invoiceRows.forEach(r=>noteKey(invKey(r.invoiceNo, r.vendorName), r.invoiceValue));
+  const keyDup = (k, v)=>{
+    const a = k && seenKeys.get(k); if(!a) return false;
+    const n = (v==null||v==='') ? null : Number(v);
+    return a.some(x=>x===null || n===null || Math.abs(x-n) < 1);
+  };
+  // bills added before fingerprinting: same byte size -> download once and hash it
+  const legacyBySize = new Map();
+  invoiceRows.filter(r=>!r.fileHash && r.fileSize && r.attachmentPath).forEach(r=>{
+    const a = legacyBySize.get(r.fileSize) || []; a.push(r); legacyBySize.set(r.fileSize, a);
+  });
+  const legacyDone = new Map();   // size -> promise of [{row, hash}], fetched once even with parallel workers
+  async function legacyMatch(file, hash){
+    if(!legacyBySize.has(file.size)) return null;
+    if(!legacyDone.has(file.size)){
+      legacyDone.set(file.size, (async ()=>{
+        const out = [];
+        for(const r of legacyBySize.get(file.size)){
+          try{
+            const { data, error } = await supa.storage.from(INV_BUCKET).download(r.attachmentPath);
+            if(error || !data) continue;
+            const h = await sha256Hex(data);
+            r.fileHash = h; out.push({ row:r, hash:h });
+            supa.from('invoice_register').update({ file_hash:h }).eq('id', r.id).then(()=>{}, ()=>{});
+          }catch(e){ console.warn('legacy compare', e); }
+        }
+        return out;
+      })());
+    }
+    const hit = (await legacyDone.get(file.size)).find(x=>x.hash===hash);
+    return hit ? hit.row : null;
+  }
   let next = 0, finished = 0, added = 0, dups = 0, failed = 0;
   const progress = ()=>{ $('invBulkProgress').textContent = 'Read '+finished+' of '+pending.length+' \u00B7 '+added+' added'+(dups?' \u00B7 '+dups+' duplicate skipped':'')+(failed?' \u00B7 '+failed+' failed':''); };
   progress();
@@ -5609,6 +5660,10 @@ async function runInvBulk(){
       // check-and-claim with no await in between, so parallel workers can't both pass
       if(seenHashes.has(hash)){ q.done = true; q.status = 'dup'; q.note = 'duplicate \u2014 this file is already in the register'; dups++; return; }
       seenHashes.add(hash);
+      if(supa){
+        const old = await legacyMatch(q.file, hash);
+        if(old){ q.done = true; q.status = 'dup'; q.note = 'duplicate \u2014 same file as '+(old.invoiceNo||old.attachmentName||'a bill already in the register'); dups++; return; }
+      }
 
       q.note = invAiState==='off' ? 'reading\u2026' : 'reading with AI\u2026'; renderInvQueue();
       let row = null, method = '', raw = '';
@@ -5629,8 +5684,8 @@ async function runInvBulk(){
       }
 
       const key = invKey(row.invoice_no, row.vendor_name);
-      if(key && seenKeys.has(key)){ q.done = true; q.status = 'dup'; q.note = 'duplicate \u2014 invoice '+row.invoice_no+' is already registered'; dups++; return; }
-      if(key) seenKeys.add(key);
+      if(keyDup(key, row.invoice_value)){ q.done = true; q.status = 'dup'; q.note = 'duplicate \u2014 invoice '+row.invoice_no+' is already registered'; dups++; return; }
+      noteKey(key, row.invoice_value);
 
       q.note = 'saving\u2026'; renderInvQueue();
       const up = await uploadFile(INV_BUCKET, 'register/' + hash.slice(0,16), q.file);
@@ -5638,7 +5693,7 @@ async function runInvBulk(){
       const payload = Object.assign({}, row, {
         attachment_name: q.file.name, attachment_path: up.storagePath,
         status: 'draft', ocr_done: true, ocr_text: String(raw||'').slice(0,8000),
-        file_hash: hash, extract_method: method, notes: dir ? ('Folder: ' + dir) : null
+        file_hash: hash, file_size: q.file.size, extract_method: method, notes: dir ? ('Folder: ' + dir) : null
       });
       if(supa){
         const { error } = await supa.from('invoice_register').insert(payload);
