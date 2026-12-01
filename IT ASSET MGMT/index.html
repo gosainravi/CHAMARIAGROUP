@@ -3497,7 +3497,10 @@ async function downloadFile(bucket, storagePath, recordId, fallbackName){
   if(supa){
     if(!storagePath){ showToast('File not found', true); return; }
     const { data, error } = await supa.storage.from(bucket).createSignedUrl(storagePath, 60);
-    if(error){ showToast('Could not retrieve file', true); return; }
+    if(error){
+      showToast(/not found/i.test(error.message||'') ? 'This file is no longer in storage — please attach the invoice again' : 'Could not retrieve file', true);
+      return;
+    }
     window.open(data.signedUrl, '_blank');
     return;
   }
@@ -3513,6 +3516,25 @@ async function downloadFile(bucket, storagePath, recordId, fallbackName){
 async function deleteFile(bucket, storagePath, recordId){
   if(supa){ if(storagePath) await supa.storage.from(bucket).remove([storagePath]); return; }
   localStorage.removeItem('file-data:' + bucket + ':' + recordId);
+}
+// An invoice file can be shared: an asset moved from Asset Discovery points at the
+// scan's own file, and a moved discovery row keeps listing it. Delete it only when
+// nothing else still uses it - and if the check itself fails, keep the file.
+async function deleteInvoiceFileIfUnused(path, exceptAssetId){
+  if(!path) return;
+  if(!supa){ return deleteFile('invoices', path, exceptAssetId); }
+  try{
+    const ref = [{ storagePath: path }];
+    const checks = await Promise.all([
+      supa.from('assets').select('id').eq('invoice_storage_path', path).neq('id', exceptAssetId || '00000000-0000-0000-0000-000000000000').limit(1),
+      supa.from('assets').select('id').contains('attachments', ref).neq('id', exceptAssetId || '00000000-0000-0000-0000-000000000000').limit(1),
+      supa.from('asset_discovery').select('id').contains('attachments', ref).limit(1),
+      supa.from('invoice_register').select('id').eq('attachment_path', path).limit(1)
+    ]);
+    if(checks.some(c => c.error)) { console.warn('file still-used check failed, keeping', path, checks.map(c=>c.error)); return; }
+    if(checks.some(c => (c.data||[]).length)) return;   // someone else still needs it
+    await deleteFile('invoices', path, exceptAssetId);
+  }catch(e){ console.warn('kept invoice file', path, e); }
 }
 async function uploadLogo(file){
   if(supa){
@@ -3813,7 +3835,7 @@ const ASSET_CAT_MATCHERS = {
   software:a => (a.category||'') === 'Software',
   saas:    a => (a.category||'') === 'SaaS / Subscription',
   tv:      a => (a.category||'') === 'TV',
-  conf:    a => (a.category||'') === 'Conference Equipment'
+  conf:    a => /conference/i.test(a.category||'')
 };
 const ASSET_CAT_TABS = [
   { id:'all',     label:'All',             match:() => true },
@@ -4166,8 +4188,10 @@ const DEPRECIATION_CLASSES = {
 };
 const DEPRECIATION_RESIDUAL_FLOOR = 0.05; // Schedule II mandates min. residual value = 5% of cost
 
+// What an asset cost: the purchase amount, or the invoice value when only that was filled in.
+function assetCost(a){ return Number(a && a.purchaseAmount) || Number(a && a.invoiceValue) || 0; }
 function getDepreciation(asset){
-  const cost = Number(asset.purchaseAmount) || 0;
+  const cost = assetCost(asset);
   if(!cost || !asset.purchaseDate) return { applicable:false, reason:'No purchase amount / date on record' };
   const classKey = DEPRECIATION_CLASS_BY_CATEGORY[asset.category];
   if(!classKey) return { applicable:false, reason:'"' + (asset.category||'Uncategorised') + '" is not a depreciable fixed-asset class (e.g. software/licenses/services are expensed or amortised separately)' };
@@ -4361,7 +4385,7 @@ function renderDashboard(){
   // Fleet value counts only assets that have been checked and verified, so
   // the headline figure is one someone has stood behind - not raw data entry.
   const verifiedAssets = assets.filter(a=>a.verified);
-  const totalValue = verifiedAssets.reduce((s,a)=>s+(Number(a.purchaseAmount)||0),0);
+  const totalValue = verifiedAssets.reduce((s,a)=>s+assetCost(a),0);
   const verifiedCompanies = new Set(verifiedAssets.map(a=>a.companyId).filter(Boolean)).size;
   $('dCountAssets').textContent = verifiedAssets.length;
   $('dTotalValue').textContent = fmtMoney(totalValue);
@@ -4434,7 +4458,7 @@ function renderDashboard(){
     const key = a.companyName || 'Unassigned';
     if(!byCompany[key]) byCompany[key] = { count:0, value:0 };
     byCompany[key].count += 1;
-    byCompany[key].value += Number(a.purchaseAmount) || 0;
+    byCompany[key].value += assetCost(a);
   });
   const companyRows = Object.entries(byCompany).sort((a,b)=>b[1].value - a[1].value);
 
@@ -4919,7 +4943,7 @@ async function deleteSelectedAssets(){
   for(const a of toDelete){
     try{
       await assetsTable.remove(a.id);
-      if(a.hasInvoice) await deleteFile('invoices', a.invoiceStoragePath, a.id);
+      if(a.hasInvoice) await deleteInvoiceFileIfUnused(a.invoiceStoragePath, a.id);
     }catch(e){ console.error(e); failed++; }
   }
   selectedAssetIds.clear();
@@ -7472,10 +7496,16 @@ function dupScore(a){
   return n;
 }
 
+// Values BIOSes and assemblers put in the serial field when there is no real one.
+// Many different machines share them, so they never prove a duplicate.
+const PLACEHOLDER_SERIAL = /^(default\s*string|to\s*be\s*filled\s*by\s*o\.?\s*e\.?\s*m\.?|system\s*serial\s*number|chassis\s*serial\s*number|base\s*board\s*serial\s*number|not\s*(applicable|specified|available)|none|nil|null|unknown|n\/?a|oem|assembled|invalid|empty|serial(\s*no\.?)?|s\/?n|0+|1234567890?|x+|-+|\.+)$/i;
+function realSerial(v){ const t = String(v||'').trim(); return (t && !PLACEHOLDER_SERIAL.test(t)) ? t : ''; }
+// Two records with different network (MAC) addresses are two machines.
+function dupMac(a){ return String(a.macAddress||'').toUpperCase().replace(/[^0-9A-F]/g,'').slice(0,12); }
 function dupRules(){
   const r = [];
   if($('dupBySerial').checked)
-    r.push({ label: 'serial number', key: a => dupNorm(a.serialNo),
+    r.push({ label: 'serial number', key: a => dupNorm(realSerial(a.serialNo)),
              show: a => a.serialNo });
   if($('dupByComputer').checked)
     r.push({ label: 'computer name', key: a => dupNorm(a.computerName),
@@ -7512,8 +7542,13 @@ function findDuplicateGroups(){
     });
     by.forEach((list, k) => {
       if(list.length < 2) return;
-      list.forEach(a => {
-        union(a.id, list[0].id);
+      // join each record to an earlier one it could really be the same machine as
+      list.forEach((a, i) => {
+        const ma = dupMac(a);
+        const mate = list.slice(0, i).find(b => { const mb = dupMac(b); return !ma || !mb || ma === mb; })
+                  || (i === 0 ? list.slice(1).find(b => { const mb = dupMac(b); return !ma || !mb || ma === mb; }) : null);
+        if(!mate) return;
+        union(a.id, mate.id);
         if(!why.has(a.id)) why.set(a.id, new Set());
         why.get(a.id).add(rule.label + ' “' + rule.show(list[0]) + '”');
       });
@@ -7641,7 +7676,7 @@ async function deleteMarkedDuplicates(){
   for(const a of toDelete){
     try{
       await assetsTable.remove(a.id);
-      if(a.hasInvoice) await deleteFile('invoices', a.invoiceStoragePath, a.id);
+      if(a.hasInvoice) await deleteInvoiceFileIfUnused(a.invoiceStoragePath, a.id);
       selectedAssetIds.delete(a.id);
     }catch(e){ console.error(e); failed++; }
   }
@@ -9120,7 +9155,7 @@ async function saveAsset(){
         await assetsTable.update(asset.id, { hasInvoice:true, invoiceFileName:result.filename, invoiceStoragePath:result.storagePath });
       }
     } else if(pendingAssetInvoiceRemoved){
-      if(asset.invoiceStoragePath) await deleteFile('invoices', asset.invoiceStoragePath, asset.id);
+      if(asset.invoiceStoragePath) await deleteInvoiceFileIfUnused(asset.invoiceStoragePath, asset.id);
       if(supa){
         const { error } = await supa.from('assets').update({ has_invoice:false, invoice_file_name:null, invoice_storage_path:null }).eq('id', asset.id);
         if(error) throw new Error('Invoice remove failed: ' + error.message);
@@ -9147,7 +9182,7 @@ async function deleteAsset(id){
   if(!ok) return;
   try{
     await assetsTable.remove(id);
-    if(a.hasInvoice) await deleteFile('invoices', a.invoiceStoragePath, id);
+    if(a.hasInvoice) await deleteInvoiceFileIfUnused(a.invoiceStoragePath, id);
     assets = await assetsTable.list();
     decorateAssets();
     showToast('Asset deleted');
@@ -10164,7 +10199,7 @@ $('ndImportBtn').addEventListener('click', () => openGenericImport('netdevices')
 
 function companyAssetStats(companyId){
   const items = assets.filter(a=>a.companyId===companyId);
-  return { count: items.length, value: items.reduce((s,a)=>s+(Number(a.purchaseAmount)||0),0) };
+  return { count: items.length, value: items.reduce((s,a)=>s+assetCost(a),0) };
 }
 
 function renderCompanies(){
@@ -11391,7 +11426,7 @@ function computeHealth(){
     const live = assets.filter(a => a.assetHealth !== 'Retired');
     const noSerial  = live.filter(a => !a.serialNo);
     const noCompany = live.filter(a => !a.companyId);
-    const noPurchase= live.filter(a => !a.purchaseDate || !Number(a.purchaseAmount));
+    const noPurchase= live.filter(a => !a.purchaseDate || !assetCost(a));
     const noWarranty= live.filter(a => !a.warrantyEnd);
 
     if(noSerial.length) findings.push({ sev:'warn', title:'Assets with no serial number', count:noSerial.length,
