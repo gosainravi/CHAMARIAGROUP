@@ -2091,7 +2091,7 @@
           <option value="verified">Verified</option>
           <option value="moved">In Assets</option>
           <option value="notmoved">Not yet in Assets</option>
-          <option value="dups">Duplicates (hidden)</option>
+          <option value="dups">Hidden (duplicates / not invoices)</option>
         </select>
         <select class="filter" id="invCompanyFilter"><option value="">All companies</option></select>
         <select class="filter" id="invYearFilter"><option value="">All years</option></select>
@@ -4597,7 +4597,7 @@ var HDR_COLS = {
                  value:r=>(r.invoiceValue===null||r.invoiceValue===undefined||r.invoiceValue==='')?'':fmtMoney(Number(r.invoiceValue)),
                  sortVal:r=>(r.invoiceValue===null||r.invoiceValue===undefined||r.invoiceValue==='')?'':Number(r.invoiceValue) },
     file:      { label:'Invoice',       value:r=>r.attachmentPath?'Attached':'Not attached' },
-    status:    { label:'Status',        value:r=>r.duplicateOf?'Duplicate':r.movedAssetId?'In Assets':r.status==='verified'?'Verified':'Needs review' }
+    status:    { label:'Status',        value:r=>r.duplicateOf?'Duplicate':r.notInvoice?'Not an invoice':r.movedAssetId?'In Assets':r.status==='verified'?'Verified':'Needs review' }
   }; }
 };
 
@@ -5098,7 +5098,7 @@ function invFromDb(r){
     ocrText:r.ocr_text||'', notes:r.notes||'', createdAt:r.created_at||'',
     fileHash:r.file_hash||'', movedAssetId:r.moved_asset_id||'', extractMethod:r.extract_method||'',
     aiConfidence:r.ai_confidence||'', aiReviewNotes:r.ai_review_notes||'',
-    duplicateOf:r.duplicate_of||'', fileSize:r.file_size==null ? null : Number(r.file_size) };
+    duplicateOf:r.duplicate_of||'', notInvoice:!!r.not_invoice, docType:r.doc_type||'', fileSize:r.file_size==null ? null : Number(r.file_size) };
 }
 
 async function loadInvoiceRegister(){
@@ -5165,7 +5165,8 @@ function invPreHdr(){
   const terms = q.split(/\s+/).filter(Boolean);
   return invoiceRows.filter(r=>{
     // duplicate copies never show (or count) unless "Duplicates (hidden)" is chosen
-    if(sf==='dups' ? !r.duplicateOf : !!r.duplicateOf) return false;
+    const hidden = !!(r.duplicateOf || r.notInvoice);   // duplicates and non-invoices (challans, quotes...) stay out of the list and totals
+    if(sf==='dups' ? !hidden : hidden) return false;
     if(sf==='draft' && r.status!=='draft') return false;
     if(sf==='verified' && r.status!=='verified') return false;
     if(sf==='moved' && !r.movedAssetId) return false;
@@ -5191,7 +5192,7 @@ function invFillFilterOptions(){
   ySel.innerHTML = '<option value="">All years</option>' + years.map(y=>'<option>'+y+'</option>').join('') + '<option value="__none">\u2014 No date</option>';
   cSel.value = cv; ySel.value = yv;
   const dOpt = document.querySelector('#invStatusFilter option[value="dups"]');
-  if(dOpt) dOpt.textContent = 'Duplicates (hidden) \u00B7 ' + invoiceRows.filter(r=>r.duplicateOf).length;
+  if(dOpt) dOpt.textContent = 'Hidden (duplicates / not invoices) \u00B7 ' + invoiceRows.filter(r=>r.duplicateOf || r.notInvoice).length;
   if(cSel.value !== cv) cSel.value = '';
   if(ySel.value !== yv) ySel.value = '';
 }
@@ -5250,7 +5251,9 @@ function renderInvoiceRegister(){
   }
   body.innerHTML = pageRows.map((r,i)=>{
     const dt = r.invoiceDate ? new Date(r.invoiceDate+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '\u2014';
-    const chip = r.duplicateOf
+    const chip = r.notInvoice && !r.duplicateOf
+      ? '<span class="tkt-badge" style="background:#e5e7eb;color:#374151;" title="'+escapeHtml(r.docType||'')+'">not an invoice</span>'
+      : r.duplicateOf
       ? '<span class="tkt-badge" style="background:#e5e7eb;color:#374151;" title="Same file as invoice '+escapeHtml((invoiceRows.find(x=>x.id===r.duplicateOf)||{}).invoiceNo||'')+'">duplicate</span>'
       : r.movedAssetId
       ? '<span class="tkt-badge" style="background:#dbeafe;color:#1e40af;">in assets</span>'
@@ -5276,8 +5279,8 @@ function renderInvoiceRegister(){
       '<td>'+chip+flag+'</td>'+
       '<td><div class="row-actions">'+
         '<button class="btn btn-sm" data-invopen="'+r.id+'">Open</button>'+
-        (r.duplicateOf ? '<button class="btn btn-sm" data-invnotdup="'+r.id+'" title="Show it in the register again">Not a duplicate</button>' : '')+
-        (r.movedAssetId || r.duplicateOf ? '' : '<button class="btn btn-sm" data-invasset="'+r.id+'" title="Create an asset from this invoice">+ Asset</button>')+
+        ((r.duplicateOf || r.notInvoice) ? '<button class="btn btn-sm" data-invnotdup="'+r.id+'" title="Show it in the register again">Show in register</button>' : '')+
+        (r.movedAssetId || r.duplicateOf || r.notInvoice ? '' : '<button class="btn btn-sm" data-invasset="'+r.id+'" title="Create an asset from this invoice">+ Asset</button>')+
         '<button class="btn btn-sm btn-danger" data-invdel="'+r.id+'" title="Delete">\uD83D\uDDD1</button>'+
       '</div></td></tr>';
   }).join('');
@@ -5288,8 +5291,8 @@ function renderInvoiceRegister(){
     e.stopPropagation();
     const r = invoiceRows.find(x=>x.id===b.dataset.invnotdup); if(!r) return;
     try{
-      if(supa){ const { error } = await supa.from('invoice_register').update({ duplicate_of:null }).eq('id', r.id); if(error) throw error; }
-      r.duplicateOf = ''; renderInvoiceRegister(); showToast('Back in the register');
+      if(supa){ const { error } = await supa.from('invoice_register').update({ duplicate_of:null, not_invoice:false }).eq('id', r.id); if(error) throw error; }
+      r.duplicateOf = ''; r.notInvoice = false; renderInvoiceRegister(); showToast('Back in the register');
     }catch(err){ showToast('Could not update: '+(err.message||err), true); }
   }));
   body.querySelectorAll('[data-invdel]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();deleteInvoiceRows([b.dataset.invdel]);}));
