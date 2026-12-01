@@ -2130,13 +2130,15 @@
           <th data-htable="invoices" data-hcol="serial">Serial No.</th>
           <th data-htable="invoices" data-hcol="assigned">Assigned To</th>
           <th data-htable="invoices" data-hcol="location">Location</th>
+          <th data-htable="invoices" data-hcol="warranty">Warranty</th>
+          <th data-htable="invoices" data-hcol="health">Health</th>
           <th data-htable="invoices" data-hcol="vendor">Vendor</th>
           <th data-htable="invoices" data-hcol="value">Value (incl GST)</th>
           <th data-htable="invoices" data-hcol="file">Invoice</th>
           <th data-htable="invoices" data-hcol="status">Status</th>
           <th>Actions</th>
         </tr></thead>
-        <tbody id="invTableBody"><tr class="empty-row"><td colspan="16"><span class="empty-icon">🧾</span>Loading…</td></tr></tbody>
+        <tbody id="invTableBody"><tr class="empty-row"><td colspan="18"><span class="empty-icon">🧾</span>Loading…</td></tr></tbody>
       </table>
     </div>
       <div class="pagination">
@@ -2188,7 +2190,7 @@
     </div>
   </div>
 
-  <!-- One invoice: same sections as the asset form -->
+  <!-- One invoice: the same sections, in the same order, as the Asset form -->
   <div class="overlay" id="invDetailOverlay">
     <div class="panel">
       <div class="panel-head" style="flex-shrink:0;">
@@ -2198,41 +2200,95 @@
       <div class="panel-body" style="overflow-y:auto;flex:1;">
         <div id="invDetCheck"></div>
 
-        <div class="section-label">Invoice</div>
-        <div class="grid2">
-          <div class="field"><label>Invoice No.</label><input id="if_invoice_no"></div>
-          <div class="field"><label>Invoice Date</label><input type="date" id="if_invoice_date"></div>
-        </div>
-        <div class="grid2">
-          <div class="field"><label>Vendor</label><input id="if_vendor_name"></div>
-          <div class="field"><label>Invoice Value (incl GST)</label><input type="number" step="0.01" id="if_invoice_value"></div>
-        </div>
-        <div class="field"><label>Billed To (as written on invoice)</label><input id="if_billed_to_text"></div>
-
         <div class="section-label">Identification</div>
         <div class="grid2">
-          <div class="field"><label>Company</label><select id="if_billed_to_company_id"></select></div>
-          <div class="field"><label>Category / Type</label><select id="if_item_type"></select></div>
+          <div class="field"><label>Company <span class="req">*</span></label><select id="if_billed_to_company_id"></select></div>
+          <div class="field"><label>Category / Type <span class="req">*</span></label><select id="if_item_type"></select></div>
         </div>
         <div class="grid2">
-          <div class="field"><label>Brand</label><input id="if_brand" placeholder="e.g. Dell, HP, Lenovo"></div>
+          <div class="field"><label>Brand</label><input id="if_brand" placeholder="e.g. Dell, Apple, HP"></div>
           <div class="field"><label>Model</label><input id="if_model" placeholder="e.g. Latitude 5420"></div>
         </div>
-        <div class="field"><label>Serial No.</label><textarea id="if_serial_numbers" rows="2" placeholder="One or more, comma separated"></textarea></div>
+        <div class="field"><label>Serial No.</label><textarea id="if_serial_numbers" rows="2" placeholder="Serial or IMEI - several, comma separated"></textarea></div>
 
         <div class="section-label">Assignment</div>
         <div class="grid2">
           <div class="field"><label>Assigned Employee</label><select id="if_assigned_employee_id"></select></div>
-          <div class="field"><label>User Name (if not in Employees)</label><input id="if_assigned_to"></div>
+          <div class="field"><label>User Name (if not in Employees list)</label><input id="if_assigned_to" placeholder="Employee / user name"></div>
         </div>
-        <div class="field"><label>Location of the device</label><input id="if_location" placeholder="e.g. Head Office, 3rd Floor"></div>
+        <div class="grid2">
+          <div class="field"><label>Date Assigned</label><input type="date" id="if_date_assigned"></div>
+          <div class="field"><label>User Department</label><input id="if_department" placeholder="e.g. Finance"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Authorised By</label><input id="if_authorised_by" placeholder="Approver name"></div>
+          <div class="field"><label>Location of Asset</label><input id="if_location" placeholder="e.g. Head Office, 3rd Floor"></div>
+        </div>
 
-        <div class="section-label">Items purchased</div>
+        <div class="section-label">Purchase Details</div>
+        <div class="grid2">
+          <div class="field"><label>Purchase Date</label><input type="date" id="if_purchase_date"></div>
+          <div class="field"><label>Purchase Amount</label><input type="number" min="0" step="0.01" id="if_purchase_amount" placeholder="blank = invoice value"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Vendor</label><input id="if_vendor_name" placeholder="Vendor / supplier"></div>
+          <div class="field"><label>Qty</label><input type="number" min="0" step="1" id="if_qty" placeholder="1"></div>
+        </div>
+
+        <div class="section-label">Purchase Order</div>
+        <div class="grid2">
+          <div class="field"><label>Purchase Order Number</label><input id="if_po_number" placeholder="e.g. PO-2026-0142"></div>
+          <div class="field"><label>PO Date</label><input type="date" id="if_po_date"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>PO Qty</label><input type="number" min="0" step="1" id="if_po_qty"></div>
+          <div class="field"><label>PO Amount</label><input type="number" min="0" step="0.01" id="if_po_amount"></div>
+        </div>
+
+        <div class="section-label">Invoice</div>
+        <div class="grid2">
+          <div class="field"><label>Invoice Number</label><input id="if_invoice_no"></div>
+          <div class="field"><label>Invoice Date</label><input type="date" id="if_invoice_date"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Invoice Value (incl GST)</label><input type="number" min="0" step="0.01" id="if_invoice_value"></div>
+          <div class="field"><label>Billed To (as written on the invoice)</label><input id="if_billed_to_text"></div>
+        </div>
+        <div class="field"><label>Invoice Copy</label><div id="invDetFile" style="margin:4px 0 2px;"></div></div>
+
+        <div class="section-label">Warranty &amp; Insurance</div>
+        <div class="grid2">
+          <div class="field"><label>Warranty Start Date</label><input type="date" id="if_warranty_start"></div>
+          <div class="field"><label>Warranty Expires On</label><input type="date" id="if_warranty_end"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Insurance Date</label><input type="date" id="if_insurance_date"></div>
+          <div class="field"><label>Asset Health</label>
+            <select id="if_asset_health"><option value="">— Select —</option><option>Good</option><option>Fair</option><option>Poor</option><option>Under Repair</option><option>Retired</option></select>
+          </div>
+        </div>
+
+        <div class="section-label">Additional Specs</div>
+        <div class="grid2">
+          <div class="field"><label>System Type</label><input id="if_system_type" placeholder="e.g. All-in-One, Notebook"></div>
+          <div class="field"><label>Processor</label><input id="if_processor" placeholder="e.g. Intel Core i5-1235U"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>RAM</label><input id="if_ram" placeholder="e.g. 16 GB"></div>
+          <div class="field"><label>HDD</label><input id="if_hdd" placeholder="e.g. 1 TB"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>SSD</label><input id="if_ssd" placeholder="e.g. 512 GB"></div>
+          <div class="field"><label>Service Tag</label><input id="if_service_tag"></div>
+        </div>
+        <div class="field"><label>OS</label><input id="if_os_name" placeholder="e.g. Windows 11 Pro"></div>
+
+        <div class="section-label">Items Purchased</div>
         <div class="field"><textarea id="if_items_description" rows="4"></textarea></div>
-        <div class="field"><label>Notes</label><input id="if_notes"></div>
 
-        <div class="section-label">Invoice file</div>
-        <div id="invDetFile" style="margin:10px 0 8px;"></div>
+        <div class="section-label">Notes</div>
+        <div class="field"><label>Remarks (goes to the asset)</label><textarea id="if_remarks" rows="2"></textarea></div>
+        <div class="field"><label>Register notes</label><input id="if_notes"></div>
 
         <div class="section-label">What was read</div>
         <div id="invDetOcr" class="inv-raw"></div>
@@ -4592,6 +4648,10 @@ var HDR_COLS = {
     serial:    { label:'Serial No.',    value:r=>r.serialNumbers||'' },
     assigned:  { label:'Assigned To',   value:r=>invAssignedLabel(r)||'' },
     location:  { label:'Location',      value:r=>r.location||'' },
+    warranty:  { label:'Warranty', type:'date',
+                 value:r=>{ const w=warrantyStatus(r.warrantyEnd); return w.cls==='wr-soon'?'Expiring within 30 days':w.cls==='wr-none'?'':w.label; },
+                 sortVal:r=>r.warrantyEnd||'' },
+    health:    { label:'Health',        value:r=>r.assetHealth||'' },
     vendor:    { label:'Vendor',        value:r=>r.vendorName||'' },
     value:     { label:'Value (incl GST)', type:'num',
                  value:r=>(r.invoiceValue===null||r.invoiceValue===undefined||r.invoiceValue==='')?'':fmtMoney(Number(r.invoiceValue)),
@@ -5087,8 +5147,25 @@ const INV_CAT_TABS = [
 // "Other" is whatever the named tabs don't claim, so the tabs always add up.
 INV_CAT_TABS.push({ id:'other', label:'Other', match:r=> !INV_CAT_TABS.slice(1,6).some(t=>t.match(r)) });
 
+// Every Asset field the register also keeps: [db column, row key, asset key, kind].
+// Inputs are if_<db column> in the detail panel and af_<asset key> in the Asset form.
+const INV_ASSET_FIELDS = [
+  ['date_assigned','dateAssigned','dateAssigned','date'], ['department','department','department','text'],
+  ['authorised_by','authorisedBy','authorisedBy','text'], ['purchase_date','purchaseDate','purchaseDate','date'],
+  ['purchase_amount','purchaseAmount','purchaseAmount','num'], ['qty','qty','qty','int'],
+  ['po_number','poNumber','poNumber','text'], ['po_date','poDate','poDate','date'],
+  ['po_qty','poQty','poQty','int'], ['po_amount','poAmount','poAmount','num'],
+  ['warranty_start','warrantyStart','warrantyStart','date'], ['warranty_end','warrantyEnd','warrantyEnd','date'],
+  ['insurance_date','insuranceDate','insuranceDate','date'], ['asset_health','assetHealth','assetHealth','text'],
+  ['system_type','systemType','systemType','text'], ['processor','processor','processor','text'],
+  ['ram','ram','ram','text'], ['hdd','hdd','hdd','text'], ['ssd','ssd','ssd','text'],
+  ['service_tag','serviceTag','serviceTag','text'], ['os_name','osName','osName','text'],
+  ['remarks','remarks','remarks','text']
+];
+function invFieldsFromDb(r){ const o = {}; INV_ASSET_FIELDS.forEach(([db,key])=>{ o[key] = (r[db]===null || r[db]===undefined) ? '' : r[db]; }); return o; }
+function invFieldsToDb(row){ const o = {}; INV_ASSET_FIELDS.forEach(([db,key])=>{ o[db] = (row[key]===''||row[key]===undefined) ? null : row[key]; }); return o; }
 function invFromDb(r){
-  return { id:r.id, invoiceNo:r.invoice_no||'', invoiceDate:r.invoice_date||'',
+  return Object.assign(invFieldsFromDb(r), { id:r.id, invoiceNo:r.invoice_no||'', invoiceDate:r.invoice_date||'',
     vendorName:r.vendor_name||'', billedToCompanyId:r.billed_to_company_id||'',
     billedToText:r.billed_to_text||'', invoiceValue:r.invoice_value,
     itemType:r.item_type||'', brand:r.brand||'', model:r.model||'',
@@ -5098,7 +5175,7 @@ function invFromDb(r){
     ocrText:r.ocr_text||'', notes:r.notes||'', createdAt:r.created_at||'',
     fileHash:r.file_hash||'', movedAssetId:r.moved_asset_id||'', extractMethod:r.extract_method||'',
     aiConfidence:r.ai_confidence||'', aiReviewNotes:r.ai_review_notes||'',
-    duplicateOf:r.duplicate_of||'', notInvoice:!!r.not_invoice, docType:r.doc_type||'', fileSize:r.file_size==null ? null : Number(r.file_size) };
+    duplicateOf:r.duplicate_of||'', notInvoice:!!r.not_invoice, docType:r.doc_type||'', fileSize:r.file_size==null ? null : Number(r.file_size) });
 }
 
 async function loadInvoiceRegister(){
@@ -5245,7 +5322,7 @@ function renderInvoiceRegister(){
 
   const body = $('invTableBody');
   if(!rows.length){
-    body.innerHTML = '<tr class="empty-row"><td colspan="16"><span class="empty-icon">\uD83E\uDDFE</span>'+
+    body.innerHTML = '<tr class="empty-row"><td colspan="18"><span class="empty-icon">\uD83E\uDDFE</span>'+
       (invoiceRows.length ? 'No invoice matches these filters.' : 'No invoices yet \u2014 click \u201CAdd invoices\u201D to add files or a whole folder.')+'</td></tr>';
     updateInvBulkUI(); return;
   }
@@ -5273,6 +5350,8 @@ function renderInvoiceRegister(){
       '<td class="mono" style="font-size:11px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+escapeHtml(r.serialNumbers||'')+'">'+escapeHtml(r.serialNumbers||'\u2014')+'</td>'+
       '<td>'+escapeHtml(invAssignedLabel(r)||'\u2014')+'</td>'+
       '<td style="font-size:12px;">'+escapeHtml(r.location||'\u2014')+'</td>'+
+      (function(){ const w = warrantyStatus(r.warrantyEnd); return '<td><span class="status-pill '+w.cls+'">'+w.label+'</span></td>'; })()+
+      '<td>'+(r.assetHealth ? '<span class="health-pill '+healthClass(r.assetHealth)+'">'+escapeHtml(r.assetHealth)+'</span>' : '<span class="invoice-none">\u2014</span>')+'</td>'+
       '<td style="font-size:12px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+escapeHtml(r.vendorName||'')+'">'+escapeHtml(r.vendorName||'\u2014')+'</td>'+
       '<td class="mono">'+invMoney(r.invoiceValue)+'</td>'+
       '<td class="invoice-cell">'+(r.attachmentPath?'<button class="invoice-icon-btn" data-invdl="'+r.id+'" title="Open invoice">\u2B07</button>':'<span class="invoice-none">\u2014</span>')+'</td>'+
@@ -5834,6 +5913,7 @@ function openInvoiceDetail(id){
   $('if_location').value = r.location;
   $('if_items_description').value = r.itemsDescription;
   $('if_notes').value = r.notes;
+  INV_ASSET_FIELDS.forEach(([db,key])=>{ const el = $('if_'+db); if(el) el.value = (r[key]===null||r[key]===undefined) ? '' : r[key]; });
   $('invDetVerify').textContent = r.status==='verified' ? '\u2713 Verified \u2014 undo' : '\u2713 Verify';
   $('invDetToAsset').style.display = r.movedAssetId ? 'none' : '';
   $('invDetCheck').innerHTML = (r.aiConfidence || r.aiReviewNotes)
@@ -5864,8 +5944,18 @@ function invCollect(){
     assigned_to: $('if_assigned_to').value.trim()||null,
     location: $('if_location').value.trim()||null,
     items_description: $('if_items_description').value.trim()||null,
-    notes: $('if_notes').value.trim()||null
+    notes: $('if_notes').value.trim()||null,
+    ...invCollectAssetFields()
   };
+}
+function invCollectAssetFields(){
+  const o = {};
+  INV_ASSET_FIELDS.forEach(([db,,,kind])=>{
+    const el = $('if_'+db); if(!el) return;
+    const v = String(el.value||'').trim();
+    o[db] = v==='' ? null : kind==='num' ? Number(v) : kind==='int' ? parseInt(v,10) : v;
+  });
+  return o;
 }
 async function saveInvoiceRow(quiet){
   const r = invoiceRows.find(x=>x.id===invDetailId); if(!r) return false;
@@ -5886,7 +5976,9 @@ function invToDbSnapshot(r){
     serial_numbers:r.serialNumbers, assigned_employee_id:r.assignedEmployeeId, assigned_to:r.assignedTo,
     location:r.location, attachment_name:r.attachmentName, attachment_path:r.attachmentPath, status:r.status,
     ocr_text:r.ocrText, notes:r.notes, created_at:r.createdAt, file_hash:r.fileHash, moved_asset_id:r.movedAssetId,
-    extract_method:r.extractMethod, ai_confidence:r.aiConfidence, ai_review_notes:r.aiReviewNotes };
+    extract_method:r.extractMethod, ai_confidence:r.aiConfidence, ai_review_notes:r.aiReviewNotes,
+    duplicate_of:r.duplicateOf||null, not_invoice:!!r.notInvoice, doc_type:r.docType||null,
+    file_size:r.fileSize, ...invFieldsToDb(r) };
 }
 async function toggleInvoiceVerified(){
   const r = invoiceRows.find(x=>x.id===invDetailId); if(!r) return;
@@ -5908,9 +6000,14 @@ function invAssetData(r){
     companyId: r.billedToCompanyId, category: r.itemType, brand: r.brand, model: r.model,
     serialNo: serials[0] || '', employeeId: r.assignedEmployeeId, assignedUserName: r.assignedTo,
     location: r.location, vendor: r.vendorName, invoiceNumber: r.invoiceNo, invoiceDate: r.invoiceDate,
-    purchaseDate: r.invoiceDate, purchaseAmount: r.invoiceValue || 0, invoiceValue: r.invoiceValue || 0,
-    qty: 1, assetHealth: 'Good', verified: false,
-    remarks: 'From invoice ' + (r.invoiceNo||'') + (r.vendorName ? ' \u00B7 ' + r.vendorName : '') +
+    dateAssigned: r.dateAssigned, department: r.department, authorisedBy: r.authorisedBy,
+    purchaseDate: r.purchaseDate || r.invoiceDate, purchaseAmount: Number(r.purchaseAmount) || Number(r.invoiceValue) || 0,
+    invoiceValue: r.invoiceValue || 0, qty: Number(r.qty) || 1,
+    poNumber: r.poNumber, poDate: r.poDate, poQty: r.poQty === '' ? '' : r.poQty, poAmount: r.poAmount === '' ? '' : r.poAmount,
+    warrantyStart: r.warrantyStart, warrantyEnd: r.warrantyEnd, insuranceDate: r.insuranceDate,
+    assetHealth: r.assetHealth || 'Good', systemType: r.systemType, processor: r.processor, ram: r.ram,
+    hdd: r.hdd, ssd: r.ssd, serviceTag: r.serviceTag, osName: r.osName, verified: false,
+    remarks: (r.remarks ? r.remarks + '\n' : '') + 'From invoice ' + (r.invoiceNo||'') + (r.vendorName ? ' \u00B7 ' + r.vendorName : '') +
              (serials.length > 1 ? ' \u00B7 serials on invoice: ' + serials.join(', ') : '')
   };
 }
@@ -5970,7 +6067,9 @@ function invoiceToAsset(id){
   $('af_location').value = d.location || ''; $('af_vendor').value = d.vendor || '';
   $('af_invoiceNumber').value = d.invoiceNumber || ''; $('af_invoiceDate').value = d.invoiceDate || '';
   $('af_purchaseDate').value = d.purchaseDate || '';
-  if(r.invoiceValue != null){ $('af_purchaseAmount').value = r.invoiceValue; $('af_invoiceValue').value = r.invoiceValue; }
+  if(r.invoiceValue != null) $('af_invoiceValue').value = r.invoiceValue;
+  $('af_purchaseAmount').value = d.purchaseAmount || '';
+  INV_ASSET_FIELDS.forEach(([,,ak])=>{ const el = $('af_'+ak); if(el && d[ak] !== undefined && d[ak] !== null && d[ak] !== '') el.value = d[ak]; });
   $('af_remarks').value = d.remarks;
   window._assetFromInvoice = { rowId: r.id };
   if(r.attachmentPath) showAssetInvoiceAttached((r.attachmentName||'invoice') + ' (from Invoice Register)');
@@ -6051,7 +6150,13 @@ async function exportInvoiceRegister(){
   const out = rows.map((r,i)=>({
     'Sl.No': i+1, 'Invoice No': r.invoiceNo, 'Invoice Date': r.invoiceDate, 'Financial Year': invFy(r.invoiceDate),
     'Vendor': r.vendorName, 'Company': invBilledToLabel(r), 'Category': r.itemType, 'Brand': r.brand, 'Model': r.model,
-    'Serial No': r.serialNumbers, 'Assigned To': invAssignedLabel(r), 'Location': r.location,
+    'Serial No': r.serialNumbers, 'Assigned To': invAssignedLabel(r), 'Date Assigned': r.dateAssigned,
+    'Department': r.department, 'Authorised By': r.authorisedBy, 'Location': r.location,
+    'Purchase Date': r.purchaseDate || r.invoiceDate, 'Purchase Amount': r.purchaseAmount !== '' ? Number(r.purchaseAmount) : (r.invoiceValue==null ? '' : Number(r.invoiceValue)),
+    'Qty': r.qty, 'PO Number': r.poNumber, 'PO Date': r.poDate, 'PO Qty': r.poQty, 'PO Amount': r.poAmount,
+    'Warranty Start': r.warrantyStart, 'Warranty Ends': r.warrantyEnd, 'Insurance Date': r.insuranceDate, 'Asset Health': r.assetHealth,
+    'System Type': r.systemType, 'Processor': r.processor, 'RAM': r.ram, 'HDD': r.hdd, 'SSD': r.ssd,
+    'Service Tag': r.serviceTag, 'OS': r.osName, 'Remarks': r.remarks,
     'Value (incl GST)': r.invoiceValue==null ? '' : Number(r.invoiceValue),
     'Items Purchased': r.itemsDescription, 'Status': r.movedAssetId ? 'In Assets' : r.status,
     'Read By': r.extractMethod, 'AI Confidence': r.aiConfidence, 'Notes': r.notes,
