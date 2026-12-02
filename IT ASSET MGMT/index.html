@@ -5434,7 +5434,8 @@ async function deleteInvoiceRows(ids){
   for(const r of rows){
     try{
       if(supa){ const { error } = await supa.from('invoice_register').delete().eq('id', r.id); if(error) throw error; }
-      if(r.attachmentPath) await deleteFile(INV_BUCKET, r.attachmentPath, r.id);
+      // the row is gone first, so this keeps the PDF while a sibling row (same PDF, other invoice) still uses it
+      if(r.attachmentPath) await deleteInvoiceFileIfUnused(r.attachmentPath, null);
       invoiceRows = invoiceRows.filter(x=>x.id!==r.id);
       selectedInvIds.delete(r.id);
       if(invDetailId===r.id) closeInvoiceDetail();
@@ -6038,7 +6039,7 @@ async function invRetireRow(r, assetId, assetHasFile){
   for(const x of gone.filter(x=>x.id!==r.id).concat([r])){
     const { error } = await supa.from('invoice_register').delete().eq('id', x.id);
     if(error){ console.warn('register cleanup', error); continue; }
-    if(x.attachmentPath) await deleteFile(INV_BUCKET, x.attachmentPath, x.id).catch(()=>{});
+    if(x.attachmentPath) await deleteInvoiceFileIfUnused(x.attachmentPath, null);
     invoiceRows = invoiceRows.filter(y=>y.id!==x.id);
     selectedInvIds.delete(x.id);
   }
