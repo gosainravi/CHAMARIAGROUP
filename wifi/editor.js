@@ -148,6 +148,13 @@ function runJob(type, p, onProgress, transfer) {
 }
 
 /* ---------- model parameters for a floor ---------- */
+/* Coverage areas drawn by hand (image px polygons) replace the detected floor area. */
+function polyAreaPx(z) { let a = 0; for (let i = 0, j = z.length - 1; i < z.length; j = i++) a += (z[j].x + z[i].x) * (z[j].y - z[i].y); return Math.abs(a / 2); }
+function coverAreaM2(f) {
+  if (f.zones && f.zones.length && f.mPerPx) return f.zones.reduce((t, z) => t + polyAreaPx(z), 0) * f.mPerPx * f.mPerPx;
+  return f.an ? f.an.areaM2 : 0;
+}
+function zonePath(ctx, f) { ctx.beginPath(); for (const z of f.zones) z.forEach((q, i) => { const p = toS(q); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }); }
 function activeBands(f) { return BAND_KEYS.filter(b => f.aps.some(a => a.bands[b] && a.bands[b].on)); }
 function canHeat(f) { return !!(f && f.mPerPx && f.aps.length && activeBands(f).length); }
 function floorParams(f, extra) {
@@ -156,15 +163,15 @@ function floorParams(f, extra) {
     W: f.imgW * m, H: f.imgH * m, n: PATH_N, dz: mountDz(), bands: activeBands(f),
     aps: f.aps.map(a => ({ x: a.x * m, y: a.y * m, bands: a.bands })),
     walls: f.walls.map(w => ({ ax: w.a.x * m, ay: w.a.y * m, bx: w.b.x * m, by: w.b.y * m, loss: matLoss(w.mat) })),
-    areas: [], wallGrid: null, areaMask: null
+    areas: (f.zones || []).map(z => z.map(q => ({ x: q.x * m, y: q.y * m }))), wallGrid: null, areaMask: null
   };
   if (f.an) {
     const cell = f.an.f * m;
     p.wallGrid = { w: f.an.wall.w, h: f.an.wall.h, cell, data: f.an.wall.data, loss: { 1: wt.inner, 2: wt.outer, 3: COLUMN_LOSS } };
-    p.areaMask = { w: f.an.area.w, h: f.an.area.h, cell, data: f.an.area.data };
+    if (!p.areas.length) p.areaMask = { w: f.an.area.w, h: f.an.area.h, cell, data: f.an.area.data };
   }
-  const area = f.an ? f.an.areaM2 : p.W * p.H;
-  p.cell = Math.max(0.25, Math.sqrt(area / 9000));
+  const area = coverAreaM2(f) || p.W * p.H;
+  p.cell = Math.max(0.2, Math.sqrt(area / 25000));
   return Object.assign(p, extra || {});
 }
 
@@ -298,6 +305,7 @@ function drawMap(m) {
   if (showHeat) {
     const hc = heatCanvasFor(band), k = S.heat.cell / S.heat.mPerPx * s;
     ctx.save(); ctx.beginPath(); ctx.rect(ox, oy, pw, ph); ctx.clip();
+    if (f.zones && f.zones.length) { zonePath(ctx, f); ctx.clip(); }
     ctx.globalAlpha = S.p.view === 'zones' ? 0.6 : 0.66; ctx.imageSmoothingEnabled = S.p.view !== 'zones'; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(hc, ox, oy, S.heat.gw * k, S.heat.gh * k); ctx.restore();
   }
@@ -313,12 +321,19 @@ function drawMap(m) {
     ctx.strokeStyle = matColor(w.mat); ctx.lineWidth = 4;
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
+  // coverage areas
+  if (f.zones && f.zones.length && S.step >= 3) {
+    ctx.save(); zonePath(ctx, f); ctx.closePath();
+    if (!showHeat) { ctx.fillStyle = 'rgba(11,122,158,.10)'; ctx.fill(); }
+    ctx.setLineDash([8, 5]); ctx.lineWidth = 2; ctx.strokeStyle = '#0B7A9E'; ctx.stroke(); ctx.restore();
+  }
   // wall draft / measure line
   if (S.draft && S.draft.pts.length) {
     const pts = S.draft.pts.map(toS), cur = S.cursor ? toS(S.cursor) : null;
     ctx.strokeStyle = S.draft.kind === 'wall' ? matColor(S.wallMat) : C['--accent']; ctx.lineWidth = 3;
     ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.stroke();
-    if (cur) { const l = pts[pts.length - 1]; ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(cur.x, cur.y); ctx.stroke(); ctx.setLineDash([]); }
+    if (S.draft.kind === 'zone' && pts.length > 1) { ctx.save(); ctx.fillStyle = 'rgba(11,122,158,.12)'; ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); if (cur) ctx.lineTo(cur.x, cur.y); ctx.closePath(); ctx.fill(); ctx.restore(); }
+    if (cur) { const l = pts[pts.length - 1]; ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(cur.x, cur.y); if (S.draft.kind === 'zone' && pts.length > 1) ctx.lineTo(pts[0].x, pts[0].y); ctx.stroke(); ctx.setLineDash([]); }
     ctx.fillStyle = '#fff'; ctx.strokeStyle = C['--accent']; ctx.lineWidth = 2;
     pts.forEach(q => { ctx.beginPath(); ctx.arc(q.x, q.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
     if (cur && f.mPerPx) { const lw = S.draft.pts[S.draft.pts.length - 1]; pill(ctx, fmtLen(Math.hypot(S.cursor.x - lw.x, S.cursor.y - lw.y) * f.mPerPx), cur.x + 40, cur.y - 18); }
@@ -339,7 +354,7 @@ function drawMap(m) {
     ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.font = '800 12px Archivo, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(String(i + 1), q.x, q.y + 0.5);
-    if (S.view.s > 0.18 || sel) pill(ctx, ap.name + (on && ap.bands[band] ? ' · ch ' + ap.bands[band].ch : ''), q.x, q.y + 27, sel ? { bg: C['--accent'], border: C['--accent'], color: C['--accent-ink'] } : {});
+    if (sel || hov || (f.aps.length <= 20 && S.view.s > 0.18) || S.view.s > 0.9) pill(ctx, ap.name + (on && ap.bands[band] ? ' · ch ' + ap.bands[band].ch : ''), q.x, q.y + 27, sel ? { bg: C['--accent'], border: C['--accent'], color: C['--accent-ink'] } : {});
   });
 }
 function updateScaleBar() {
@@ -374,14 +389,14 @@ function hitAp(sp) {
 /* ---------- undo / redo (Adjust mode) ---------- */
 function snapOf(fid) {
   const f = S.p.floors.find(x => x.id === fid);
-  return { fid, aps: clone(f.aps), walls: clone(f.walls), mPerPx: f.mPerPx, scale: clone(f.scale), wall: f.an ? f.an.wall.data.slice() : null };
+  return { fid, aps: clone(f.aps), walls: clone(f.walls), zones: clone(f.zones || []), mPerPx: f.mPerPx, scale: clone(f.scale), wall: f.an ? f.an.wall.data.slice() : null };
 }
 function pushUndo(s) { S.hist.u.push(s); if (S.hist.u.length > 60) S.hist.u.shift(); S.hist.r.length = 0; updUndo(); }
 function mark() { const f = floor(); if (f) pushUndo(snapOf(f.id)); }
 function restoreSnap(s) {
   const f = S.p.floors.find(x => x.id === s.fid); if (!f) return;
   if (S.p.curFloor !== f.id) switchFloor(f.id);
-  f.aps = clone(s.aps); f.walls = clone(s.walls); f.mPerPx = s.mPerPx; f.scale = s.scale;
+  f.aps = clone(s.aps); f.walls = clone(s.walls); f.zones = clone(s.zones || []); f.mPerPx = s.mPerPx; f.scale = s.scale;
   if (s.wall && f.an) { f.an.wall.data = s.wall.slice(); wallsChanged(); }
   S.sel = null; S.draft = null;
   changed();
@@ -418,6 +433,7 @@ function setHint(text) {
     t = { move: icon('cursor', 'sm') + 'Drag an access point to move it. <kbd>Delete</kbd> removes the selected one',
       add: icon('plus', 'sm') + 'Click the plan to add an access point',
       wall: icon('line', 'sm') + (S.draft ? 'Click the next corner. <kbd>Esc</kbd> or double-click to finish' : 'Click to start a wall the scan missed'),
+      zone: icon('area', 'sm') + (S.draft ? 'Click the next corner. Click the first point or double-click to close the area' : 'Click around the part of the plan that needs Wi-Fi. Titles and legends outside it are ignored'),
       erase: icon('trash', 'sm') + 'Drag over a wall that isn\'t really there',
       measure: icon('ruler', 'sm') + (S.draft ? 'Now click the other end' : 'Click both ends of a length you know') }[S.tool] || '';
   } else if (S.step === 3) t = icon('info', 'sm') + 'Hover the map to read the signal. Scroll to zoom, drag to move';
@@ -427,7 +443,7 @@ function setHint(text) {
 function setCursor(c) { $('#stage').dataset.cursor = c || ''; }
 function baseCursor() {
   if (S.spaceHeld) return 'grab';
-  if (S.adjust && (S.tool === 'add' || S.tool === 'wall' || S.tool === 'measure')) return 'cross';
+  if (S.adjust && (S.tool === 'add' || S.tool === 'wall' || S.tool === 'measure' || S.tool === 'zone')) return 'cross';
   if (S.adjust && S.tool === 'erase') return 'cross';
   return 'grab';
 }
@@ -504,9 +520,9 @@ MAPS.forEach(m => {
       }
       return;
     }
-    if (S.adjust && (S.tool === 'wall' || S.tool === 'measure' || S.tool === 'erase')) {
+    if (S.adjust && (S.tool === 'wall' || S.tool === 'measure' || S.tool === 'erase' || S.tool === 'zone')) {
       const last = S.draft && S.draft.pts[S.draft.pts.length - 1];
-      S.cursor = S.tool === 'erase' ? w : snapAngle(w, last, e.shiftKey || S.tool === 'measure');
+      S.cursor = S.tool === 'erase' || S.tool === 'zone' ? w : snapAngle(w, last, e.shiftKey || S.tool === 'measure');
       render();
     }
     const ap = hitAp(sp);
@@ -550,6 +566,13 @@ function handleClick(w, ev) {
       S.sel = { kind: 'ap', id: ap.id };
       changed(); return;
     }
+    if (S.tool === 'zone') {
+      const p = { x: clamp(w.x, 0, f.imgW), y: clamp(w.y, 0, f.imgH) };
+      if (!S.draft) { S.draft = { kind: 'zone', pts: [p] }; setHint(); render(); return; }
+      const first = S.draft.pts[0];
+      if (S.draft.pts.length >= 3 && Math.hypot(p.x - first.x, p.y - first.y) * S.view.s < 12) { finishDraft(); return; }
+      S.draft.pts.push(p); setHint(); render(); return;
+    }
     if (S.tool === 'wall' || S.tool === 'measure') {
       const last = S.draft && S.draft.pts[S.draft.pts.length - 1];
       const p = snapAngle(w, last, (ev && ev.shiftKey) || S.tool === 'measure');
@@ -564,7 +587,19 @@ function handleClick(w, ev) {
   }
   if (S.sel) { S.sel = null; refreshPanel(); render(); }
 }
-function finishDraft() { S.draft = null; setHint(); render(); }
+function finishDraft() {
+  const d = S.draft, f = floor();
+  S.draft = null; setHint();
+  if (d && d.kind === 'zone' && f) {
+    // a double-click adds the same point twice; drop near-duplicates
+    const pts = d.pts.filter((q, i, a) => !i || Math.hypot(q.x - a[i - 1].x, q.y - a[i - 1].y) * S.view.s > 3);
+    if (pts.length >= 3) { mark(); f.zones = (f.zones || []).concat([pts]); zonesChanged(); return; }
+  }
+  render();
+}
+function clearZones() { const f = floor(); if (!f || !f.zones || !f.zones.length) return; mark(); f.zones = []; zonesChanged(); }
+// Coverage area changed: the old AP layout covered the wrong floor, so place APs again.
+function zonesChanged() { S.heatCache = {}; if (typeof syncTools === 'function') syncTools(); if (typeof refreshPanel === 'function') refreshPanel(); replanSoon(); }
 function deleteSel() {
   const f = floor(); if (!S.sel || !f) return;
   mark();

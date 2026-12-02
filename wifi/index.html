@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../shared/site.css?v=20261005">
+<link rel="stylesheet" href="../shared/site.css?v=20261202c">
 <style>
 .i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .i.sm{width:16px;height:16px}
@@ -499,7 +499,7 @@ dialog .d-f.rev{flex-direction:row-reverse;justify-content:flex-start}
         <div class="grp"><div class="lbl">Access points <span id="apCount"></span></div><ul class="aplist" id="apList"></ul></div>
         <div class="grp"><div class="lbl">Channel check</div><ul class="warnlist" id="chanWarn"></ul></div>
         <div class="grp">
-          <button class="btn ghost wide" type="button" id="adjustBtn" aria-expanded="false"><svg class="i"><use href="#i-edit"/></svg>Fix walls or AP positions</button>
+          <button class="btn ghost wide" type="button" id="adjustBtn" aria-expanded="false"><svg class="i"><use href="#i-edit"/></svg>Fix area, walls or APs</button>
           <div class="adjust-box" id="adjustBox" hidden>
             <div class="warn phone-note" style="margin-top:10px">Fixing works best on a larger screen.</div>
             <div class="toolgrid" role="group" aria-label="Fix tools" id="toolGrid" style="margin-top:10px">
@@ -508,7 +508,9 @@ dialog .d-f.rev{flex-direction:row-reverse;justify-content:flex-start}
               <button type="button" data-tool="wall" aria-pressed="false"><svg class="i"><use href="#i-line"/></svg>Add wall</button>
               <button type="button" data-tool="erase" aria-pressed="false"><svg class="i"><use href="#i-eraser"/></svg>Erase wall</button>
               <button type="button" data-tool="measure" aria-pressed="false"><svg class="i"><use href="#i-ruler"/></svg>Measure</button>
+              <button type="button" data-tool="zone" aria-pressed="false"><svg class="i"><use href="#i-area"/></svg>Coverage area</button>
             </div>
+            <button class="btn ghost small" type="button" id="clearZonesBtn" style="margin-top:8px" hidden><svg class="i sm"><use href="#i-trash"/></svg>Remove drawn areas</button>
             <label class="f" id="wallMatBox" style="margin-top:10px" hidden>New wall is<select id="wallMat"></select></label>
             <div id="apEdit" hidden style="margin-top:10px">
               <div class="card2">
@@ -584,10 +586,10 @@ dialog .d-f.rev{flex-direction:row-reverse;justify-content:flex-start}
 <input type="file" id="jsonIn" accept=".json,application/json" hidden>
 <div id="report"></div>
 
-<script src="model.js?v=20261005"></script>
-<script src="auto.js?v=20261005"></script>
-<script src="io.js?v=20261005"></script>
-<script src="editor.js?v=20261005"></script>
-<script src="app.js?v=20261005"></script>
+<script src="model.js?v=20261202c"></script>
+<script src="auto.js?v=20261202c"></script>
+<script src="io.js?v=20261202c"></script>
+<script src="editor.js?v=20261202c"></script>
+<script src="app.js?v=20261202c"></script>
 </body>
 </html>
