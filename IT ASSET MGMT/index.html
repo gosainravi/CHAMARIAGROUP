@@ -5793,6 +5793,7 @@ function extractInvoiceFields(text){
 /* ---------- adding files ---------- */
 function renderInvReader(){
   const el = $('invReader'); if(!el) return;
+  if(invBook === 'old'){ el.innerHTML = '<span class="inv-dot off"></span>Reader: the PDF\u2019s own text, or built-in OCR for scans \u2014 AI is not used in the Old Bills List.'; return; }
   if(invAiState==='on') el.innerHTML = '<span class="inv-dot on"></span>Reader: <strong>Claude AI</strong> \u2014 reads each invoice, maps it to your companies and categories, and checks its own reading.';
   else if(invAiState==='off') el.innerHTML = '<span class="inv-dot off"></span>'+escapeHtml(invAiNote||'Using built-in OCR.')+' PDFs with a text layer are still read exactly.';
   else el.innerHTML = '<span class="inv-dot"></span>Reader: Claude AI when available, otherwise the PDF\u2019s own text or built-in OCR.';
@@ -5930,9 +5931,10 @@ async function runInvBulk(){
         if(old){ q.done = true; q.status = 'dup'; q.note = 'duplicate \u2014 same file as '+(old.invoiceNo||old.attachmentName||'a bill already in the register'); dups++; return; }
       }
 
-      q.note = invAiState==='off' ? 'reading\u2026' : 'reading with AI\u2026'; renderInvQueue();
+      const useAi = invBook !== 'old';    // the Old Bills List never uses AI: PDF text, then OCR
+      q.note = (invAiState==='off' || !useAi) ? 'reading\u2026' : 'reading with AI\u2026'; renderInvQueue();
       let row = null, method = '', raw = '';
-      const ai = await aiExtract(q.file).catch(()=>null);
+      const ai = useAi ? await aiExtract(q.file).catch(()=>null) : null;
       if(ai){ row = rowFromAi(ai); method = 'ai'; raw = JSON.stringify(ai, null, 1); }
       else {
         q.note = 'reading (OCR)\u2026'; renderInvQueue();
