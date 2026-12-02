@@ -46,11 +46,17 @@ function WifiModelFactory() {
     var sx = dx / steps, sy = dy / steps, x = px, y = py, ww = WG.w, wh = WG.h, wc = WG.cell, data = WG.data;
     var i0 = (x / wc) | 0, j0 = (y / wc) | 0;
     var prev = (i0 >= 0 && j0 >= 0 && i0 < ww && j0 < wh) ? data[j0 * ww + i0] : 0;
+    // CAD sheets are full of hatching, furniture and dimension lines that look like walls. Count crossings at
+    // most once per metre and cap the total, so line clutter can't kill the signal the way real walls never would.
+    var stepM = dist / steps, lastHit = -1e9, added = new Float32Array(nb), CAP = 45;
     for (var s = 1; s <= steps; s++) {
       x += sx; y += sy;
       var i = (x / wc) | 0, j = (y / wc) | 0;
       var c = (i >= 0 && j >= 0 && i < ww && j < wh) ? data[j * ww + i] : 0;
-      if (c && !prev) for (var k = 0; k < nb; k++) out[k] += lossTab[c * nb + k];
+      if (c && !prev && s * stepM - lastHit >= 1.0) {
+        lastHit = s * stepM;
+        for (var k = 0; k < nb; k++) { var L = Math.min(lossTab[c * nb + k], CAP - added[k]); if (L > 0) { out[k] += L; added[k] += L; } }
+      }
       prev = c;
     }
   }

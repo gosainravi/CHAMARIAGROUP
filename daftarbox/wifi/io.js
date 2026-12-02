@@ -367,10 +367,13 @@ function flattenDxf(dxf) {
     for (let k = 0; k <= n; k++) { const a = a0 + sweep * k / n; pts.push({ x: cx + Math.abs(r) * Math.cos(a), y: cy + Math.abs(r) * Math.sin(a) }); }
     return pts;
   }
-  function walk(ents, M, inheritLayer, depth) {
+  function walk(ents, M, inheritLayer, depth) { // M is reassigned per entity for mirrored OCS
     if (!ents || depth > 6) return;
-    for (const e of ents) {
-      const layer = (e.layer === '0' || !e.layer) && inheritLayer ? inheritLayer : (e.layer || '0');
+    for (const e0 of ents) {
+      const e = e0, layer = (e.layer === '0' || !e.layer) && inheritLayer ? inheritLayer : (e.layer || '0');
+      // Entities drawn with extrusion (0,0,-1) store points in a mirrored OCS (x flipped). LINE is always WCS.
+      const ez = e.extrusionDirection ? e.extrusionDirection.z : e.extrusionDirectionZ;
+      const M0 = M; if (ez < 0 && e.type !== 'LINE') M = mul(M0, [-1, 0, 0, 1, 0, 0]);
       if (segs.length > 400000) return;
       if (e.type === 'LINE' && e.vertices && e.vertices.length >= 2) push(M, e.vertices[0], e.vertices[1], layer, false);
       else if ((e.type === 'LWPOLYLINE' || e.type === 'POLYLINE') && e.vertices) {
@@ -388,6 +391,7 @@ function flattenDxf(dxf) {
         const rot = (e.rotation || 0) * Math.PI / 180, sx = e.xScale || 1, sy = e.yScale || 1, c = Math.cos(rot), s = Math.sin(rot);
         walk(b.entities, mul(M, mul([c * sx, s * sx, -s * sy, c * sy, pos.x, pos.y], [1, 0, 0, 1, -base.x, -base.y])), layer, depth + 1);
       }
+      M = M0;
     }
   }
   walk(dxf.entities, [1, 0, 0, 1, 0, 0], null, 0);
@@ -412,7 +416,7 @@ async function importDxf(file) {
   for (const s of segs) { xs.push(s.x1, s.x2); ys.push(s.y1, s.y2); }
   const [minX, maxX] = robustExtent(xs), [minY, maxY] = robustExtent(ys);
   const wU = Math.max(1e-6, maxX - minX), hU = Math.max(1e-6, maxY - minY);
-  const unitM = INSUNITS_M[parsed.header && parsed.header.$INSUNITS] || null;
+  const unit = dxfUnit(parsed.header && parsed.header.$INSUNITS, Math.max(wU, hU)), unitM = unit.m;
   // aim for about 2.4 cm per pixel when the unit is known (walls 8-12 px thick), else a 3000 px sheet
   const pad = 60;
   let k = (3000 - 2 * pad) / Math.max(wU, hU);
@@ -427,7 +431,19 @@ async function importDxf(file) {
   g.stroke();
   const blob = await canvasToBlob(c, 'image/png');
   const img = await blobToImage(blob);
-  return { blob, img, w: W, h: H, src: { kind: 'dxf', name: file.name }, words: null, note: null, ptPerPx: null, unitMPerPx: unitM ? unitM / k : null };
+  return { blob, img, w: W, h: H, src: { kind: 'dxf', name: file.name }, words: null, note: null, ptPerPx: null, unitMPerPx: unitM ? unitM / k : null, unitNote: unit.note };
+}
+/* Many CAD files say "metres" in the header while the lines are drawn in millimetres (or say nothing).
+   Trust the header only when it gives a believable site size, else take the first unit that does. */
+const UNIT_NAME = { 0.001: 'millimetres', 0.01: 'centimetres', 1: 'metres', 0.0254: 'inches', 0.3048: 'feet', 0.1: 'decimetres' };
+function dxfUnit(code, sizeU) {
+  const ok = m => sizeU * m >= 8 && sizeU * m <= 800;
+  const hdr = INSUNITS_M[code];
+  if (hdr && ok(hdr)) return { m: hdr, note: 'units: ' + UNIT_NAME[hdr] };
+  for (const m of [0.001, 0.01, 1, 0.0254, 0.3048]) {
+    if (ok(m)) return { m, note: (hdr ? 'file says ' + UNIT_NAME[hdr] + ', but that gives an impossible size; using ' : 'units guessed as ') + UNIT_NAME[m] + '. Check with Measure' };
+  }
+  return { m: null, note: '' };
 }
 
 /* ---------- project files (JSON) ---------- */

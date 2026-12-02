@@ -111,7 +111,7 @@ function setAdjust(on) {
   S.adjust = !!on;
   $('#adjustBox').hidden = !on;
   $('#adjustBtn').setAttribute('aria-expanded', String(!!on));
-  $('#adjustBtn').innerHTML = on ? icon('check') + 'Done fixing' : icon('edit') + 'Fix walls or AP positions';
+  $('#adjustBtn').innerHTML = on ? icon('check') + 'Done fixing' : icon('edit') + 'Fix area, walls or APs';
   if (!on) { S.draft = null; S.tool = 'move'; }
   syncTools(); setHint(); setCursor(baseCursor()); render();
 }
@@ -119,6 +119,7 @@ function setTool(t) { S.tool = t; S.draft = null; syncTools(); setHint(); setCur
 function syncTools() {
   $$('#toolGrid button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === S.tool)));
   $('#wallMatBox').hidden = S.tool !== 'wall';
+  const f = floor(); $('#clearZonesBtn').hidden = !(f && f.zones && f.zones.length);
 }
 
 /* ---------- panels ---------- */
@@ -145,7 +146,7 @@ function refreshPanel() {
   if (S.step === 1) {
     $('#planInfo').innerHTML = `<dt>File</dt><dd>${esc(f.src.name || '–')}</dd><dt>Image</dt><dd>${f.imgW} × ${f.imgH} px</dd>` +
       `<dt>Scale</dt><dd>${m ? (m * 1000).toFixed(1) + ' mm per px' : 'Not found yet'}</dd>` +
-      `<dt>Floor area</dt><dd>${f.an && m ? fmtArea(f.an.areaM2) : '–'}</dd><dt>Access points</dt><dd>${f.aps.length}</dd>`;
+      `<dt>Floor area</dt><dd>${f.an && m ? fmtArea(coverAreaM2(f)) : '–'}</dd><dt>Access points</dt><dd>${f.aps.length}</dd>`;
     if (document.activeElement !== $('#floorName')) $('#floorName').value = f.name;
     $('#delFloorBtn').hidden = S.p.floors.length < 2;
   }
@@ -173,7 +174,7 @@ function renderFacts(f) {
   const sc = f.scale || {};
   $('#facts').innerHTML =
     `<li>${icon('ruler', 'sm')}<span class="tx"><b>${esc(sc.label || 'Scale set')}</b><span>${f.mPerPx ? (f.mPerPx * 1000).toFixed(1) + ' mm per pixel' : ''}${sc.detail ? ' · ' + esc(sc.detail) : ''}</span></span><button class="linkbtn" type="button" data-act="scale">Change</button></li>` +
-    `<li>${icon('area', 'sm')}<span class="tx"><b>${f.an ? fmtArea(f.an.areaM2) + ' to cover' : '–'}</b><span>${f.an ? fmtSqft(f.an.areaM2) + ' · building about ' + bldSize(f) : ''}</span></span></li>` +
+    `<li>${icon('area', 'sm')}<span class="tx"><b>${f.an ? fmtArea(coverAreaM2(f)) + ' to cover' : '–'}</b><span>${f.an ? fmtSqft(coverAreaM2(f)) + ' · building about ' + bldSize(f) : ''}</span></span></li>` +
     `<li>${icon('wall', 'sm')}<span class="tx"><b>${esc(wallType().name)} walls</b><span>Detected from the drawing${f.walls.length ? ' + ' + f.walls.length + ' added by hand' : ''}</span></span><button class="linkbtn" type="button" data-act="walls">Show</button></li>`;
 }
 function bldSize(f) { const b = f.an.box, m = f.mPerPx; return ((b.x1 - b.x0) * m).toFixed(1) + ' × ' + ((b.y1 - b.y0) * m).toFixed(1) + ' m'; }
@@ -257,7 +258,7 @@ function startFloorFromSource(src, mode, fileName) {
   let f;
   if (mode === 'replace' && floor()) {
     f = floor();
-    Object.assign(f, { imgW: src.w, imgH: src.h, src: src.src, mPerPx: null, scale: null, an: null, walls: [], aps: [] });
+    Object.assign(f, { imgW: src.w, imgH: src.h, src: src.src, mPerPx: null, scale: null, an: null, walls: [], zones: [], aps: [] });
   } else {
     if (mode === 'new' || !S.p) {
       const base = (fileName || 'My Wi-Fi plan').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
@@ -412,7 +413,7 @@ async function analyseFloor(f) {
 /* Scale: DXF units → dimension text (PDF text layer) → scale note → OCR of dimensions on scans → one question. */
 async function findScale(f, src, R, fp, say) {
   const w = f.imgW, h = f.imgH;
-  if (src && src.unitMPerPx) return { mPerPx: src.unitMPerPx, method: 'dxf', label: 'Scale read from the DXF file' };
+  if (src && src.unitMPerPx) return { mPerPx: src.unitMPerPx, method: 'dxf', label: 'Scale read from the DXF file', detail: src.unitNote || '' };
   if (src && src.words && src.words.length) {
     const s = WifiAuto.scaleFromDimLines(src.words, R.dark, w, h);
     if (s) return { mPerPx: s.mPerPx, method: 'dims', label: `Scale found from ${s.n} dimensions on the drawing`, detail: dimsDetail(s) };
@@ -526,7 +527,7 @@ async function openScaleDialog(o) {
 async function placeFloor(f, progress) {
   const st = S.p.set, t = AP_TYPES[st.apType] || AP_TYPES.wifi6;
   const p = floorParams(f, { band: '5', threshold: +st.goal, target: +st.target, maxNew: 80, preset: { bands: t.bands }, minSpacing: 4,
-    evalCell: Math.max(0.4, Math.sqrt(f.an.areaM2 / 5000)), maxCands: 240 });
+    evalCell: Math.max(0.4, Math.sqrt(coverAreaM2(f) / 5000)), maxCands: 240 });
   p.aps = [];
   const r = await runJob('place', p, progress);
   f.aps = r.added.map((c, i) => makeAp(c.x / f.mPerPx, c.y / f.mPerPx, st.apType, i + 1));
@@ -630,7 +631,7 @@ async function buildReport(forPrint) {
   const p = S.p, date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }), thr = +p.set.goal;
   const B = bom();
   let html = `<h1>${esc(p.name)}</h1><p class="meta">Wi-Fi plan · ${date}${p.client ? ' · For ' + esc(p.client) : ''}${p.by ? ' · By ' + esc(p.by) : ''}</p>`;
-  const totalArea = p.floors.reduce((s, f) => s + (f.an ? f.an.areaM2 : 0), 0);
+  const totalArea = p.floors.reduce((s, f) => s + (coverAreaM2(f)), 0);
   html += `<div class="kp"><div><b>${B.n}</b><span>access points</span></div><div><b>${B.ports.total}</b><span>PoE ports incl. spare</span></div>` +
     `<div><b>${B.sw ? B.sw.n : '–'}</b><span>PoE+ switch${B.sw && B.sw.n === 1 ? '' : 'es'}</span></div><div><b>${fmtArea(totalArea)}</b><span>floor area (${fmtSqft(totalArea)})</span></div></div>`;
   html += `<p class="note math">Goal: ${esc(GOALS[p.set.goal])} on 5 GHz across ${Math.round(p.set.target * 100)}% of the floor. ${esc(AP_TYPES[p.set.apType].name)}, ${esc(MOUNTS[p.set.mount]).toLowerCase()}. ${esc(wallType().name)} walls. Predicted coverage, not a site survey.</p>`;
@@ -652,7 +653,7 @@ async function buildReport(forPrint) {
     html += `<h2 class="${forPrint && fi++ ? 'pb' : ''}">${esc(f.name)}</h2>`;
     if (!r) { html += '<p class="math">Not analysed yet.</p>'; continue; }
     const s5 = bandStats(r, '5', thr), s24 = bandStats(r, '2.4', thr);
-    html += `<p class="math">${f.aps.length} access points · ${fmtArea(f.an.areaM2)} to cover · building about ${bldSize(f)} · 5 GHz ${s5 ? fmtPct(s5.g) : '–'} and 2.4 GHz ${s24 ? fmtPct(s24.g) : '–'} at ${minus(thr)} dBm · ${esc((f.scale && f.scale.label) || '')}</p>`;
+    html += `<p class="math">${f.aps.length} access points · ${fmtArea(coverAreaM2(f))} to cover · building about ${bldSize(f)} · 5 GHz ${s5 ? fmtPct(s5.g) : '–'} and 2.4 GHz ${s24 ? fmtPct(s24.g) : '–'} at ${minus(thr)} dBm · ${esc((f.scale && f.scale.label) || '')}</p>`;
     const imgW = forPrint ? 1100 : 900;
     const pic = (band, view, cap) => `<figure><img alt="${esc(cap)}" src="${renderExport(f, r, band, view, imgW).toDataURL('image/jpeg', 0.86)}"><figcaption>${esc(cap)}</figcaption></figure>`;
     html += '<div class="figs">' + (r.bands['2.4'] ? pic('2.4', 'rssi', '2.4 GHz signal') : '') + (r.bands['5'] ? pic('5', 'rssi', '5 GHz signal') : '') + '</div>';
@@ -808,6 +809,7 @@ function wire() {
     refreshPanel(); render();
   });
   $('#adjustBtn').addEventListener('click', () => setAdjust(!S.adjust));
+  $('#clearZonesBtn').addEventListener('click', () => { clearZones(); syncTools(); });
   $('#toolGrid').addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) setTool(b.dataset.tool); });
   $('#wallMat').addEventListener('change', e => { S.wallMat = e.target.value; });
   $('#replaceBtn').addEventListener('click', async () => { if (await ask('Place access points again?', '<p style="margin:0">Your moved and added access points will be replaced by a fresh automatic layout.</p>', 'Place again')) { mark(); replan(); } });
