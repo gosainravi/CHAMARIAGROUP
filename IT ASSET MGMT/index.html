@@ -1247,6 +1247,7 @@
       <button class="tab-btn" data-tab="tickets"><span class="nav-ic">🎫</span><span class="nav-txt">Raise Ticket</span></button>
       <button class="tab-btn" data-tab="discovery"><span class="nav-ic">🔍</span><span class="nav-txt">Asset Discovery</span></button>
       <button class="tab-btn" data-tab="invoices"><span class="nav-ic">🧾</span><span class="nav-txt">Invoice Register</span></button>
+      <button class="tab-btn" data-tab="oldbills"><span class="nav-ic">🗄</span><span class="nav-txt">Old Bills List</span></button>
       <button class="tab-btn" data-tab="netdevices"><span class="nav-ic">🖧</span><span class="nav-txt">Network Devices</span></button>
       <button class="tab-btn" data-tab="users"><span class="nav-ic">🔐</span><span class="nav-txt">Users &amp; Roles</span></button>
 
@@ -1940,7 +1941,7 @@
   <section id="tab-invoices" class="tab-panel section">
     <div class="toolbar">
       <div class="toolbar-left">
-        <h3 style="margin:0;">🧾 IT Asset Invoice Register</h3>
+        <h3 style="margin:0;" id="invPageTitle">🧾 IT Asset Invoice Register</h3>
         <div class="search-wrap">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
           <input id="invSearch" type="text" placeholder="Search invoices...">
@@ -5201,6 +5202,15 @@ function handleAssetInvoiceFile(file){
      3. Tesseract OCR, for scans and photos.
    Whatever reads it, a row stays a draft until a person marks it Verified. */
 let invoiceRows = [];
+// Two lists share this page and table: 'current' = Invoice Register, 'old' = Old Bills List.
+let invBook = 'current';
+const INV_BOOK_TITLE = { current: '\uD83E\uDDFE IT Asset Invoice Register', old: '\uD83D\uDDC4 Old Bills List' };
+function invSetBook(book){
+  if(book === invBook) return false;
+  invBook = book; invoiceRows = []; selectedInvIds.clear(); invPage = 1; invPageSig = '';
+  $('invPageTitle').textContent = INV_BOOK_TITLE[book];
+  return true;
+}
 let invBulkQueue = [];
 let invDetailId = null;
 let invView = 'list';            // list | year | company | equipment
@@ -5263,8 +5273,10 @@ function invFromDb(r){
 async function loadInvoiceRegister(){
   if(!supa){ invoiceRows = []; renderInvoiceRegister(); return; }
   try{
-    const { data, error } = await supa.from('invoice_register').select('*').order('created_at',{ascending:false});
+    const book = invBook;
+    const { data, error } = await supa.from('invoice_register').select('*').eq('book', book).order('created_at',{ascending:false});
     if(error) throw error;
+    if(book !== invBook) return;            // the user switched lists while this was loading
     invoiceRows = (data||[]).map(invFromDb);
   }catch(e){ console.warn('Invoice register unavailable', e); invoiceRows = []; }
   renderInvoiceRegister();
@@ -5858,7 +5870,8 @@ async function runInvBulk(){
   const noteKey = (k, v)=>{ if(!k) return; const a = seenKeys.get(k) || []; a.push(v==null||v===''?null:Number(v)); seenKeys.set(k, a); };
   invoiceRows.forEach(r=>noteKey(invKey(r.invoiceNo, r.vendorName), r.invoiceValue));
   // bills that already went to Assets are no longer in the register - check those too
-  if(supa){
+  // (not for the Old Bills List: it is an archive, so a bill already in Assets is still kept there)
+  if(supa && invBook === 'current'){
     try{
       const svc = await supa.from('it_services').select('invoice_file_hash').not('invoice_file_hash','is',null);
       (svc.data||[]).forEach(x=>{ if(x.invoice_file_hash) seenHashes.add(x.invoice_file_hash); });
@@ -5910,7 +5923,7 @@ async function runInvBulk(){
       q.note = 'checking\u2026'; renderInvQueue();
       const hash = await sha256Hex(q.file);
       // check-and-claim with no await in between, so parallel workers can't both pass
-      if(seenHashes.has(hash)){ q.done = true; q.status = 'dup'; q.note = 'duplicate \u2014 this file is already in the register or in Assets'; dups++; return; }
+      if(seenHashes.has(hash)){ q.done = true; q.status = 'dup'; q.note = 'duplicate \u2014 this file is already ' + (invBook === 'old' ? 'in the Old Bills List' : 'in the register or in Assets'); dups++; return; }
       seenHashes.add(hash);
       if(supa){
         const old = await legacyMatch(q.file, hash);
@@ -5945,7 +5958,8 @@ async function runInvBulk(){
       const payload = Object.assign({}, row, {
         attachment_name: q.file.name, attachment_path: up.storagePath,
         status: 'draft', ocr_done: true, ocr_text: String(raw||'').slice(0,8000),
-        file_hash: hash, file_size: q.file.size, extract_method: method, notes: dir ? ('Folder: ' + dir) : null
+        file_hash: hash, file_size: q.file.size, extract_method: method, notes: dir ? ('Folder: ' + dir) : null,
+        book: invBook
       });
       if(supa){
         const { error } = await supa.from('invoice_register').insert(payload);
@@ -6437,8 +6451,8 @@ async function exportInvoiceRegister(){
     'File Name': r.attachmentName, 'Invoice Link': links[r.attachmentPath] || ''
   }));
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, sheetWithLinks(out, ['Invoice Link']), 'Invoice Register');
-  XLSX.writeFile(wb, 'invoice-register-'+isoLocalDate(new Date())+'.xlsx');
+  XLSX.utils.book_append_sheet(wb, sheetWithLinks(out, ['Invoice Link']), invBook === 'old' ? 'Old Bills' : 'Invoice Register');
+  XLSX.writeFile(wb, (invBook === 'old' ? 'old-bills-' : 'invoice-register-')+isoLocalDate(new Date())+'.xlsx');
 }
 
 /* ---------- wiring ---------- */
@@ -12238,6 +12252,11 @@ function exportHealthCSV(){
 
 function switchTab(tabName){
   document.querySelectorAll('.tab-btn').forEach(b=> b.classList.toggle('active', b.dataset.tab === tabName));
+  if(tabName === 'invoices' || tabName === 'oldbills'){
+    const changed = invSetBook(tabName === 'oldbills' ? 'old' : 'current');
+    tabName = 'invoices';
+    if(changed){ renderInvoiceRegister(); loadInvoiceRegister(); }
+  }
   if(tabName !== 'services') document.querySelectorAll('.svc-nav-btn').forEach(b=> b.classList.remove('active'));
   document.querySelectorAll('.tab-panel').forEach(p=> { p.classList.remove('active'); p.classList.remove('is-entering'); });
   const shown = $('tab-' + tabName);
