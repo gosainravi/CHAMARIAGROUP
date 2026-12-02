@@ -1533,6 +1533,7 @@
         <span id="assetXferWrap" style="display:none;align-items:center;gap:6px;">
           <select class="filter" id="assetXferTarget" title="Move the ticked assets to a service section">
             <option value="amc">Transfer to: AMC</option>
+            <option value="software">Transfer to: Software Licenses</option>
             <optgroup label="SaaS / Subscription">
               <option value="subscription">Transfer to: Subscriptions</option>
               <option value="domain">Transfer to: Domain</option>
@@ -2111,6 +2112,7 @@
           <select class="filter" id="invPostTarget" title="Where the ticked invoices go">
             <option value="assets">Post to: Assets</option>
             <option value="amc">Post to: AMC</option>
+            <option value="software">Post to: Software Licenses</option>
             <optgroup label="SaaS / Subscription">
               <option value="subscription">Post to: Subscriptions</option>
               <option value="domain">Post to: Domain</option>
@@ -2769,12 +2771,12 @@
       </div>
       <div class="table-wrap"><div class="table-card"><div class="scroll-x">
         <table><thead><tr>
-          <th>Company</th><th>Vendor</th><th>Printer / Model</th><th>Rental Amount</th><th>Frequency</th><th>Contract From</th><th>Contract To</th>
+          <th>Company</th><th>Vendor</th><th>Contract No.</th><th>Printer / Model</th><th>Printer Location</th><th>Rental Amount</th><th>Frequency</th><th>Contract From</th><th>Contract To</th>
           <th>Free B&amp;W (A4 &amp; A3)</th><th>Free Colour A3</th><th>Free Colour A4 &amp; other</th>
           <th>B&amp;W after free</th><th>Colour A3 after free</th><th>Colour A4 after free</th>
           <th>Invoice</th><th>PO</th><th>Actions</th>
         </tr></thead>
-        <tbody id="svcTableBody-printer"><tr class="empty-row"><td colspan="16"><span class="empty-icon">▤</span>Loading…</td></tr></tbody></table>
+        <tbody id="svcTableBody-printer"><tr class="empty-row"><td colspan="18"><span class="empty-icon">▤</span>Loading…</td></tr></tbody></table>
       </div></div></div>
     </div>
 
@@ -4149,7 +4151,9 @@ const SERVICE_CONFIGS = {
     label: 'Printer Contract', addLabel: '+ Add Printer Contract',
     fields: [
       { key:'provider',      label:'Vendor', type:'text', required:true, placeholder:'e.g. Canon, Ricoh, local dealer' },
-      { key:'platform',      label:'Printer / Model', type:'text', placeholder:'e.g. Canon iR 2625 (3rd floor)' },
+      { key:'contractNumber', label:'Contract Number', type:'text', placeholder:'as on the agreement' },
+      { key:'platform',      label:'Printer / Model', type:'text', placeholder:'e.g. Canon iR 2625' },
+      { key:'printerLocation', label:'Printer Location', type:'text', placeholder:'e.g. Head office, 3rd floor accounts' },
       { type:'section',      label:'Rental & contract period' },
       { key:'rentalAmount',  label:'Rental Amount (₹)', type:'number' },
       { key:'rentalFrequency', label:'Frequency', type:'select', options:['Monthly','Quarterly','Yearly'] },
@@ -4164,7 +4168,7 @@ const SERVICE_CONFIGS = {
       { key:'rateColourA3',  label:'Colour A3', type:'number' },
       { key:'rateColourA4',  label:'Colour A4', type:'number' }
     ],
-    tableColumns: ['provider','platform','rentalAmount','rentalFrequency','purchaseDate','expiryDate',
+    tableColumns: ['provider','contractNumber','platform','printerLocation','rentalAmount','rentalFrequency','purchaseDate','expiryDate',
                    'freeBwCopies','freeColourA3Copies','freeColourA4Copies','rateBw','rateColourA3','rateColourA4']
   },
   amc: {
@@ -4191,6 +4195,7 @@ const SVC_COLUMN_LABELS = {
   fwSiteName:'Site / Office', fwPrimaryUrl:'Firewall IP', fwSecondaryUrl:'Secondary IP', fwAccessType:'Access Type', fwStatus:'Status',
   vpnIp:'VPN Server', wifiIp:'WiFi IP', switchIp:'Switch IP',
   platform:'Platform', amcEquipmentType:'Equipment',
+  contractNumber:'Contract No.', printerLocation:'Printer Location',
   rentalAmount:'Rental Amount', rentalFrequency:'Frequency', freeBwCopies:'Free B&W (A4 & A3)',
   freeColourA3Copies:'Free Colour A3', freeColourA4Copies:'Free Colour A4 & other',
   rateBw:'B&W after free', rateColourA3:'Colour A3 after free', rateColourA4:'Colour A4 after free'
@@ -4235,7 +4240,8 @@ function svcToDb(s){
     free_colour_a3_copies: (s.freeColourA3Copies === '' ? null : s.freeColourA3Copies) ?? null,
     free_colour_a4_copies: (s.freeColourA4Copies === '' ? null : s.freeColourA4Copies) ?? null,
     rate_bw: (s.rateBw === '' ? null : s.rateBw) ?? null, rate_colour_a3: (s.rateColourA3 === '' ? null : s.rateColourA3) ?? null,
-    rate_colour_a4: (s.rateColourA4 === '' ? null : s.rateColourA4) ?? null
+    rate_colour_a4: (s.rateColourA4 === '' ? null : s.rateColourA4) ?? null,
+    contract_number: s.contractNumber || null, printer_location: s.printerLocation || null
   };
 }
 function svcFromDb(r){
@@ -4271,7 +4277,8 @@ function svcFromDb(r){
     platform:r.platform||'', amcEquipmentType:r.amc_equipment_type||'',
     rentalAmount:r.rental_amount??'', rentalFrequency:r.rental_frequency||'',
     freeBwCopies:r.free_bw_copies??'', freeColourA3Copies:r.free_colour_a3_copies??'', freeColourA4Copies:r.free_colour_a4_copies??'',
-    rateBw:r.rate_bw??'', rateColourA3:r.rate_colour_a3??'', rateColourA4:r.rate_colour_a4??''
+    rateBw:r.rate_bw??'', rateColourA3:r.rate_colour_a3??'', rateColourA4:r.rate_colour_a4??'',
+    contractNumber:r.contract_number||'', printerLocation:r.printer_location||''
   };
 }
 const itServicesTable = makeTable('it_services', svcToDb, svcFromDb, 'it-services');
@@ -5082,7 +5089,8 @@ function assetServiceData(a, type){
   const r = { invoiceNo: a.invoiceNumber, vendorName: a.vendor, itemsDescription: [a.brand, a.model].filter(Boolean).join(' '),
     remarks: a.remarks, warrantyStart: a.warrantyStart, warrantyEnd: a.warrantyEnd, purchaseDate: a.purchaseDate,
     invoiceDate: a.invoiceDate, invoiceValue: assetCost(a) || null, billedToCompanyId: a.companyId, itemType: a.category,
-    brand: a.brand, model: a.model, qty: a.qty, purchaseAmount: a.purchaseAmount };
+    brand: a.brand, model: a.model, qty: a.qty, purchaseAmount: a.purchaseAmount, location: a.location,
+    assignedEmployeeId: a.employeeId || null };
   const d = invServiceData(r, type);
   d.remarks = 'Transferred from asset ' + a.assetCode + (a.invoiceNumber ? ' \u00B7 invoice ' + a.invoiceNumber : '') +
     String(d.remarks || '').replace(/^From invoice [^\u00B7]*/, ' ');
@@ -6322,11 +6330,18 @@ function invServiceData(r, type){
     if(tier){ e[tier+'LicenseUsers'] = qty; e[tier+'LicenseRate'] = unit; }
     return Object.assign(base, e);
   }
+  if(type === 'software'){
+    const nUnits = qty || 1, per = unit || (base.totalCost != null ? Math.round(base.totalCost / nUnits * 100) / 100 : null);
+    return Object.assign(base, { swLicenseType: invSoftwareKind(r),
+      swVersion: [r.brand, r.model].filter(Boolean).join(' ') || String(r.itemsDescription||'').slice(0,80),
+      swNumLicenses: qty, swValuePerLicense: per, totalCost: per != null ? per * nUnits : base.totalCost,
+      swAssignedEmployeeId: r.assignedEmployeeId || null });
+  }
   if(type === 'printer'){
     const t = invText(r);
     return Object.assign(base, { provider: r.vendorName || r.brand || '',
       platform: [r.brand, r.model].filter(Boolean).join(' ') || String(r.itemsDescription||'').slice(0,80),
-      rentalAmount: base.totalCost, totalCost: null,
+      rentalAmount: base.totalCost, totalCost: null, printerLocation: r.location || '',
       rentalFrequency: /quarter/i.test(t) ? 'Quarterly' : /year|annual|p\.?\s*a\.?\b/i.test(t) ? 'Yearly' : /month|p\.?\s*m\.?\b/i.test(t) ? 'Monthly' : '' });
   }
   if(type === 'endpoint') return Object.assign(base, { softwareName: [r.brand, r.model].filter(Boolean).join(' ') || String(r.itemsDescription||'').slice(0,80),
@@ -6344,8 +6359,19 @@ const INV_POST_TARGETS = {
   email:        { label:'Email Solution',  cat: c => c === 'Email Solution' },
   backup:       { label:'Backup Software', cat: c => ['Software','Licenses','SaaS / Subscription'].includes(c) },
   endpoint:     { label:'Endpoint Solution', cat: c => ['Software','Licenses','SaaS / Subscription'].includes(c) },
-  printer:      { label:'Printer Contracts', cat: c => c === 'Printers' || c === 'AMC' }
+  printer:      { label:'Printer Contracts', cat: c => c === 'Printers' || c === 'AMC' },
+  software:     { label:'Software Licenses', cat: c => ['Software','Licenses'].includes(c) }
 };
+function invSoftwareKind(r){
+  const t = invText(r).toLowerCase();
+  if(/autocad/.test(t)) return 'AutoCAD';
+  if(/trend\s*micro|worry\s*free/.test(t)) return 'Trend Micro Worry Free Endpoint Solution';
+  if(/acrobat|adobe/.test(t)) return 'Adobe Acrobat';
+  if(/tally/.test(t)) return 'Tally Prime';
+  if(/office|m365|o365|microsoft\s*365/.test(t) && !/windows/.test(t)) return 'Microsoft Office';
+  if(/windows|win\s*1[01]/.test(t)) return 'Windows';
+  return 'Other';
+}
 function invText(r){ return [r.itemType, r.brand, r.model, r.itemsDescription, r.remarks].join(' '); }
 function invDomainName(r){
   const m = invText(r).toLowerCase().match(/\b((?:[a-z0-9-]+\.)+(?:com|in|net|org|co|io|biz|info|org\.in|co\.in|net\.in))\b/);
@@ -6373,7 +6399,7 @@ function svcAlreadyHas(type, d){
     amt(x) === amt(d) && (x.purchaseDate||'') === (d.purchaseDate||''));
 }
 function svcRequiredValue(type, d){
-  return type==='domain' ? d.domainName : type==='backup' ? d.softwareCompany : type==='endpoint' ? d.softwareName : d.provider;
+  return type==='software' ? d.swLicenseType : type==='domain' ? d.domainName : type==='backup' ? d.softwareCompany : type==='endpoint' ? d.softwareName : d.provider;
 }
 async function invBulkToService(type){
   const rows = invoiceRows.filter(r=>selectedInvIds.has(r.id) && !r.movedAssetId);
