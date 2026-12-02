@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Audio Studio – Daftarbox</title>
+<meta name="description" content="A free multi-track audio editor in your browser: sample-accurate waveform editing, recording, 40+ effects, noise reduction, spectrogram, loudness and export to WAV or MP3. Nothing is uploaded.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/site.css?v=20261202">
+<style>
+html:has(body.studio){overflow-x:clip}
+body.studio{--bg:#121316;--surface:#1a1b1f;--sunk:#0b0c0e;--line:#2b2d33;--ink:#e9e9ec;--muted:#9a9ca4;--accent:#4f8cff;--accent-soft:#4f8cff26;--accent-ink:#fff;--danger:#ff5d5d;--ok:#3ecf8e;--warn:#ffb547;
+  color-scheme:dark;display:flex;flex-direction:column;height:100vh;height:100dvh;margin:0;background:var(--bg);color:var(--ink);overflow:hidden;font-size:14px}
+button,input,select{font:inherit}
+.st-bar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--surface);flex:none;overflow-x:auto;scrollbar-width:none}
+.st-bar .mark{font-weight:800;text-decoration:none;color:var(--ink);white-space:nowrap}
+.st-bar .crumb{color:var(--muted);font-size:.86rem;text-decoration:none;white-space:nowrap}
+.st-bar .sp{flex:1}
+.st-bar input.pname{border:1px solid transparent;background:transparent;font-weight:650;padding:5px 8px;border-radius:6px;color:var(--ink);width:170px;min-width:90px}
+.st-bar input.pname:hover,.st-bar input.pname:focus{border-color:var(--line);background:var(--bg)}
+.vsep{width:1px;height:22px;background:var(--line);flex:none;margin:0 3px}
+select.sel{padding:5px 7px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font-size:.82rem}
+.ib{display:inline-grid;place-items:center;width:32px;height:32px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--ink);cursor:pointer;padding:0;flex:none}
+.ib:hover:not(:disabled){background:#ffffff14}
+.ib:disabled{opacity:.35;cursor:not-allowed}
+.ib svg,.btn svg{width:18px;height:18px}
+.ib[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);border-color:#4f8cff55}
+.btn.small{padding:6px 11px;font-size:.84rem}
+.btn.ghost{color:var(--ink);border-color:var(--line);background:transparent}
+.btn.tiny{padding:4px 8px;font-size:.76rem;border-radius:6px}
+.st-main{flex:1;display:grid;grid-template-columns:250px minmax(0,1fr) 290px;min-height:0}
+.panel{background:var(--surface);overflow-y:auto;overflow-x:hidden;min-height:0;border-right:1px solid var(--line)}
+.panel.right{border-right:0;border-left:1px solid var(--line)}
+.ptabs{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:0 8px;position:sticky;top:0;background:var(--surface);z-index:2}
+.ptabs button{background:none;border:0;color:var(--muted);font-weight:600;font-size:.76rem;padding:9px 3px;white-space:nowrap;border-bottom:2px solid transparent;cursor:pointer}
+.ptabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.pbody{padding:12px}
+.pbody[hidden]{display:none}
+.panel h2{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:16px 0 8px;font-weight:700}
+.panel h2:first-child{margin-top:0}
+.drop{display:block;border:2px dashed var(--line);border-radius:9px;padding:14px;text-align:center;color:var(--muted);font-size:.84rem;cursor:pointer}
+.drop:hover,.drop.over{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.drop small{display:block;margin-top:6px;font-size:.72rem;line-height:1.4}
+.bin{display:grid;gap:6px;margin-top:10px}
+.bin .m{display:grid;grid-template-columns:1fr auto;gap:2px 6px;align-items:center;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);cursor:grab}
+.bin .m:hover{border-color:var(--accent)}
+.bin .m b{font-size:.8rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bin .m span{font-size:.72rem;color:var(--muted)}
+.bin .m canvas{grid-column:1/-1;width:100%;height:26px;display:block}
+.bin .m .acts{grid-row:1/3;grid-column:2;display:flex;gap:2px}
+.fxsearch{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font-size:.84rem}
+.fxlib h4{font-size:.68rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:14px 0 6px;font-weight:700}
+.fxlib .fxg{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.fxlib button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:7px;padding:7px 8px;cursor:pointer;font-size:.76rem;text-align:left;line-height:1.25}
+.fxlib button:hover{border-color:var(--accent);background:var(--accent-soft)}
+.fxlib button.key{grid-column:1/-1;border-color:#3ecf8e88;color:#6ee7b0}
+.hint{font-size:.76rem;color:var(--muted);line-height:1.5;margin:6px 0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:5px 10px;font-size:.8rem;margin:0 0 10px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;word-break:break-word}
+.fld{display:grid;gap:4px;margin:0 0 10px;font-size:.8rem}
+.fld>span{color:var(--muted);display:flex;justify-content:space-between}
+.fld output{color:var(--accent);font-weight:650;font-variant-numeric:tabular-nums}
+.fld input[type=text],.fld input[type=number],.fld select,.tin{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-size:.82rem;font-variant-numeric:tabular-nums;box-sizing:border-box}
+.fld input[type=range]{width:100%;accent-color:var(--accent)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.btns .btn{flex:1 1 auto}
+.chk{display:flex;gap:8px;align-items:center;font-size:.82rem;margin:0 0 10px;cursor:pointer}
+.chk input{accent-color:var(--accent)}
+.list{display:grid;gap:4px}
+.list .it{display:grid;grid-template-columns:10px auto 1fr auto;gap:6px;align-items:center;font-size:.8rem}
+.list .it i{width:8px;height:20px;border-radius:2px;background:var(--warn)}
+.list .it .tm{border:0;background:none;color:var(--accent);cursor:pointer;padding:0;font-variant-numeric:tabular-nums;font-size:.76rem}
+.list .it input{min-width:0;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);font-size:.78rem}
+.hist{list-style:none;margin:0;padding:0;font-size:.8rem}
+.hist li{padding:6px 8px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;gap:6px}
+.hist li:hover{background:#ffffff0d}
+.hist li.cur{background:var(--accent-soft);color:var(--accent);font-weight:650}
+.hist li.fut{opacity:.45}
+
+/* centre: timeline */
+.center{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
+.tl-tools{display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--line);background:var(--surface);flex:none;flex-wrap:wrap}
+.tl-tools .lbl{font-size:.72rem;color:var(--muted)}
+.tl-head{display:grid;grid-template-columns:200px 1fr;flex:none;border-bottom:1px solid var(--line)}
+.tl-head .corner{display:flex;align-items:center;gap:4px;padding:0 6px;border-right:1px solid var(--line);background:var(--surface)}
+#ruler{display:block;width:100%;height:30px;cursor:pointer}
+.tl-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;position:relative}
+.tl-grid{display:grid;grid-template-columns:200px 1fr;position:relative;min-height:100%}
+.heads{background:var(--surface);border-right:1px solid var(--line)}
+.th{position:relative;border-bottom:1px solid var(--line);padding:6px 8px 6px 12px;display:flex;flex-direction:column;gap:4px;overflow:hidden;box-sizing:border-box}
+.th.sel{background:#4f8cff14}
+.th .strip{position:absolute;left:0;top:0;bottom:0;width:4px}
+.th .r1{display:flex;align-items:center;gap:3px}
+.th input.tn{flex:1;min-width:0;border:1px solid transparent;background:transparent;color:var(--ink);font-weight:650;font-size:.8rem;padding:2px 4px;border-radius:4px}
+.th input.tn:focus{border-color:var(--line);background:var(--bg)}
+.tb{width:22px;height:22px;border-radius:4px;border:1px solid var(--line);background:var(--bg);color:var(--muted);font-size:.7rem;font-weight:800;cursor:pointer;padding:0;display:grid;place-items:center}
+.tb[aria-pressed="true"].m{background:#ffb547;color:#000;border-color:#ffb547}
+.tb[aria-pressed="true"].s{background:#3ecf8e;color:#000;border-color:#3ecf8e}
+.tb[aria-pressed="true"].r{background:var(--danger);color:#fff;border-color:var(--danger)}
+.th .sl{display:grid;grid-template-columns:22px 1fr 40px;align-items:center;gap:4px;font-size:.68rem;color:var(--muted)}
+.th .sl input{width:100%;accent-color:var(--accent);height:14px;margin:0}
+.th .sl output{text-align:right;font-variant-numeric:tabular-nums}
+.th .tmeter{height:4px;border-radius:2px;background:var(--sunk);overflow:hidden}
+.th .tmeter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3ecf8e 70%,#ffb547 88%,#ff5d5d)}
+.th .rsz{position:absolute;left:0;right:0;bottom:-3px;height:7px;cursor:ns-resize;z-index:2}
+.lanes{position:relative;min-width:0}
+#tc,#oc{position:absolute;left:0;top:0;display:block}
+#oc{pointer-events:none}
+.emptytl{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);text-align:center;font-size:.9rem;pointer-events:none;padding:20px}
+.emptytl[hidden]{display:none}
+.emptytl b{display:block;font-size:1.05rem;color:var(--ink);margin-bottom:6px}
+.hscroll{flex:none;height:14px;background:var(--surface);border-top:1px solid var(--line);position:relative;margin-left:200px}
+.hscroll i{position:absolute;top:2px;bottom:2px;background:#ffffff2a;border-radius:6px;cursor:grab;min-width:20px}
+.hscroll i:hover{background:#ffffff44}
+
+/* transport */
+.transport{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;border-top:1px solid var(--line);background:var(--surface);flex-wrap:wrap}
+.transport .ib{width:36px;height:36px}
+.transport .play{background:var(--accent);color:#fff;border-radius:50%}
+.transport .play:hover{background:#3d7bf0 !important}
+.transport .rec{color:var(--danger)}
+.transport .rec[aria-pressed="true"]{background:var(--danger);color:#fff;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.6}}
+.clock{font-variant-numeric:tabular-nums;font-size:1.35rem;font-weight:700;letter-spacing:.02em;background:var(--sunk);border:1px solid var(--line);border-radius:7px;padding:3px 10px;min-width:150px;text-align:center;cursor:pointer;font-stretch:90%}
+.selbox{display:flex;gap:6px;align-items:center;font-size:.72rem;color:var(--muted)}
+.selbox input{width:108px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums;font-size:.78rem}
+.meters{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none}
+#mtr{width:220px;height:26px;display:block;flex:none;border-radius:4px;background:var(--sunk);cursor:pointer}
+.mvol{display:flex;align-items:center;gap:4px;font-size:.72rem;color:var(--muted)}
+.mvol input{width:80px;accent-color:var(--accent)}
+
+/* dialogs */
+.dlg{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#000a;padding:16px}
+.dlg[hidden]{display:none}
+.dlg .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;width:min(480px,100%);max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 20px 60px #000c}
+.dlg .card.wide{width:min(680px,100%)}
+.dlg header{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:1}
+.dlg header h3{margin:0;font-size:1rem;flex:1}
+.dlg .body{padding:14px}
+.dlg footer{display:flex;gap:8px;justify-content:flex-end;padding:12px 14px;border-top:1px solid var(--line);flex-wrap:wrap;position:sticky;bottom:0;background:var(--surface)}
+.dlg footer .l{margin-right:auto}
+.eqgrid{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin:6px 0 12px}
+.eqgrid label{display:grid;justify-items:center;gap:4px;font-size:.64rem;color:var(--muted)}
+.eqgrid input{writing-mode:vertical-lr;direction:rtl;height:120px;width:22px;accent-color:var(--accent)}
+.eqgrid output{font-size:.66rem;color:var(--accent);font-variant-numeric:tabular-nums}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:.82rem}
+.keys kbd{font:inherit;font-size:.74rem;font-weight:650;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 6px;background:var(--bg);white-space:nowrap}
+.keys h4{grid-column:1/-1;margin:10px 0 2px;font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+#spec{width:100%;height:150px;display:block;background:var(--sunk);border-radius:6px}
+#live{width:100%;height:110px;display:block;background:var(--sunk);border-radius:6px}
+.busy{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:#000b}
+.busy[hidden]{display:none}
+.busy div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 22px;min-width:260px;display:grid;gap:10px;font-weight:600}
+.busy progress{width:100%;accent-color:var(--accent)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#2a2c33;color:var(--ink);border:1px solid var(--line);padding:9px 16px;border-radius:9px;z-index:80;font-size:.86rem;box-shadow:0 8px 30px #000a;max-width:90vw;transition:opacity .25s}
+.toast[hidden]{display:none}
+.toast.err{border-color:var(--danger);color:#ffb4b4}
+.ctx{position:fixed;z-index:65;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px;min-width:200px;box-shadow:0 12px 40px #000c}
+.ctx[hidden]{display:none}
+.ctx button{display:flex;justify-content:space-between;gap:14px;width:100%;border:0;background:none;color:var(--ink);padding:6px 10px;border-radius:5px;cursor:pointer;font-size:.82rem;text-align:left}
+.ctx button:hover{background:var(--accent-soft)}
+.ctx button span{color:var(--muted);font-size:.74rem}
+.ctx hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.drop-veil{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:#4f8cff22;border:3px dashed var(--accent);pointer-events:none}
+.drop-veil span{font-weight:800;font-size:1.3rem;color:var(--accent);background:var(--surface);padding:14px 26px;border-radius:14px}
+body.dragging .drop-veil{display:grid}
+.mob{display:none}
+@media (max-width:1100px){.st-main{grid-template-columns:220px minmax(0,1fr) 250px}#mtr{width:150px}}
+@media (max-width:860px){
+  .st-main{grid-template-columns:minmax(0,1fr)}
+  .panel{position:fixed;top:46px;bottom:0;width:min(300px,86vw);z-index:40;box-shadow:0 0 40px #000c;display:none}
+  .panel.left{left:0}.panel.right{right:0}
+  .panel.open{display:block}
+  .mob{display:inline-grid}
+  .tl-head,.tl-grid{grid-template-columns:130px 1fr}
+  .hscroll{margin-left:130px}
+  .th .sl{display:none}
+  .selbox{display:none}
+  .clock{min-width:120px;font-size:1.1rem}
+  #mtr{width:110px}
+  .mvol{display:none}
+}
+</style>
+</head>
+<body class="studio">
+<header class="st-bar">
+  <button class="ib mob" id="bLeft" title="Media & effects"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <a class="mark" href="../index.html">Daftarbox</a>
+  <a class="crumb" href="index.html">/ Audio</a>
+  <input class="pname" id="pname" value="Untitled project" aria-label="Project name">
+  <span class="vsep"></span>
+  <button class="ib" id="bUndo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+  <button class="ib" id="bRedo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+  <span class="vsep"></span>
+  <button class="ib" data-tool="select" title="Selection tool (1)" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v16M9 4h6M9 20h6"/></svg></button>
+  <button class="ib" data-tool="razor" title="Razor / split tool (2)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button>
+  <button class="ib" data-tool="pencil" title="Pencil – draw samples (3)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
+  <button class="ib" data-tool="zoom" title="Zoom tool (4) – click in, Alt+click out, drag a range"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6M11 8v6"/></svg></button>
+  <span class="vsep"></span>
+  <button class="ib" id="bSnap" title="Snap (N)" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3v7a6 6 0 0 0 12 0V3M6 7h4M14 7h4"/></svg></button>
+  <select class="sel" id="snapTo" title="Snap to"><option value="auto">Snap: auto</option><option value="frames">Frames</option><option value="sec">Seconds</option><option value="beats">Beats</option><option value="edges">Clip edges only</option></select>
+  <button class="ib" id="bRipple" title="Ripple edit – deletes close the gap, pastes push later audio (R)" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l2-5 3 10 2-5h7"/></svg></button>
+  <span class="sp"></span>
+  <button class="btn small ghost" id="bImport" title="Import audio or video (Ctrl+I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg> Import</button>
+  <button class="btn small ghost" id="bOpen" title="Open project (Ctrl+O)">Open</button>
+  <button class="btn small ghost" id="bSave" title="Save project file (Ctrl+S)">Save</button>
+  <button class="btn small" id="bExport" title="Export (Ctrl+E)">Export</button>
+  <button class="ib" id="bKeys" title="Keyboard shortcuts (?)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+  <button class="ib mob" id="bRight" title="Inspector"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg></button>
+</header>
+
+<div class="st-main">
+  <aside class="panel left" id="pLeft">
+    <div class="ptabs" role="tablist">
+      <button role="tab" data-tab="media" aria-selected="true">Media</button>
+      <button role="tab" data-tab="fx">Effects</button>
+      <button role="tab" data-tab="gen">Generate</button>
+      <button role="tab" data-tab="marks">Markers</button>
+    </div>
+    <div class="pbody" data-pane="media">
+      <label class="drop" id="dropzone">Click or drop audio / video files<small>MP3, WAV, M4A, AAC, OGG, FLAC, OPUS, WEBM, MP4… Files stay on this device.</small><input type="file" id="fileIn" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.flac,.opus,.webm,.mp4,.mov,.mkv,.aif,.aiff,.caf,.wma" multiple hidden></label>
+      <div class="btns" style="margin-top:10px"><button class="btn small ghost" id="bNewTrack">+ Empty track</button><button class="btn small ghost" id="bRecTrack">● Record</button></div>
+      <h2>Project media</h2>
+      <div class="bin" id="bin"><p class="hint">Imported files appear here. Drag one onto the timeline, or press + to place it at the playhead.</p></div>
+    </div>
+    <div class="pbody" data-pane="fx" hidden>
+      <input class="fxsearch" id="fxq" placeholder="Search 40+ effects…" aria-label="Search effects">
+      <p class="hint">Effects work on the selected range (or the selected clip). Every effect has Preview, and Undo is always one key away.</p>
+      <div class="fxlib" id="fxlib"></div>
+    </div>
+    <div class="pbody" data-pane="gen" hidden>
+      <p class="hint">Generated audio is inserted at the playhead on the selected track (a new track if none is selected).</p>
+      <div class="qt" id="genlib" style="display:grid;gap:6px"></div>
+    </div>
+    <div class="pbody" data-pane="marks" hidden>
+      <div class="btns"><button class="btn small ghost" id="bMark">+ Marker (M)</button><button class="btn small ghost" id="bRegion">+ Region from selection</button></div>
+      <div class="list" id="marklist"></div>
+      <div class="btns" style="margin-top:12px"><button class="btn tiny ghost" id="bMarkExp">Export labels (.txt)</button><button class="btn tiny ghost" id="bMarkImp">Import labels</button><input type="file" id="labIn" accept=".txt" hidden></div>
+      <p class="hint">Regions can be exported as separate files from Export → “Each region”. Label files are compatible with common desktop editors.</p>
+    </div>
+  </aside>
+
+  <section class="center">
+    <div class="tl-tools">
+      <button class="ib" id="bSplit" title="Split at playhead (S)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M5 8l-3 4 3 4M19 8l3 4-3 4"/></svg></button>
+      <button class="ib" id="bCut" title="Cut (Ctrl+X)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></button>
+      <button class="ib" id="bCopy" title="Copy (Ctrl+C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button>
+      <button class="ib" id="bPaste" title="Paste at playhead (Ctrl+V)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg></button>
+      <button class="ib" id="bDel" title="Delete selection (Del)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
+      <button class="ib" id="bTrim" title="Trim to selection (Ctrl+T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2"/></svg></button>
+      <button class="ib" id="bSilence" title="Silence selection (Ctrl+L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6"/></svg></button>
+      <button class="ib" id="bDup" title="Duplicate selection (Ctrl+D)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="8" height="10" rx="1"/><rect x="13" y="7" width="8" height="10" rx="1"/></svg></button>
+      <span class="vsep"></span>
+      <button class="ib" id="bZin" title="Zoom in (Ctrl + =)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6M11 8v6"/></svg></button>
+      <button class="ib" id="bZout" title="Zoom out (Ctrl + −)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6"/></svg></button>
+      <button class="btn tiny ghost" id="bZfit" title="Fit project (F)">Fit</button>
+      <button class="btn tiny ghost" id="bZsel" title="Zoom to selection (Ctrl+F)">Sel</button>
+      <button class="btn tiny ghost" id="bZsmp" title="Zoom to individual samples (Z)">Samples</button>
+      <span class="lbl" id="zoomlbl"></span>
+      <span class="vsep"></span>
+      <span class="lbl">Amp</span>
+      <select class="sel" id="vzoom" title="Waveform height zoom (Alt + wheel)"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option></select>
+      <select class="sel" id="vscale" title="Waveform scale"><option value="lin">Linear</option><option value="db">dB</option></select>
+    </div>
+    <div class="tl-head">
+      <div class="corner"><button class="btn tiny ghost" id="bAddTrack" title="Add track (Ctrl+Shift+N)">+ Track</button><span class="lbl" id="tcount" style="font-size:.7rem;color:var(--muted)"></span></div>
+      <canvas id="ruler" aria-label="Timeline ruler – click to move the playhead"></canvas>
+    </div>
+    <div class="tl-scroll" id="tlscroll">
+      <div class="tl-grid">
+        <div class="heads" id="heads"></div>
+        <div class="lanes" id="lanes"><canvas id="tc" tabindex="0" aria-label="Tracks"></canvas><canvas id="oc"></canvas>
+          <div class="emptytl" id="emptytl"><div><b>Drop audio here to start</b>Or import, record, or generate a tone.<br>Scroll with the wheel · Ctrl + wheel to zoom · zoom in far enough to see and draw single samples.</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="hscroll" id="hscroll"><i id="hthumb"></i></div>
+  </section>
+
+  <aside class="panel right" id="pRight">
+    <div class="ptabs" role="tablist">
+      <button role="tab" data-tab="insp" aria-selected="true">Inspector</button>
+      <button role="tab" data-tab="ana">Analyze</button>
+      <button role="tab" data-tab="hist">History</button>
+      <button role="tab" data-tab="proj">Project</button>
+    </div>
+    <div class="pbody" data-pane="insp" id="insp"></div>
+    <div class="pbody" data-pane="ana" hidden>
+      <h2>Live spectrum</h2>
+      <canvas id="live"></canvas>
+      <h2>Selection analysis</h2>
+      <div class="btns"><button class="btn small ghost" id="bAnalyze">Analyze selection</button><button class="btn small ghost" id="bClipFind">Mark clipping</button></div>
+      <canvas id="spec"></canvas>
+      <div id="stats"></div>
+    </div>
+    <div class="pbody" data-pane="hist" hidden><ul class="hist" id="hist"></ul></div>
+    <div class="pbody" data-pane="proj" hidden id="projpane"></div>
+  </aside>
+</div>
+
+<footer class="transport">
+  <button class="ib" id="tHome" title="Go to start (Home)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+  <button class="ib" id="tBack" title="Back one frame (←)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 6v12l-8-6zM20 6v12l-8-6z"/></svg></button>
+  <button class="ib play" id="tPlay" title="Play / pause (Space)"><svg viewBox="0 0 24 24" fill="currentColor" id="playIco"><path d="M7 5v14l12-7z"/></svg></button>
+  <button class="ib" id="tStop" title="Stop (return to start point)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
+  <button class="ib" id="tFwd" title="Forward one frame (→)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 6v12l8-6zM4 6v12l8-6z"/></svg></button>
+  <button class="ib" id="tEnd" title="Go to end (End)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+  <button class="ib rec" id="tRec" title="Record (Shift+R)" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg></button>
+  <button class="ib" id="tLoop" title="Loop selection (L)" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
+  <button class="ib" id="tFollow" title="Follow playhead (page scroll)" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  <div class="clock" id="clock" title="Click to change time format">00:00:00.000</div>
+  <select class="sel" id="tfmt" title="Time format"><option value="hms">hh:mm:ss.ms</option><option value="smpte">SMPTE hh:mm:ss:ff</option><option value="frames">Frames</option><option value="samples">Samples</option><option value="sec">Seconds</option><option value="bars">Bars|beats</option></select>
+  <select class="sel" id="trate" title="Playback speed (preview only)"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+  <div class="selbox">Start <input id="selA" aria-label="Selection start"> End <input id="selB" aria-label="Selection end"> Length <input id="selL" aria-label="Selection length"></div>
+  <div class="meters">
+    <div class="mvol">Master <input type="range" id="mvol" min="-40" max="12" step="0.5" value="0" title="Master volume (dB)"><output id="mvolo">0 dB</output></div>
+    <canvas id="mtr" title="Master level meter – click to reset peak hold"></canvas>
+  </div>
+</footer>
+
+<div class="dlg" id="dlg" hidden><div class="card" id="dlgcard"><header><h3 id="dlgt"></h3><button class="ib" data-close title="Close (Esc)">✕</button></header><div class="body" id="dlgb"></div><footer id="dlgf"></footer></div></div>
+<div class="busy" id="busy" hidden><div><span id="busyt">Working…</span><progress id="busyp"></progress></div></div>
+<div class="toast" id="toast" hidden role="status"></div>
+<div class="ctx" id="ctx" hidden></div>
+<div class="drop-veil" aria-hidden="true"><span>Drop to import</span></div>
+<input type="file" id="projIn" accept=".daftaraudio" hidden>
+
+<script src="audio-core.js?v=20261202"></script>
+<script src="studio-fx.js?v=20261202"></script>
+<script src="studio.js?v=20261202"></script>
+</body>
+</html>
