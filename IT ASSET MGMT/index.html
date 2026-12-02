@@ -2775,6 +2775,17 @@
             </div>
           </div>
         </div>
+        <div class="field">
+          <label>Other Documents <span style="font-weight:400;color:var(--ink-soft);">(PO, warranty card, delivery challan… up to 10)</span></label>
+          <div class="file-drop">
+            <input type="file" id="af_docsFile" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple style="display:none;">
+            <div id="af_docsList"></div>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+              <button type="button" class="btn btn-sm" id="af_addDocsBtn">+ Add documents</button>
+              <span class="hint" id="af_docsHint">PDF or image · you can pick several at once</span>
+            </div>
+          </div>
+        </div>
 
         <div class="section-label">Warranty &amp; Insurance</div>
         <div class="grid2">
@@ -3484,7 +3495,9 @@ async function deleteInvoiceFileIfUnused(path, exceptAssetId){
       supa.from('assets').select('id').eq('invoice_storage_path', path).neq('id', exceptAssetId || '00000000-0000-0000-0000-000000000000').limit(1),
       supa.from('assets').select('id').contains('attachments', ref).neq('id', exceptAssetId || '00000000-0000-0000-0000-000000000000').limit(1),
       supa.from('asset_discovery').select('id').contains('attachments', ref).limit(1),
-      supa.from('invoice_register').select('id').eq('attachment_path', path).limit(1)
+      supa.from('invoice_register').select('id').eq('attachment_path', path).limit(1),
+      supa.from('it_services').select('id').eq('invoice_storage_path', path).limit(1),
+      supa.from('it_services').select('id').contains('attachments', ref).limit(1)
     ]);
     if(checks.some(c => c.error)) { console.warn('file still-used check failed, keeping', path, checks.map(c=>c.error)); return; }
     if(checks.some(c => (c.data||[]).length)) return;   // someone else still needs it
@@ -3856,6 +3869,10 @@ let assetEditingId = null;
 let selectedAssetIds = new Set();
 let pendingAssetInvoiceFile = null;
 let pendingAssetInvoiceRemoved = false;
+// Other documents on the asset form: kept (already stored), new (picked, not yet uploaded)
+// and removed (deleted on save). Entries equal to the invoice copy stay hidden but are kept.
+const AF_DOCS_MAX = 10;
+let afDocs = [], afDocsHidden = [], afDocsNew = [], afDocsRemoved = [];
 let _assetOpenInvoiceState = { hasInvoice:false, invoiceFileName:'', invoiceStoragePath:'' };
 
 let companyEditingId = null;
@@ -4854,7 +4871,9 @@ function renderAssets(){
         '<td><input type="checkbox" class="row-select" data-select="'+a.id+'" '+(selectedAssetIds.has(a.id)?'checked':'')+'></td>'+
         '<td class="mono">'+(startIdx+i+1)+'</td>'+
         '<td><span class="asset-tag">'+escapeHtml(a.assetCode)+'</span>'+(a.verified?' <span class="verified-tick" title="Checked and verified">✓</span>':'')+'</td>'+
-        '<td class="invoice-cell">'+(a.hasInvoice ? '<button class="invoice-icon-btn" data-dl="'+a.id+'" title="Download invoice">⬇</button>' : '<span class="invoice-none">—</span>')+'</td>'+
+        '<td class="invoice-cell">'+(a.hasInvoice ? '<button class="invoice-icon-btn" data-dl="'+a.id+'" title="Download invoice">⬇</button>' : '<span class="invoice-none">—</span>')+
+          (function(){ const n = (a.attachments||[]).filter(f => f && f.storagePath && f.storagePath !== a.invoiceStoragePath).length;
+            return n ? '<span title="'+n+' other document(s) — open the asset to view" style="font-size:11px;color:var(--ink-soft);margin-left:4px;">📎'+n+'</span>' : ''; })()+'</td>'+
         '<td>'+escapeHtml(a.companyName || '—')+'</td>'+
         '<td>'+escapeHtml(a.category)+'</td>'+
         '<td class="equip-cell"><span class="m1">'+escapeHtml(a.model || a.brand || '—')+'</span>'+(a.brand && a.model ? '<span class="m2">'+escapeHtml(a.brand)+'</span>' : '')+'</td>'+
@@ -5000,6 +5019,7 @@ async function deleteSelectedAssets(){
     try{
       await assetsTable.remove(a.id);
       if(a.hasInvoice) await deleteInvoiceFileIfUnused(a.invoiceStoragePath, a.id);
+      for(const f of (a.attachments || [])) if(f && f.storagePath && f.storagePath !== a.invoiceStoragePath) await deleteInvoiceFileIfUnused(f.storagePath, a.id);
     }catch(e){ console.error(e); failed++; }
   }
   selectedAssetIds.clear();
@@ -5017,6 +5037,71 @@ function resetAssetInvoiceUI(){
   $('af_invoiceFile').value = '';
   $('af_invoiceEmpty').style.display = '';
   $('af_invoiceAttached').style.display = 'none';
+}
+function afResetDocs(asset){
+  const all = (asset && Array.isArray(asset.attachments)) ? asset.attachments.filter(f => f && f.storagePath) : [];
+  const inv = asset && asset.invoiceStoragePath;
+  afDocsHidden = all.filter(f => f.storagePath === inv);
+  afDocs = all.filter(f => f.storagePath !== inv);
+  afDocsNew = []; afDocsRemoved = [];
+  $('af_docsFile').value = '';
+  afRenderDocs();
+}
+function afRenderDocs(){
+  const rows = afDocs.map((f, i) => ({ name: f.name || 'document', kind: 'old', i }))
+    .concat(afDocsNew.map((f, i) => ({ name: f.name, kind: 'new', i })));
+  $('af_docsList').innerHTML = rows.length ? rows.map(r =>
+    '<div class="ex-attach-row">' +
+      '<span class="ex-attach-name">📎 ' + escapeHtml(r.name) + (r.kind === 'new' ? ' <span style="color:var(--ink-soft);font-size:11px;">(uploads on save)</span>' : '') + '</span>' +
+      '<span style="display:flex;gap:8px;">' +
+        '<button type="button" class="btn btn-sm" data-afdopen="' + r.kind + ':' + r.i + '">Open</button>' +
+        '<button type="button" class="btn btn-sm btn-danger" data-afdrm="' + r.kind + ':' + r.i + '">Remove</button>' +
+      '</span></div>').join('')
+    : '<div style="font-size:12px;color:var(--ink-soft);padding:4px 0;">No other documents yet.</div>';
+  const n = rows.length;
+  $('af_addDocsBtn').disabled = n >= AF_DOCS_MAX;
+  $('af_docsHint').textContent = n >= AF_DOCS_MAX ? 'Limit of ' + AF_DOCS_MAX + ' reached' : n + ' of ' + AF_DOCS_MAX + ' · PDF or image · you can pick several at once';
+  $('af_docsList').querySelectorAll('[data-afdopen]').forEach(b => b.addEventListener('click', () => {
+    const [k, i] = b.dataset.afdopen.split(':');
+    if(k === 'old'){ const f = afDocs[+i]; if(f) downloadFile('invoices', f.storagePath, assetEditingId, f.name); }
+    else { const f = afDocsNew[+i]; if(f){ const u = URL.createObjectURL(f); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60000); } }
+  }));
+  $('af_docsList').querySelectorAll('[data-afdrm]').forEach(b => b.addEventListener('click', () => {
+    const [k, i] = b.dataset.afdrm.split(':');
+    if(k === 'old'){ const f = afDocs.splice(+i, 1)[0]; if(f) afDocsRemoved.push(f.storagePath); }
+    else afDocsNew.splice(+i, 1);
+    afRenderDocs();
+  }));
+}
+function afAddDocs(fileList){
+  const ok = /\.(pdf|jpe?g|png|webp)$/i;
+  let skipped = 0;
+  for(const f of Array.from(fileList || [])){
+    if(afDocs.length + afDocsNew.length >= AF_DOCS_MAX){ skipped++; continue; }
+    if(!ok.test(f.name)){ skipped++; continue; }
+    afDocsNew.push(f);
+  }
+  $('af_docsFile').value = '';
+  afRenderDocs();
+  if(skipped) showToast(skipped + ' file(s) not added — only PDF / images, up to ' + AF_DOCS_MAX + ' documents', true);
+}
+// Upload new documents and write the list; removed files are deleted only after the list no longer names them.
+async function afSaveDocs(assetId){
+  if(!afDocsNew.length && !afDocsRemoved.length) return;
+  const added = [];
+  for(const f of afDocsNew){
+    const up = await uploadFile('invoices', assetId + '/docs', f);
+    added.push({ name: f.name, storagePath: up.storagePath, uploadedAt: new Date().toISOString() });
+  }
+  const next = afDocsHidden.concat(afDocs, added);
+  if(supa){
+    const { error } = await supa.from('assets').update({ attachments: next }).eq('id', assetId);
+    if(error) throw new Error('Documents save failed: ' + error.message);
+  } else {
+    await assetsTable.update(assetId, { attachments: next });
+  }
+  for(const p of afDocsRemoved) await deleteInvoiceFileIfUnused(p, assetId);
+  afDocsNew = []; afDocsRemoved = [];
 }
 function showAssetInvoiceAttached(name){
   $('af_invoiceEmpty').style.display = 'none';
@@ -5069,6 +5154,7 @@ function openAssetPanel(asset, opts){
 
   resetAssetInvoiceUI();
   if(editing && asset.hasInvoice) showAssetInvoiceAttached(asset.invoiceFileName || 'invoice file');
+  afResetDocs(editing ? asset : null);
 
   $('af_specsBody').style.display = 'none';
   $('af_specsArrow').textContent = '▾';
@@ -7425,6 +7511,7 @@ async function deleteMarkedDuplicates(){
     try{
       await assetsTable.remove(a.id);
       if(a.hasInvoice) await deleteInvoiceFileIfUnused(a.invoiceStoragePath, a.id);
+      for(const f of (a.attachments || [])) if(f && f.storagePath && f.storagePath !== a.invoiceStoragePath) await deleteInvoiceFileIfUnused(f.storagePath, a.id);
       selectedAssetIds.delete(a.id);
     }catch(e){ console.error(e); failed++; }
   }
@@ -8911,6 +8998,7 @@ async function saveAsset(){
         await assetsTable.update(asset.id, { hasInvoice:false, invoiceFileName:'', invoiceStoragePath:'' });
       }
     }
+    await afSaveDocs(asset.id);
 
     assets = await assetsTable.list();
     closeAssetPanel();
@@ -8931,6 +9019,7 @@ async function deleteAsset(id){
   try{
     await assetsTable.remove(id);
     if(a.hasInvoice) await deleteInvoiceFileIfUnused(a.invoiceStoragePath, id);
+    for(const f of (a.attachments || [])) if(f && f.storagePath && f.storagePath !== a.invoiceStoragePath) await deleteInvoiceFileIfUnused(f.storagePath, id);
     assets = await assetsTable.list();
     decorateAssets();
     showToast('Asset deleted');
@@ -12220,6 +12309,8 @@ $('importChooseFileBtn').addEventListener('click', ()=> $('importFileInput').cli
 $('importFileInput').addEventListener('change', (e)=> handleImportFile(e.target.files[0]));
 $('importConfirmBtn').addEventListener('click', confirmImport);
 $('af_chooseInvoiceBtn').addEventListener('click', ()=> $('af_invoiceFile').click());
+$('af_addDocsBtn').addEventListener('click', ()=> $('af_docsFile').click());
+$('af_docsFile').addEventListener('change', (e)=> afAddDocs(e.target.files));
 $('af_invoiceFile').addEventListener('change', (e)=> handleAssetInvoiceFile(e.target.files[0]));
 $('af_downloadInvoiceBtn').addEventListener('click', ()=>{
   if(pendingAssetInvoiceFile){
