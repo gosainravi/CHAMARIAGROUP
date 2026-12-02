@@ -1252,14 +1252,10 @@
       <button class="tab-btn" data-tab="users"><span class="nav-ic">🔐</span><span class="nav-txt">Users &amp; Roles</span></button>
 
       <div class="sidebar-section-label">IT Services</div>
-      <button class="svc-nav-btn" data-svc="domain"><span class="nav-ic">◍</span><span class="nav-txt">Domain</span></button>
-      <button class="svc-nav-btn" data-svc="email"><span class="nav-ic">✉</span><span class="nav-txt">Email Solution</span></button>
-      <button class="svc-nav-btn" data-svc="backup"><span class="nav-ic">⛁</span><span class="nav-txt">Backup Software</span></button>
-      <button class="svc-nav-btn" data-svc="endpoint"><span class="nav-ic">◈</span><span class="nav-txt">Endpoint Solution</span></button>
+      <button class="svc-nav-btn" data-svc="subscription"><span class="nav-ic">💳</span><span class="nav-txt">SaaS / Subscription</span></button>
       <button class="svc-nav-btn" data-svc="software"><span class="nav-ic">⊞</span><span class="nav-txt">Software Licenses</span></button>
-      <button class="svc-nav-btn" data-svc="network"><span class="nav-ic">🌐</span><span class="nav-txt">Office Network</span></button>
-      <button class="svc-nav-btn" data-svc="subscription"><span class="nav-ic">💳</span><span class="nav-txt">Subscription</span></button>
       <button class="svc-nav-btn" data-svc="amc"><span class="nav-ic">🛠</span><span class="nav-txt">AMC</span></button>
+      <button class="svc-nav-btn" data-svc="network"><span class="nav-ic">🌐</span><span class="nav-txt">Office Network</span></button>
     </nav>
 
     <div class="sidebar-footer">
@@ -2097,7 +2093,20 @@
         <select class="filter" id="invYearFilter"><option value="">All years</option></select>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button class="btn btn-primary" id="invBulkAssetBtn" style="display:none;">→ Add to Assets (<span id="invBulkAssetCount">0</span>)</button>
+        <span id="invPostWrap" style="display:none;align-items:center;gap:6px;">
+          <select class="filter" id="invPostTarget" title="Where the ticked invoices go">
+            <option value="assets">Post to: Assets</option>
+            <option value="amc">Post to: AMC</option>
+            <optgroup label="SaaS / Subscription">
+              <option value="subscription">Post to: Subscriptions</option>
+              <option value="domain">Post to: Domain</option>
+              <option value="email">Post to: Email Solution</option>
+              <option value="backup">Post to: Backup Software</option>
+              <option value="endpoint">Post to: Endpoint Solution</option>
+            </optgroup>
+          </select>
+          <button class="btn btn-primary" id="invBulkAssetBtn" title="Post the ticked invoices">→ Post (<span id="invBulkAssetCount">0</span>)</button>
+        </span>
         <button class="btn btn-danger" id="invBulkDeleteBtn" style="display:none;">🗑 Delete Selected (<span id="invBulkCount">0</span>)</button>
         <button class="btn" id="invRefreshBtn" title="Reload the register from the server">↻ Refresh</button>
         <button class="btn" id="invExportBtn">⬇ Export Excel</button>
@@ -2298,6 +2307,7 @@
         <div style="flex:1;"></div>
         <button class="btn" id="invDetVerify">✓ Verify</button>
         <button class="btn" id="invDetSave">Save</button>
+        <button class="btn" id="invDetToAmc">🛠 Push to AMC</button>
         <button class="btn btn-primary" id="invDetToAsset">→ Add to Assets</button>
       </div>
     </div>
@@ -2595,6 +2605,10 @@
 
   <!-- ================= IT SERVICES ================= -->
   <section id="tab-services" class="tab-panel">
+    <div id="subGroupHead" style="display:none;margin-bottom:14px;">
+      <h3 style="margin:0 0 10px;">💳 SaaS / Subscription</h3>
+      <div class="cat-tabs" id="subGroupTabs"></div>
+    </div>
     <div id="svcpanel-domain" class="svc-panel active">
       <div class="toolbar">
         <div class="toolbar-left"><h3 style="margin:0;">Domains</h3></div>
@@ -5413,7 +5427,7 @@ function updateInvBulkUI(){
   const movable = invoiceRows.filter(r=>selectedInvIds.has(r.id) && !r.movedAssetId).length;
   $('invBulkDeleteBtn').style.display = n ? '' : 'none';
   $('invBulkCount').textContent = n;
-  $('invBulkAssetBtn').style.display = movable ? '' : 'none';
+  $('invPostWrap').style.display = movable ? 'inline-flex' : 'none';
   $('invBulkAssetCount').textContent = movable;
   const all = $('invSelectAll');
   if(all){
@@ -5778,6 +5792,8 @@ async function runInvBulk(){
   // bills that already went to Assets are no longer in the register - check those too
   if(supa){
     try{
+      const svc = await supa.from('it_services').select('invoice_file_hash').not('invoice_file_hash','is',null);
+      (svc.data||[]).forEach(x=>{ if(x.invoice_file_hash) seenHashes.add(x.invoice_file_hash); });
       const { data } = await supa.from('assets').select('invoice_file_hash,invoice_number,vendor,invoice_value,purchase_amount');
       (data||[]).forEach(a=>{
         if(a.invoice_file_hash) seenHashes.add(a.invoice_file_hash);
@@ -5917,6 +5933,7 @@ function openInvoiceDetail(id){
   INV_ASSET_FIELDS.forEach(([db,key])=>{ const el = $('if_'+db); if(el) el.value = (r[key]===null||r[key]===undefined) ? '' : r[key]; });
   $('invDetVerify').textContent = r.status==='verified' ? '\u2713 Verified \u2014 undo' : '\u2713 Verify';
   $('invDetToAsset').style.display = r.movedAssetId ? 'none' : '';
+  $('invDetToAmc').style.display = r.movedAssetId ? 'none' : '';
   $('invDetCheck').innerHTML = (r.aiConfidence || r.aiReviewNotes)
     ? '<div class="inv-check '+(r.aiConfidence||'')+'"><strong>AI check: '+escapeHtml(r.aiConfidence||'\u2014')+' confidence.</strong> '+escapeHtml(r.aiReviewNotes||'Every field was clearly legible and consistent.')+'</div>'
     : '';
@@ -6014,26 +6031,28 @@ function invAssetData(r){
 }
 // The asset gets its own copy of the invoice file, so deleting the asset later
 // can never delete the file the register row still points to.
-async function invLinkFileToAsset(assetId, r){
+async function invLinkFileToAsset(assetId, r, table){
+  table = table || 'assets';
   if(!supa || !r.attachmentPath) return;
   const dest = assetId + '/' + Date.now() + '_' + (r.attachmentName||'invoice').replace(/[^a-zA-Z0-9._-]/g,'_');
   const { error } = await supa.storage.from(INV_BUCKET).copy(r.attachmentPath, dest);
   if(error){ console.warn('invoice copy failed', error); return false; }
-  const up = await supa.from('assets').update({ has_invoice:true, invoice_file_name:r.attachmentName, invoice_storage_path:dest }).eq('id', assetId);
+  const up = await supa.from(table).update({ has_invoice:true, invoice_file_name:r.attachmentName, invoice_storage_path:dest }).eq('id', assetId);
   return !up.error;
 }
 // Once a bill is in Assets it leaves the register: the asset keeps its own copy of the
 // file and the bill's fingerprint (so a re-upload is still caught as a duplicate), then
 // the register row, its hidden duplicate copies and their files are deleted.
 // If the asset could not get the file, the row stays (marked "in assets") so nothing is lost.
-async function invRetireRow(r, assetId, assetHasFile){
+async function invRetireRow(r, assetId, assetHasFile, table){
+  table = table || 'assets';
   r.movedAssetId = assetId;
   if(!supa){ invoiceRows = invoiceRows.filter(x=>x.id!==r.id); return true; }
   if(!assetHasFile){
     await supa.from('invoice_register').update({ moved_asset_id: assetId }).eq('id', r.id);
     return false;
   }
-  if(r.fileHash) await supa.from('assets').update({ invoice_file_hash: r.fileHash }).eq('id', assetId);
+  if(r.fileHash) await supa.from(table).update({ invoice_file_hash: r.fileHash }).eq('id', assetId);
   const gone = invoiceRows.filter(x=>x.id===r.id || x.duplicateOf===r.id);
   // copies first, so the foreign key never un-hides them
   for(const x of gone.filter(x=>x.id!==r.id).concat([r])){
@@ -6093,10 +6112,160 @@ async function linkAssetToInvoiceRow(asset){
   }catch(e){ console.warn('Could not link the asset to its invoice', e); }
 }
 
+// AMC bills are services, not assets: the AMC form opens filled from the invoice,
+// and once saved the AMC keeps its own copy of the file and the row leaves the register.
+function invAmcEquipment(r){
+  const t = [r.itemType, r.itemsDescription, r.brand, r.model].join(' ').toLowerCase();
+  if(/batter/.test(t)) return 'Battery Maintenance';
+  if(/\bups\b/.test(t)) return 'UPS';
+  if(/epbax|pbx|intercom/.test(t)) return 'EPBAX';
+  if(/cctv|camera|nvr|dvr/.test(t)) return 'CCTV';
+  if(/network|switch|router|firewall|wifi|access point/.test(t)) return 'Networking';
+  return 'Other';
+}
+function invoiceToAmc(id){
+  const r = invoiceRows.find(x=>x.id===id); if(!r) return;
+  closeInvoiceDetail();
+  switchTab('services');
+  switchServiceTab('amc');
+  openServicePanel('amc', null);
+  $('svc_companyId').value = r.billedToCompanyId || '';
+  const set = (k,v)=>{ const el = $('svcf_'+k); if(el && v !== undefined && v !== null && v !== '') el.value = v; };
+  set('amcEquipmentType', invAmcEquipment(r));
+  set('provider', r.vendorName);
+  set('purchaseDate', r.invoiceDate || r.purchaseDate);
+  set('expiryDate', r.warrantyEnd);
+  set('totalCost', r.invoiceValue);
+  $('svc_remarks').value = ['From invoice ' + (r.invoiceNo||'') + (r.vendorName ? ' · ' + r.vendorName : ''), r.itemsDescription, r.remarks].filter(Boolean).join('\n');
+  window._amcFromInvoice = { rowId: r.id };
+  if(r.attachmentPath) showSvcFileAttached('invoice', (r.attachmentName||'invoice') + ' (from Invoice Register)');
+  showToast('AMC filled from invoice — set the expiry date, check it and save');
+}
+// Called by saveService after a NEW AMC is inserted from the register.
+async function linkAmcToInvoiceRow(svcId){
+  const src = window._amcFromInvoice; window._amcFromInvoice = null;
+  if(!src || !svcId) return;
+  const r = invoiceRows.find(x=>x.id===src.rowId); if(!r) return;
+  let hasFile = !pendingSvcInvoiceRemoved;   // file taken off the form: keep the register's copy
+  if(!pendingSvcInvoiceFile && !pendingSvcInvoiceRemoved && r.attachmentPath && supa){
+    const dest = svcId + '/' + Date.now() + '_' + (r.attachmentName||'invoice').replace(/[^a-zA-Z0-9._-]/g,'_');
+    const { error } = await supa.storage.from(INV_BUCKET).copy(r.attachmentPath, dest);
+    hasFile = !error && !(await supa.from('it_services').update({ has_invoice:true, invoice_file_name:r.attachmentName, invoice_storage_path:dest }).eq('id', svcId)).error;
+  }
+  if(!hasFile){ showToast('AMC added, but the invoice file could not be copied — it stays in the register', true); return; }
+  if(supa){
+    const gone = invoiceRows.filter(x=>x.duplicateOf===r.id).concat([r]);
+    for(const x of gone){
+      const { error } = await supa.from('invoice_register').delete().eq('id', x.id);
+      if(error){ console.warn('register cleanup', error); continue; }
+      if(x.attachmentPath) await deleteInvoiceFileIfUnused(x.attachmentPath, null);
+      invoiceRows = invoiceRows.filter(y=>y.id!==x.id); selectedInvIds.delete(x.id);
+    }
+  } else { invoiceRows = invoiceRows.filter(y=>y.id!==r.id); }
+  renderInvoiceRegister();
+  showToast('Pushed to AMC — removed from the Invoice Register');
+}
+
+// AMC / Subscription records built from a register row.
+function invAmcEquipment(r){
+  const t = [r.itemType, r.brand, r.model, r.itemsDescription].join(' ').toLowerCase();
+  if(/\bups\b|inverter/.test(t)) return 'UPS';
+  if(/batter/.test(t)) return 'Battery Maintenance';
+  if(/epabx|epbax|\bpbx\b|intercom|\bkts\b|telephone/.test(t)) return 'EPBAX';
+  if(/cctv|\bdvr\b|\bnvr\b|camera/.test(t)) return 'CCTV';
+  if(/network|switch|router|firewall|wi-?fi|access point|\blan\b/.test(t)) return 'Networking';
+  return 'Other';
+}
+function invServiceData(r, type){
+  const start = r.warrantyStart || r.purchaseDate || r.invoiceDate || null;
+  const bits = ['From invoice ' + (r.invoiceNo || '(no number)')];
+  if(r.vendorName) bits.push(r.vendorName);
+  if(r.itemsDescription) bits.push(r.itemsDescription.replace(/\s+/g,' ').slice(0,220));
+  if(r.remarks) bits.push(r.remarks);
+  if(!r.warrantyEnd) bits.push('expiry date is not on the invoice \u2014 please set it');
+  const base = { serviceType: type, companyId: r.billedToCompanyId || null, purchaseDate: start,
+    expiryDate: r.warrantyEnd || null, totalCost: (r.invoiceValue===null||r.invoiceValue===undefined||r.invoiceValue==='') ? null : Number(r.invoiceValue),
+    remarks: bits.join(' \u00B7 ') };
+  if(type === 'amc') return Object.assign(base, { amcEquipmentType: invAmcEquipment(r), provider: r.vendorName || r.brand || '' });
+  const qty = Number(r.qty) || null, unit = Number(r.purchaseAmount) || null;
+  if(type === 'domain') return Object.assign(base, { domainName: invDomainName(r), registeredWith: r.vendorName || '',
+    registrationAmount: base.totalCost, totalCost: null });
+  if(type === 'email'){
+    const t = invText(r).toLowerCase(), tier = /enterprise|e[35]/.test(t) ? 'enterprise' : /standard/.test(t) ? 'standard' : /basic/.test(t) ? 'basic' : '';
+    const e = { provider: invEmailProvider(r), purchasedFrom: r.vendorName || '', numUsers: qty };
+    if(tier){ e[tier+'LicenseUsers'] = qty; e[tier+'LicenseRate'] = unit; }
+    return Object.assign(base, e);
+  }
+  if(type === 'endpoint') return Object.assign(base, { softwareName: [r.brand, r.model].filter(Boolean).join(' ') || String(r.itemsDescription||'').slice(0,80),
+    totalLicense: qty, perUserLicenseFee: unit });
+  if(type === 'backup') return Object.assign(base, { softwareCompany: r.brand || r.vendorName || '', supplier: r.vendorName || '',
+    numUsers: qty, perUserCost: unit, provider: r.brand || r.vendorName || '' });
+  return Object.assign(base, { provider: r.brand || r.vendorName || '', platform: r.model || String(r.itemsDescription||'').slice(0,80),
+    supplier: r.vendorName || '', numUsers: Number(r.qty) || null });
+}
+const INV_POST_TARGETS = {
+  assets:       { label:'Assets',          cat: c => !['AMC','SaaS / Subscription','Domain','Email Solution'].includes(c) },
+  amc:          { label:'AMC',             cat: c => c === 'AMC' },
+  subscription: { label:'Subscription',    cat: c => c === 'SaaS / Subscription' },
+  domain:       { label:'Domain',          cat: c => c === 'Domain' },
+  email:        { label:'Email Solution',  cat: c => c === 'Email Solution' },
+  backup:       { label:'Backup Software', cat: c => ['Software','Licenses','SaaS / Subscription'].includes(c) },
+  endpoint:     { label:'Endpoint Solution', cat: c => ['Software','Licenses','SaaS / Subscription'].includes(c) }
+};
+function invText(r){ return [r.itemType, r.brand, r.model, r.itemsDescription, r.remarks].join(' '); }
+function invDomainName(r){
+  const m = invText(r).toLowerCase().match(/\b((?:[a-z0-9-]+\.)+(?:com|in|net|org|co|io|biz|info|org\.in|co\.in|net\.in))\b/);
+  return m ? m[1] : '';
+}
+function invEmailProvider(r){
+  const t = invText(r).toLowerCase();
+  if(/microsoft|o365|office\s*365|m365|exchange online/.test(t)) return 'Microsoft 365 (O365)';
+  if(/google|g\s*suite|workspace|\bgws\b/.test(t)) return 'Google Workspace';
+  return 'Other';
+}
+// Asks before posting; warns when ticked invoices are categorised for somewhere else.
+function invPostConfirm(rows, target){
+  const t = INV_POST_TARGETS[target];
+  const odd = rows.filter(r => !t.cat(r.itemType || ''));
+  let msg = 'Post ' + rows.length + ' invoice' + (rows.length>1?'s':'') + ' to ' + t.label + '?\n\nPosted invoices leave the Invoice Register (each new record keeps its own copy of the PDF).';
+  if(odd.length) msg += '\n\nNote: ' + odd.length + ' of them ' + (odd.length>1?'are':'is') + ' categorised as ' +
+    [...new Set(odd.map(r => r.itemType || 'no category'))].join(', ') + '.';
+  return window.confirm(msg);
+}
+async function invBulkToService(type){
+  const rows = invoiceRows.filter(r=>selectedInvIds.has(r.id) && !r.movedAssetId);
+  if(!rows.length) return;
+  if(!invPostConfirm(rows, type)) return;
+  const btn = $('invBulkAssetBtn'); btn.disabled = true;
+  let added = 0; const skipped = [], kept = [];
+  for(const r of rows){
+    const d = invServiceData(r, type);
+    const need = type==='domain' ? d.domainName : type==='backup' ? d.softwareCompany : type==='endpoint' ? d.softwareName : d.provider;
+    if(!d.companyId || !need){ skipped.push((r.invoiceNo||r.attachmentName||'row') + (!d.companyId ? ' (no company)' : type==='domain' ? ' (no domain name on the bill)' : ' (no vendor)')); continue; }
+    try{
+      const rec = await itServicesTable.insert(d);
+      const hasFile = r.attachmentPath ? await invLinkFileToAsset(rec.id, r, 'it_services') : true;
+      if(!await invRetireRow(r, rec.id, hasFile, 'it_services')) kept.push(r.invoiceNo||r.attachmentName||'row');
+      selectedInvIds.delete(r.id);
+      added++;
+    }catch(e){ console.error(e); skipped.push((r.invoiceNo||'row')+' (error: '+(e.message||e)+')'); }
+  }
+  btn.disabled = false;
+  try{ itServices = await itServicesTable.list(); }catch(e){ console.warn(e); }
+  try{ renderExpiry(); }catch(e){}
+  try{ updateExpiryBadge(); }catch(e){}
+  try{ renderDashboard(); }catch(e){}
+  renderInvoiceRegister();
+  const label = INV_POST_TARGETS[type].label;
+  if(kept.length) showToast(kept.length+' posted to '+label+' but the file could not be copied, so they stay in the register: '+kept.slice(0,4).join(', '), true);
+  else showToast(added+' posted to '+label+(skipped.length ? ' \u00B7 '+skipped.length+' skipped: '+skipped.slice(0,4).join(', ')+(skipped.length>4?'\u2026':'') : ''), skipped.length>0 && !added);
+}
+
 // Many at once: every selected row with a Company and Category becomes an asset.
 async function invBulkToAssets(){
   const rows = invoiceRows.filter(r=>selectedInvIds.has(r.id) && !r.movedAssetId);
   if(!rows.length) return;
+  if(!invPostConfirm(rows, 'assets')) return;
   const btn = $('invBulkAssetBtn'); btn.disabled = true;
   let added = 0; const skipped = [], kept = [];
   for(const r of rows){
@@ -6205,7 +6374,10 @@ $('invSelectAll').addEventListener('change', ()=>{
   renderInvoiceRegister();
 });
 $('invBulkDeleteBtn').addEventListener('click', ()=> deleteInvoiceRows([...selectedInvIds]));
-$('invBulkAssetBtn').addEventListener('click', invBulkToAssets);
+$('invBulkAssetBtn').addEventListener('click', ()=>{
+  const t = $('invPostTarget').value;
+  if(t === 'assets') invBulkToAssets(); else invBulkToService(t);
+});
 $('invExportBtn').addEventListener('click', exportInvoiceRegister);
 $('invRefreshBtn').addEventListener('click', async ()=>{
   const b = $('invRefreshBtn'); if(b.disabled) return;
@@ -6224,6 +6396,7 @@ $('invDetailOverlay').addEventListener('click', e=>{ if(e.target.id==='invDetail
 $('invDetSave').addEventListener('click', ()=> saveInvoiceRow(false));
 $('invDetVerify').addEventListener('click', toggleInvoiceVerified);
 $('invDetDelete').addEventListener('click', ()=>{ if(invDetailId) deleteInvoiceRows([invDetailId]); });
+$('invDetToAmc').addEventListener('click', async ()=>{ if(!invDetailId) return; const id = invDetailId; if(await saveInvoiceRow(true)) invoiceToAmc(id); });
 $('invDetToAsset').addEventListener('click', async ()=>{ if(!invDetailId) return; const id = invDetailId; if(await saveInvoiceRow(true)) invoiceToAsset(id); });
 
 /* ================= END INVOICE REGISTER ================= */
@@ -10745,9 +10918,28 @@ function svcFmtCell(key, value){
   return escapeHtml(value);
 }
 
+// Domain, Email, Backup and Endpoint are subscription-type services: they live as
+// tabs inside the SaaS / Subscription section (each keeps its own fields and table).
+const SUB_GROUP = [
+  { type:'subscription', label:'Subscriptions' }, { type:'domain', label:'Domain' },
+  { type:'email', label:'Email Solution' }, { type:'backup', label:'Backup Software' },
+  { type:'endpoint', label:'Endpoint Solution' }
+];
+function renderSubGroupTabs(type){
+  const inGroup = SUB_GROUP.some(g => g.type === type);
+  $('subGroupHead').style.display = inGroup ? '' : 'none';
+  if(!inGroup) return;
+  $('subGroupTabs').innerHTML = SUB_GROUP.map(g => {
+    const n = (itServices||[]).filter(x => x.serviceType === g.type).length;
+    return '<button class="cat-tab'+(g.type===type?' active':'')+'" data-subtab="'+g.type+'">'+g.label+'<span class="cat-count">'+n+'</span></button>';
+  }).join('');
+  $('subGroupTabs').querySelectorAll('[data-subtab]').forEach(b => b.addEventListener('click', () => switchServiceTab(b.dataset.subtab)));
+}
 function switchServiceTab(type){
   svcCurrentType = type;
-  document.querySelectorAll('.svc-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.svc === type));
+  const navType = SUB_GROUP.some(g => g.type === type) ? 'subscription' : type;
+  document.querySelectorAll('.svc-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.svc === navType));
+  renderSubGroupTabs(type);
   document.querySelectorAll('.svc-panel').forEach(p => p.classList.remove('active'));
   $('svcpanel-' + type).classList.add('active');
   renderServiceTable(type);
@@ -10841,6 +11033,7 @@ function renderFirewallStatus(){
 $('fwLiveRefreshBtn').addEventListener('click', loadFirewallStatus);
 
 function renderServiceTable(type){
+  if(type === svcCurrentType && document.getElementById('subGroupHead')) renderSubGroupTabs(type);   // keep the tab counts current
   const cfg = SERVICE_CONFIGS[type];
   const rows = itServices.filter(s => s.serviceType === type);
   const body = $('svcTableBody-' + type);
@@ -10888,7 +11081,7 @@ function resetSvcFileUI(){
   pendingSvcPoFile = null; pendingSvcPoRemoved = false;
   $('svc_poFile').value = ''; $('svc_poEmpty').style.display = ''; $('svc_poAttached').style.display = 'none';
 }
-function closeServicePanel(){ $('svcOverlay').classList.remove('open'); svcEditingId = null; resetSvcFileUI(); }
+function closeServicePanel(){ $('svcOverlay').classList.remove('open'); svcEditingId = null; resetSvcFileUI(); window._amcFromInvoice = null; }
 
 function openServicePanel(type, record){
   const cfg = SERVICE_CONFIGS[type];
@@ -11102,6 +11295,9 @@ async function saveService(){
       }
     }
 
+    if(window._amcFromInvoice && !existingSvc.id && svcCurrentType === 'amc'){
+      try{ await linkAmcToInvoiceRow(record.id); }catch(e){ console.warn('Could not link the AMC to its invoice', e); }
+    }
     itServices = await itServicesTable.list();
     closeServicePanel();
     renderServiceTable(svcCurrentType);
