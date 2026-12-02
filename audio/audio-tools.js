@@ -662,7 +662,7 @@
 
   function home() {
     main.innerHTML = '<section class="p-hero"><span class="eyebrow">' + icon("lock") + 'Private · runs in your browser</span><h1 tabindex="-1">Audio tools that just work</h1>' +
-      "<p>Cut, join, convert, clean up and record sound in a few clicks. Free, no sign-up, and your files never leave your device.</p></section>" +
+      "<p>Cut, join, convert, clean up and record sound in a few clicks. Free, no sign-up, and your files never leave your device.</p><p style=\"margin-top:18px\"><a class=\"btn\" href=\"studio.html\">Open Audio Studio – pro multi-track editor →</a></p></section>" +
       '<div class="chips" role="group" aria-label="Filter tools">' + CHIPS.map(function (c) { return '<button type="button" data-chip="' + c[0] + '" aria-pressed="' + (c[0] === chip) + '">' + c[1] + "</button>"; }).join("") + "</div>" +
       '<ul class="tgrid" data-grid></ul>' +
       '<ul class="trust"><li>' + icon("shield") + "Files stay on your device</li><li>" + icon("bolt") + "Fast, no waiting in a queue</li><li>" + icon("heart") + "Free, no account needed</li></ul>";
