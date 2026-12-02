@@ -2769,10 +2769,12 @@
       </div>
       <div class="table-wrap"><div class="table-card"><div class="scroll-x">
         <table><thead><tr>
-          <th>Company</th><th>Vendor</th><th>Printer / Model</th><th>Printers</th><th>Contract Type</th><th>Monthly Rental</th><th>Contract Value</th><th>Start Date</th><th>End Date</th>
+          <th>Company</th><th>Vendor</th><th>Printer / Model</th><th>Rental Amount</th><th>Frequency</th><th>Contract From</th><th>Contract To</th>
+          <th>Free B&amp;W (A4 &amp; A3)</th><th>Free Colour A3</th><th>Free Colour A4 &amp; other</th>
+          <th>B&amp;W after free</th><th>Colour A3 after free</th><th>Colour A4 after free</th>
           <th>Invoice</th><th>PO</th><th>Actions</th>
         </tr></thead>
-        <tbody id="svcTableBody-printer"><tr class="empty-row"><td colspan="12"><span class="empty-icon">▤</span>Loading…</td></tr></tbody></table>
+        <tbody id="svcTableBody-printer"><tr class="empty-row"><td colspan="16"><span class="empty-icon">▤</span>Loading…</td></tr></tbody></table>
       </div></div></div>
     </div>
 
@@ -4148,15 +4150,22 @@ const SERVICE_CONFIGS = {
     fields: [
       { key:'provider',      label:'Vendor', type:'text', required:true, placeholder:'e.g. Canon, Ricoh, local dealer' },
       { key:'platform',      label:'Printer / Model', type:'text', placeholder:'e.g. Canon iR 2625 (3rd floor)' },
-      { key:'numUsers',      label:'No. of Printers', type:'number' },
-      { key:'tenure',        label:'Contract Type', type:'select', options:['Rental','Cost per copy','AMC / Maintenance','Lease','Other'] },
-      { key:'perUserCost',   label:'Monthly Rental (₹)', type:'number' },
-      { key:'totalCost',     label:'Contract Value (₹)', type:'number' },
-      { key:'purchaseDate',  label:'Start Date', type:'date' },
-      { key:'expiryDate',    label:'End Date', type:'date' },
-      { key:'remarks',       label:'Remarks', type:'text', placeholder:'e.g. free copies per month, rate per extra copy' }
+      { type:'section',      label:'Rental & contract period' },
+      { key:'rentalAmount',  label:'Rental Amount (₹)', type:'number' },
+      { key:'rentalFrequency', label:'Frequency', type:'select', options:['Monthly','Quarterly','Yearly'] },
+      { key:'purchaseDate',  label:'Contract Period — From', type:'date' },
+      { key:'expiryDate',    label:'Contract Period — To', type:'date' },
+      { type:'section',      label:'Free copies' },
+      { key:'freeBwCopies',  label:'Free Copies — Black & White (A4 & A3)', type:'number' },
+      { key:'freeColourA3Copies', label:'Free Copies — Colour A3', type:'number' },
+      { key:'freeColourA4Copies', label:'Free Copies — Colour A4 & other', type:'number' },
+      { type:'section',      label:'Charges after free copies (₹ per copy)' },
+      { key:'rateBw',        label:'B&W', type:'number' },
+      { key:'rateColourA3',  label:'Colour A3', type:'number' },
+      { key:'rateColourA4',  label:'Colour A4', type:'number' }
     ],
-    tableColumns: ['provider','platform','numUsers','tenure','perUserCost','totalCost','purchaseDate','expiryDate']
+    tableColumns: ['provider','platform','rentalAmount','rentalFrequency','purchaseDate','expiryDate',
+                   'freeBwCopies','freeColourA3Copies','freeColourA4Copies','rateBw','rateColourA3','rateColourA4']
   },
   amc: {
     label: 'AMC', addLabel: '+ Add AMC',
@@ -4181,9 +4190,12 @@ const SVC_COLUMN_LABELS = {
   swLicenseType:'Software', swVersion:'Version', swNumLicenses:'Licenses', swValuePerLicense:'Value/License', swAssignedEmployeeId:'Assigned To',
   fwSiteName:'Site / Office', fwPrimaryUrl:'Firewall IP', fwSecondaryUrl:'Secondary IP', fwAccessType:'Access Type', fwStatus:'Status',
   vpnIp:'VPN Server', wifiIp:'WiFi IP', switchIp:'Switch IP',
-  platform:'Platform', amcEquipmentType:'Equipment'
+  platform:'Platform', amcEquipmentType:'Equipment',
+  rentalAmount:'Rental Amount', rentalFrequency:'Frequency', freeBwCopies:'Free B&W (A4 & A3)',
+  freeColourA3Copies:'Free Colour A3', freeColourA4Copies:'Free Colour A4 & other',
+  rateBw:'B&W after free', rateColourA3:'Colour A3 after free', rateColourA4:'Colour A4 after free'
 };
-const SVC_MONEY_FIELDS = new Set(['registrationAmount','perUserFee','totalCost','perUserCost','perUserLicenseFee','swValuePerLicense','basicLicenseRate','standardLicenseRate','enterpriseLicenseRate']);
+const SVC_MONEY_FIELDS = new Set(['rentalAmount','rateBw','rateColourA3','rateColourA4','registrationAmount','perUserFee','totalCost','perUserCost','perUserLicenseFee','swValuePerLicense','basicLicenseRate','standardLicenseRate','enterpriseLicenseRate']);
 const SVC_DATE_FIELDS = new Set(['purchaseDate','expiryDate']);
 
 function svcToDb(s){
@@ -4217,7 +4229,13 @@ function svcToDb(s){
     has_invoice: !!s.hasInvoice, invoice_file_name: s.invoiceFileName || null, invoice_storage_path: s.invoiceStoragePath || null,
     has_po: !!s.hasPo, po_file_name: s.poFileName || null, po_storage_path: s.poStoragePath || null,
     platform: s.platform || null, amc_equipment_type: s.amcEquipmentType || null,
-    contract_term: s.contractTerm || null
+    contract_term: s.contractTerm || null,
+    rental_amount: (s.rentalAmount === '' ? null : s.rentalAmount) ?? null, rental_frequency: s.rentalFrequency || null,
+    free_bw_copies: (s.freeBwCopies === '' ? null : s.freeBwCopies) ?? null,
+    free_colour_a3_copies: (s.freeColourA3Copies === '' ? null : s.freeColourA3Copies) ?? null,
+    free_colour_a4_copies: (s.freeColourA4Copies === '' ? null : s.freeColourA4Copies) ?? null,
+    rate_bw: (s.rateBw === '' ? null : s.rateBw) ?? null, rate_colour_a3: (s.rateColourA3 === '' ? null : s.rateColourA3) ?? null,
+    rate_colour_a4: (s.rateColourA4 === '' ? null : s.rateColourA4) ?? null
   };
 }
 function svcFromDb(r){
@@ -4250,7 +4268,10 @@ function svcFromDb(r){
     renewalHistory:Array.isArray(r.renewal_history)?r.renewal_history:[], lastRenewedAt:r.last_renewed_at||'',
     hasInvoice:!!r.has_invoice, invoiceFileName:r.invoice_file_name||'', invoiceStoragePath:r.invoice_storage_path||'',
     hasPo:!!r.has_po, poFileName:r.po_file_name||'', poStoragePath:r.po_storage_path||'',
-    platform:r.platform||'', amcEquipmentType:r.amc_equipment_type||''
+    platform:r.platform||'', amcEquipmentType:r.amc_equipment_type||'',
+    rentalAmount:r.rental_amount??'', rentalFrequency:r.rental_frequency||'',
+    freeBwCopies:r.free_bw_copies??'', freeColourA3Copies:r.free_colour_a3_copies??'', freeColourA4Copies:r.free_colour_a4_copies??'',
+    rateBw:r.rate_bw??'', rateColourA3:r.rate_colour_a3??'', rateColourA4:r.rate_colour_a4??''
   };
 }
 const itServicesTable = makeTable('it_services', svcToDb, svcFromDb, 'it-services');
@@ -6301,9 +6322,13 @@ function invServiceData(r, type){
     if(tier){ e[tier+'LicenseUsers'] = qty; e[tier+'LicenseRate'] = unit; }
     return Object.assign(base, e);
   }
-  if(type === 'printer') return Object.assign(base, { provider: r.vendorName || r.brand || '',
-    platform: [r.brand, r.model].filter(Boolean).join(' ') || String(r.itemsDescription||'').slice(0,80),
-    numUsers: qty, tenure: /rent/i.test(invText(r)) ? 'Rental' : /per\s*copy|cpc|click/i.test(invText(r)) ? 'Cost per copy' : /amc|maint/i.test(invText(r)) ? 'AMC / Maintenance' : '' });
+  if(type === 'printer'){
+    const t = invText(r);
+    return Object.assign(base, { provider: r.vendorName || r.brand || '',
+      platform: [r.brand, r.model].filter(Boolean).join(' ') || String(r.itemsDescription||'').slice(0,80),
+      rentalAmount: base.totalCost, totalCost: null,
+      rentalFrequency: /quarter/i.test(t) ? 'Quarterly' : /year|annual|p\.?\s*a\.?\b/i.test(t) ? 'Yearly' : /month|p\.?\s*m\.?\b/i.test(t) ? 'Monthly' : '' });
+  }
   if(type === 'endpoint') return Object.assign(base, { softwareName: [r.brand, r.model].filter(Boolean).join(' ') || String(r.itemsDescription||'').slice(0,80),
     totalLicense: qty, perUserLicenseFee: unit });
   if(type === 'backup') return Object.assign(base, { softwareCompany: r.brand || r.vendorName || '', supplier: r.vendorName || '',
@@ -6343,7 +6368,7 @@ function invPostConfirm(rows, target){
 }
 // Already in that section? Same kind, company, amount and start date counts as the same record.
 function svcAlreadyHas(type, d){
-  const amt = x => Number(x.totalCost != null ? x.totalCost : x.registrationAmount) || 0;
+  const amt = x => Number([x.totalCost, x.registrationAmount, x.rentalAmount].find(v => v !== '' && v !== null && v !== undefined)) || 0;
   return (itServices||[]).find(x => x.serviceType === type && (x.companyId||'') === (d.companyId||'') &&
     amt(x) === amt(d) && (x.purchaseDate||'') === (d.purchaseDate||''));
 }
