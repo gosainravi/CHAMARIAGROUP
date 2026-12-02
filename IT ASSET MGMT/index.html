@@ -1530,6 +1530,19 @@
       </div>
       <div style="display:flex;gap:10px;">
         <button class="btn btn-danger" id="assetBulkDeleteBtn" style="display:none;">🗑 Delete Selected (<span id="assetBulkCount">0</span>)</button>
+        <span id="assetXferWrap" style="display:none;align-items:center;gap:6px;">
+          <select class="filter" id="assetXferTarget" title="Move the ticked assets to a service section">
+            <option value="amc">Transfer to: AMC</option>
+            <optgroup label="SaaS / Subscription">
+              <option value="subscription">Transfer to: Subscriptions</option>
+              <option value="domain">Transfer to: Domain</option>
+              <option value="email">Transfer to: Email Solution</option>
+              <option value="backup">Transfer to: Backup Software</option>
+              <option value="endpoint">Transfer to: Endpoint Solution</option>
+            </optgroup>
+          </select>
+          <button class="btn btn-primary" id="assetXferBtn" title="Move the ticked assets">→ Transfer (<span id="assetXferCount">0</span>)</button>
+        </span>
         <button class="btn" id="assetDupBtn">⧉ Find Duplicates</button>
         <button class="btn" id="assetImportBtn">⬆ Import Data</button>
         <button class="btn" id="assetExportBtn">⬇ Export Excel</button>
@@ -5005,6 +5018,64 @@ function updateAssetBulkUI(){
   const n = selectedAssetIds.size;
   btn.style.display = n > 0 ? '' : 'none';
   $('assetBulkCount').textContent = n;
+  const xw = $('assetXferWrap');
+  if(xw){ xw.style.display = n > 0 ? 'inline-flex' : 'none'; $('assetXferCount').textContent = n; }
+}
+
+// Assets page: move ticked assets into AMC or a SaaS / Subscription tab.
+function assetServiceData(a, type){
+  const r = { invoiceNo: a.invoiceNumber, vendorName: a.vendor, itemsDescription: [a.brand, a.model].filter(Boolean).join(' '),
+    remarks: a.remarks, warrantyStart: a.warrantyStart, warrantyEnd: a.warrantyEnd, purchaseDate: a.purchaseDate,
+    invoiceDate: a.invoiceDate, invoiceValue: assetCost(a) || null, billedToCompanyId: a.companyId, itemType: a.category,
+    brand: a.brand, model: a.model, qty: a.qty, purchaseAmount: a.purchaseAmount };
+  const d = invServiceData(r, type);
+  d.remarks = 'Transferred from asset ' + a.assetCode + (a.invoiceNumber ? ' \u00B7 invoice ' + a.invoiceNumber : '') +
+    String(d.remarks || '').replace(/^From invoice [^\u00B7]*/, '');
+  return d;
+}
+async function transferSelectedAssets(){
+  const type = $('assetXferTarget').value, t = INV_POST_TARGETS[type];
+  const list = assets.filter(a => selectedAssetIds.has(a.id));
+  if(!list.length) return;
+  const odd = list.filter(a => !t.cat(a.category || ''));
+  const ok = await passwordConfirmDelete('Transfer ' + list.length + ' asset' + (list.length>1?'s':'') + ' to ' + t.label +
+    '? They will be removed from the Asset list; each new record keeps its own copy of the invoice.' +
+    (odd.length ? ' Note: ' + odd.length + ' of them ' + (odd.length>1?'are':'is') + ' categorised as ' + [...new Set(odd.map(a => a.category || 'no category'))].join(', ') + '.' : ''));
+  if(!ok) return;
+  const btn = $('assetXferBtn'); btn.disabled = true;
+  let done = 0; const skipped = [];
+  for(const a of list){
+    const d = assetServiceData(a, type);
+    if(!d.companyId || !svcRequiredValue(type, d)){ skipped.push(a.assetCode + (!d.companyId ? ' (no company)' : type==='domain' ? ' (no domain name)' : ' (no vendor)')); continue; }
+    if(svcAlreadyHas(type, d)){ skipped.push(a.assetCode + ' (already in ' + t.label + ')'); continue; }
+    let rec = null;
+    try{
+      rec = await itServicesTable.insert(d);
+      if(supa && a.hasInvoice && a.invoiceStoragePath){
+        const dest = rec.id + '/' + Date.now() + '_' + (a.invoiceFileName || 'invoice').replace(/[^a-zA-Z0-9._-]/g, '_');
+        const cp = await supa.storage.from('invoices').copy(a.invoiceStoragePath, dest);
+        if(cp.error) throw new Error('the invoice file could not be copied');
+        const h = await supa.from('assets').select('invoice_file_hash').eq('id', a.id).limit(1);
+        const up = await supa.from('it_services').update({ has_invoice: true, invoice_file_name: a.invoiceFileName || 'invoice',
+          invoice_storage_path: dest, invoice_file_hash: (h.data && h.data[0] && h.data[0].invoice_file_hash) || null }).eq('id', rec.id);
+        if(up.error) throw up.error;
+      }
+      await assetsTable.remove(a.id);
+      if(a.hasInvoice) await deleteInvoiceFileIfUnused(a.invoiceStoragePath, a.id);
+      selectedAssetIds.delete(a.id);
+      done++;
+    }catch(e){
+      console.error(e);
+      if(rec) { try{ await itServicesTable.remove(rec.id); }catch(_){} }   // nothing half-moved: the asset stays
+      skipped.push(a.assetCode + ' (' + (e.message || 'error') + ' \u2014 asset kept)');
+    }
+  }
+  btn.disabled = false;
+  assets = await assetsTable.list(); decorateAssets();
+  try{ itServices = await itServicesTable.list(); }catch(e){}
+  renderAssets(); renderDashboard(); updateAssetBulkUI();
+  try{ updateExpiryBadge(); }catch(e){}
+  showToast(done + ' transferred to ' + t.label + (skipped.length ? ' \u00B7 ' + skipped.length + ' skipped: ' + skipped.slice(0,4).join(', ') + (skipped.length>4?'\u2026':'') : ''), skipped.length>0 && !done);
 }
 
 async function deleteSelectedAssets(){
@@ -6232,6 +6303,15 @@ function invPostConfirm(rows, target){
     [...new Set(odd.map(r => r.itemType || 'no category'))].join(', ') + '.';
   return window.confirm(msg);
 }
+// Already in that section? Same kind, company, amount and start date counts as the same record.
+function svcAlreadyHas(type, d){
+  const amt = x => Number(x.totalCost != null ? x.totalCost : x.registrationAmount) || 0;
+  return (itServices||[]).find(x => x.serviceType === type && (x.companyId||'') === (d.companyId||'') &&
+    amt(x) === amt(d) && (x.purchaseDate||'') === (d.purchaseDate||''));
+}
+function svcRequiredValue(type, d){
+  return type==='domain' ? d.domainName : type==='backup' ? d.softwareCompany : type==='endpoint' ? d.softwareName : d.provider;
+}
 async function invBulkToService(type){
   const rows = invoiceRows.filter(r=>selectedInvIds.has(r.id) && !r.movedAssetId);
   if(!rows.length) return;
@@ -6240,8 +6320,9 @@ async function invBulkToService(type){
   let added = 0; const skipped = [], kept = [];
   for(const r of rows){
     const d = invServiceData(r, type);
-    const need = type==='domain' ? d.domainName : type==='backup' ? d.softwareCompany : type==='endpoint' ? d.softwareName : d.provider;
+    const need = svcRequiredValue(type, d);
     if(!d.companyId || !need){ skipped.push((r.invoiceNo||r.attachmentName||'row') + (!d.companyId ? ' (no company)' : type==='domain' ? ' (no domain name on the bill)' : ' (no vendor)')); continue; }
+    if(svcAlreadyHas(type, d)){ skipped.push((r.invoiceNo||r.attachmentName||'row') + ' (already in ' + INV_POST_TARGETS[type].label + ')'); continue; }
     try{
       const rec = await itServicesTable.insert(d);
       const hasFile = r.attachmentPath ? await invLinkFileToAsset(rec.id, r, 'it_services') : true;
@@ -12744,6 +12825,7 @@ $('assetSelectAll').addEventListener('change', ()=>{
   updateAssetBulkUI();
 });
 $('assetBulkDeleteBtn').addEventListener('click', deleteSelectedAssets);
+$('assetXferBtn').addEventListener('click', transferSelectedAssets);
 $('importPanelClose').addEventListener('click', closeImportPanel);
 $('importCancelBtn').addEventListener('click', closeImportPanel);
 $('importOverlay').addEventListener('click', (e)=>{ if(e.target.id==='importOverlay') closeImportPanel(); });
