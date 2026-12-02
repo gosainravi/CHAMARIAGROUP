@@ -1548,8 +1548,8 @@
             <thead><tr>
               <th style="width:36px;"><input type="checkbox" id="assetSelectAll" title="Select all on this page"></th>
               <th>Sl.No</th>
-              <th class="th-invoice" data-htable="assets" data-hcol="invoice">Invoice</th>
               <th data-htable="assets" data-hcol="assetCode">Asset Code</th>
+              <th class="th-invoice" data-htable="assets" data-hcol="invoice">Invoice</th>
               <th data-htable="assets" data-hcol="company">Company</th>
               <th data-htable="assets" data-hcol="category">Category</th>
               <th data-htable="assets" data-hcol="equipment">Equipment</th>
@@ -2121,6 +2121,7 @@
         <thead><tr>
           <th style="width:36px;"><input type="checkbox" id="invSelectAll" title="Select every invoice matching the filters (all pages)"></th>
           <th>Sl.No</th>
+          <th class="th-invoice" data-htable="invoices" data-hcol="file">Invoice</th>
           <th data-htable="invoices" data-hcol="invoiceNo">Invoice No.</th>
           <th data-htable="invoices" data-hcol="date">Invoice Date</th>
           <th data-htable="invoices" data-hcol="company">Company</th>
@@ -2134,7 +2135,6 @@
           <th data-htable="invoices" data-hcol="health">Health</th>
           <th data-htable="invoices" data-hcol="vendor">Vendor</th>
           <th data-htable="invoices" data-hcol="value">Value (incl GST)</th>
-          <th data-htable="invoices" data-hcol="file">Invoice</th>
           <th data-htable="invoices" data-hcol="status">Status</th>
           <th>Actions</th>
         </tr></thead>
@@ -4916,8 +4916,8 @@ function renderAssets(){
       return '<tr class="row-click'+(a.verified?' verified':'')+'" data-row="'+a.id+'">'+
         '<td><input type="checkbox" class="row-select" data-select="'+a.id+'" '+(selectedAssetIds.has(a.id)?'checked':'')+'></td>'+
         '<td class="mono">'+(startIdx+i+1)+'</td>'+
-        '<td class="invoice-cell">'+(a.hasInvoice ? '<button class="invoice-icon-btn" data-dl="'+a.id+'" title="Download invoice">⬇</button>' : '<span class="invoice-none">—</span>')+'</td>'+
         '<td><span class="asset-tag">'+escapeHtml(a.assetCode)+'</span>'+(a.verified?' <span class="verified-tick" title="Checked and verified">✓</span>':'')+'</td>'+
+        '<td class="invoice-cell">'+(a.hasInvoice ? '<button class="invoice-icon-btn" data-dl="'+a.id+'" title="Download invoice">⬇</button>' : '<span class="invoice-none">—</span>')+'</td>'+
         '<td>'+escapeHtml(a.companyName || '—')+'</td>'+
         '<td>'+escapeHtml(a.category)+'</td>'+
         '<td class="equip-cell"><span class="m1">'+escapeHtml(a.model || a.brand || '—')+'</span>'+(a.brand && a.model ? '<span class="m2">'+escapeHtml(a.brand)+'</span>' : '')+'</td>'+
@@ -5341,6 +5341,7 @@ function renderInvoiceRegister(){
     return '<tr class="row-click" data-invrow="'+r.id+'">'+
       '<td><input type="checkbox" class="row-select" data-invsel="'+r.id+'" '+(selectedInvIds.has(r.id)?'checked':'')+'></td>'+
       '<td class="mono">'+(start+i+1)+'</td>'+
+      '<td class="invoice-cell">'+(r.attachmentPath?'<button class="invoice-icon-btn" data-invdl="'+r.id+'" title="Open invoice">\u2B07</button>':'<span class="invoice-none">\u2014</span>')+'</td>'+
       '<td><strong>'+escapeHtml(r.invoiceNo||'\u2014')+'</strong></td>'+
       '<td class="mono" style="font-size:11.5px;">'+dt+'</td>'+
       '<td>'+escapeHtml(invBilledToLabel(r))+'</td>'+
@@ -5354,7 +5355,6 @@ function renderInvoiceRegister(){
       '<td>'+(r.assetHealth ? '<span class="health-pill '+healthClass(r.assetHealth)+'">'+escapeHtml(r.assetHealth)+'</span>' : '<span class="invoice-none">\u2014</span>')+'</td>'+
       '<td style="font-size:12px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+escapeHtml(r.vendorName||'')+'">'+escapeHtml(r.vendorName||'\u2014')+'</td>'+
       '<td class="mono">'+invMoney(r.invoiceValue)+'</td>'+
-      '<td class="invoice-cell">'+(r.attachmentPath?'<button class="invoice-icon-btn" data-invdl="'+r.id+'" title="Open invoice">\u2B07</button>':'<span class="invoice-none">\u2014</span>')+'</td>'+
       '<td>'+chip+flag+'</td>'+
       '<td><div class="row-actions">'+
         '<button class="btn btn-sm" data-invopen="'+r.id+'">Open</button>'+
