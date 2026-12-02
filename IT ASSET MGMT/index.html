@@ -1539,6 +1539,7 @@
               <option value="email">Transfer to: Email Solution</option>
               <option value="backup">Transfer to: Backup Software</option>
               <option value="endpoint">Transfer to: Endpoint Solution</option>
+              <option value="printer">Transfer to: Printer Contracts</option>
             </optgroup>
           </select>
           <button class="btn btn-primary" id="assetXferBtn" title="Move the ticked assets">→ Transfer (<span id="assetXferCount">0</span>)</button>
@@ -2116,6 +2117,7 @@
               <option value="email">Post to: Email Solution</option>
               <option value="backup">Post to: Backup Software</option>
               <option value="endpoint">Post to: Endpoint Solution</option>
+              <option value="printer">Post to: Printer Contracts</option>
             </optgroup>
           </select>
           <button class="btn btn-primary" id="invBulkAssetBtn" title="Post the ticked invoices">→ Post (<span id="invBulkAssetCount">0</span>)</button>
@@ -2754,6 +2756,23 @@
           <th>Invoice</th><th>PO</th><th>Actions</th>
         </tr></thead>
         <tbody id="svcTableBody-subscription"><tr class="empty-row"><td colspan="11"><span class="empty-icon">▤</span>Loading…</td></tr></tbody></table>
+      </div></div></div>
+    </div>
+
+    <div id="svcpanel-printer" class="svc-panel">
+      <div class="toolbar">
+        <div class="toolbar-left"><h3 style="margin:0;">Printer Contracts</h3></div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" id="svcExportBtn-printer">⬇ Export CSV</button>
+          <button class="btn btn-primary" id="svcAddBtn-printer">+ Add Printer Contract</button>
+        </div>
+      </div>
+      <div class="table-wrap"><div class="table-card"><div class="scroll-x">
+        <table><thead><tr>
+          <th>Company</th><th>Vendor</th><th>Printer / Model</th><th>Printers</th><th>Contract Type</th><th>Monthly Rental</th><th>Contract Value</th><th>Start Date</th><th>End Date</th>
+          <th>Invoice</th><th>PO</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="svcTableBody-printer"><tr class="empty-row"><td colspan="12"><span class="empty-icon">▤</span>Loading…</td></tr></tbody></table>
       </div></div></div>
     </div>
 
@@ -4124,6 +4143,21 @@ const SERVICE_CONFIGS = {
     ],
     tableColumns: ['provider','supplier','numUsers','totalCost','platform','purchaseDate','expiryDate']
   },
+  printer: {
+    label: 'Printer Contract', addLabel: '+ Add Printer Contract',
+    fields: [
+      { key:'provider',      label:'Vendor', type:'text', required:true, placeholder:'e.g. Canon, Ricoh, local dealer' },
+      { key:'platform',      label:'Printer / Model', type:'text', placeholder:'e.g. Canon iR 2625 (3rd floor)' },
+      { key:'numUsers',      label:'No. of Printers', type:'number' },
+      { key:'tenure',        label:'Contract Type', type:'select', options:['Rental','Cost per copy','AMC / Maintenance','Lease','Other'] },
+      { key:'perUserCost',   label:'Monthly Rental (₹)', type:'number' },
+      { key:'totalCost',     label:'Contract Value (₹)', type:'number' },
+      { key:'purchaseDate',  label:'Start Date', type:'date' },
+      { key:'expiryDate',    label:'End Date', type:'date' },
+      { key:'remarks',       label:'Remarks', type:'text', placeholder:'e.g. free copies per month, rate per extra copy' }
+    ],
+    tableColumns: ['provider','platform','numUsers','tenure','perUserCost','totalCost','purchaseDate','expiryDate']
+  },
   amc: {
     label: 'AMC', addLabel: '+ Add AMC',
     fields: [
@@ -5030,7 +5064,7 @@ function assetServiceData(a, type){
     brand: a.brand, model: a.model, qty: a.qty, purchaseAmount: a.purchaseAmount };
   const d = invServiceData(r, type);
   d.remarks = 'Transferred from asset ' + a.assetCode + (a.invoiceNumber ? ' \u00B7 invoice ' + a.invoiceNumber : '') +
-    String(d.remarks || '').replace(/^From invoice [^\u00B7]*/, '');
+    String(d.remarks || '').replace(/^From invoice [^\u00B7]*/, ' ');
   return d;
 }
 async function transferSelectedAssets(){
@@ -6267,6 +6301,9 @@ function invServiceData(r, type){
     if(tier){ e[tier+'LicenseUsers'] = qty; e[tier+'LicenseRate'] = unit; }
     return Object.assign(base, e);
   }
+  if(type === 'printer') return Object.assign(base, { provider: r.vendorName || r.brand || '',
+    platform: [r.brand, r.model].filter(Boolean).join(' ') || String(r.itemsDescription||'').slice(0,80),
+    numUsers: qty, tenure: /rent/i.test(invText(r)) ? 'Rental' : /per\s*copy|cpc|click/i.test(invText(r)) ? 'Cost per copy' : /amc|maint/i.test(invText(r)) ? 'AMC / Maintenance' : '' });
   if(type === 'endpoint') return Object.assign(base, { softwareName: [r.brand, r.model].filter(Boolean).join(' ') || String(r.itemsDescription||'').slice(0,80),
     totalLicense: qty, perUserLicenseFee: unit });
   if(type === 'backup') return Object.assign(base, { softwareCompany: r.brand || r.vendorName || '', supplier: r.vendorName || '',
@@ -6281,7 +6318,8 @@ const INV_POST_TARGETS = {
   domain:       { label:'Domain',          cat: c => c === 'Domain' },
   email:        { label:'Email Solution',  cat: c => c === 'Email Solution' },
   backup:       { label:'Backup Software', cat: c => ['Software','Licenses','SaaS / Subscription'].includes(c) },
-  endpoint:     { label:'Endpoint Solution', cat: c => ['Software','Licenses','SaaS / Subscription'].includes(c) }
+  endpoint:     { label:'Endpoint Solution', cat: c => ['Software','Licenses','SaaS / Subscription'].includes(c) },
+  printer:      { label:'Printer Contracts', cat: c => c === 'Printers' || c === 'AMC' }
 };
 function invText(r){ return [r.itemType, r.brand, r.model, r.itemsDescription, r.remarks].join(' '); }
 function invDomainName(r){
@@ -10551,7 +10589,7 @@ $('genericImportConfirm').addEventListener('click', confirmGenericImport);
 // Wire up Export buttons
 $('companyExportBtn').addEventListener('click', exportCompaniesCSV);
 $('employeeExportBtn').addEventListener('click', exportEmployeesCSV);
-['domain','email','backup','endpoint','software','network','subscription','amc'].forEach(type => {
+['domain','email','backup','endpoint','software','network','subscription','printer','amc'].forEach(type => {
   $('svcExportBtn-' + type).addEventListener('click', () => exportServiceCSV(type));
   if($('svcImportBtn-' + type)) $('svcImportBtn-' + type).addEventListener('click', () => openGenericImport(type));
 });
@@ -11004,7 +11042,7 @@ function svcFmtCell(key, value){
 const SUB_GROUP = [
   { type:'subscription', label:'Subscriptions' }, { type:'domain', label:'Domain' },
   { type:'email', label:'Email Solution' }, { type:'backup', label:'Backup Software' },
-  { type:'endpoint', label:'Endpoint Solution' }
+  { type:'endpoint', label:'Endpoint Solution' }, { type:'printer', label:'Printer Contracts' }
 ];
 function renderSubGroupTabs(type){
   const inGroup = SUB_GROUP.some(g => g.type === type);
@@ -11182,6 +11220,7 @@ function openServicePanel(type, record){
   $('svc_remarks').value = record ? record.remarks : '';
 
   $('svcFieldsContainer').innerHTML = cfg.fields.map(f => {
+    if(f.key === 'remarks') return '';   // the shared Remarks box below the fields is the one that saves
     if(f.type === 'section'){
       return '<div class="section-label" style="margin-top:18px;">' + escapeHtml(f.label) + '</div>';
     }
@@ -11301,7 +11340,7 @@ async function saveService(){
   const data = { serviceType: svcCurrentType, companyId: $('svc_companyId').value, remarks: $('svc_remarks').value.trim() };
   let missingRequired = null;
   cfg.fields.forEach(f => {
-    if(f.type === 'section') return;
+    if(f.type === 'section' || f.key === 'remarks') return;
     const el = $('svcf_' + f.key);
     if(!el) return;
     let v = el.value;
@@ -11942,6 +11981,7 @@ const EX_SUB_KINDS = [
   { key:'backup',       label:'Backup' },
   { key:'email',        label:'Email' },
   { key:'domain',       label:'Domain' },
+  { key:'printer',      label:'Printer Contracts' },
   { key:'amc',          label:'AMC' }
 ];
 const EX_EQUIP_KINDS = [
