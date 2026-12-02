@@ -1548,8 +1548,8 @@
             <thead><tr>
               <th style="width:36px;"><input type="checkbox" id="assetSelectAll" title="Select all on this page"></th>
               <th>Sl.No</th>
-              <th data-htable="assets" data-hcol="assetCode">Asset Code</th>
               <th class="th-invoice" data-htable="assets" data-hcol="invoice">Invoice</th>
+              <th data-htable="assets" data-hcol="assetCode">Asset Code</th>
               <th data-htable="assets" data-hcol="company">Company</th>
               <th data-htable="assets" data-hcol="category">Category</th>
               <th data-htable="assets" data-hcol="equipment">Equipment</th>
@@ -4916,8 +4916,8 @@ function renderAssets(){
       return '<tr class="row-click'+(a.verified?' verified':'')+'" data-row="'+a.id+'">'+
         '<td><input type="checkbox" class="row-select" data-select="'+a.id+'" '+(selectedAssetIds.has(a.id)?'checked':'')+'></td>'+
         '<td class="mono">'+(startIdx+i+1)+'</td>'+
-        '<td><span class="asset-tag">'+escapeHtml(a.assetCode)+'</span>'+(a.verified?' <span class="verified-tick" title="Checked and verified">✓</span>':'')+'</td>'+
         '<td class="invoice-cell">'+(a.hasInvoice ? '<button class="invoice-icon-btn" data-dl="'+a.id+'" title="Download invoice">⬇</button>' : '<span class="invoice-none">—</span>')+'</td>'+
+        '<td><span class="asset-tag">'+escapeHtml(a.assetCode)+'</span>'+(a.verified?' <span class="verified-tick" title="Checked and verified">✓</span>':'')+'</td>'+
         '<td>'+escapeHtml(a.companyName || '—')+'</td>'+
         '<td>'+escapeHtml(a.category)+'</td>'+
         '<td class="equip-cell"><span class="m1">'+escapeHtml(a.model || a.brand || '—')+'</span>'+(a.brand && a.model ? '<span class="m2">'+escapeHtml(a.brand)+'</span>' : '')+'</td>'+
