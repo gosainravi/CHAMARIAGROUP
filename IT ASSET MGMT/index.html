@@ -1096,6 +1096,9 @@
   /* Verification sub-filter: lighter than the category tabs so the two rows
      read as two separate dimensions, not one long group. */
   .cat-tabs-sub{margin-top:-4px;margin-bottom:16px;}
+  /* Company tabs: the top-level split of the asset list, one tab per company. */
+  .cat-tabs-company{padding-bottom:12px;border-bottom:1px solid var(--line);}
+  .cat-tabs-company .cat-tab{border-radius:8px;}
   .cat-tabs-sub .cat-tab{padding:6px 13px;font-size:12.5px;}
 
   /* ---------- Invoice register ---------- */
@@ -1510,6 +1513,7 @@
 
   <!-- ================= ASSETS ================= -->
   <section id="tab-assets" class="tab-panel">
+    <div class="cat-tabs cat-tabs-company" id="assetCompanyTabs"></div>
     <div class="cat-tabs" id="assetCatTabs"></div>
     <div class="cat-tabs cat-tabs-sub" id="assetVerifyTabs"></div>
     <div class="toolbar">
@@ -3835,7 +3839,7 @@ function assetVerifyTabDef(id){ return ASSET_VERIFY_TABS.find(t => t.id === id) 
 function renderAssetVerifyTabs(){
   const box = $('assetVerifyTabs');
   if(!box) return;
-  const inCat = assets.filter(assetCatTabDef(assetCatTab).match);
+  const inCat = assetsInSelectedCompany().filter(assetCatTabDef(assetCatTab).match);
   box.innerHTML = ASSET_VERIFY_TABS.map(t => {
     const n = (t.id === 'all') ? inCat.length : inCat.filter(t.match).length;
     return '<button class="cat-tab' + (assetVerifyTab === t.id ? ' active' : '') + '" data-vtab="' + t.id + '">' +
@@ -3849,11 +3853,45 @@ function renderAssetVerifyTabs(){
     }));
 }
 
+// Company-wise tabs. The selected company is the value of the "All companies" dropdown,
+// so a click here and a change there always agree. '__none__' = assets with no company.
+function assetCompanyMatch(a, id){
+  if(!id) return true;
+  if(id === '__none__') return !a.companyId;
+  return a.companyId === id;
+}
+function assetsInSelectedCompany(){
+  const id = $('assetCompanyFilter').value;
+  return assets.filter(a => assetCompanyMatch(a, id));
+}
+function renderAssetCompanyTabs(){
+  const box = $('assetCompanyTabs');
+  if(!box) return;
+  const sel = $('assetCompanyFilter').value;
+  const counts = {}; let none = 0;
+  assets.forEach(a => { if(a.companyId) counts[a.companyId] = (counts[a.companyId] || 0) + 1; else none++; });
+  const tabs = [{ id:'', label:'All Companies', n:assets.length }]
+    .concat(companies.slice().sort((a, b) => a.name.localeCompare(b.name))
+      .filter(c => counts[c.id] || c.id === sel)
+      .map(c => ({ id:c.id, label:c.name, n:counts[c.id] || 0 })));
+  if(none || sel === '__none__') tabs.push({ id:'__none__', label:'No company', n:none });
+  box.innerHTML = tabs.map(t =>
+    '<button class="cat-tab' + (sel === t.id ? ' active' : '') + '" data-comptab="' + escapeHtml(t.id) + '" title="Show ' + escapeHtml(t.label) + ' assets">' +
+      '\uD83C\uDFE2 ' + escapeHtml(t.label) + '<span class="cat-count">' + t.n + '</span></button>').join('');
+  box.querySelectorAll('[data-comptab]').forEach(b =>
+    b.addEventListener('click', () => {
+      $('assetCompanyFilter').value = b.dataset.comptab;
+      assetCurrentPage = 1;
+      renderAssets();
+    }));
+}
+
 function renderAssetCatTabs(){
   const box = $('assetCatTabs');
   if(!box) return;
+  const inComp = assetsInSelectedCompany();
   box.innerHTML = ASSET_CAT_TABS.map(t => {
-    const n = (t.id === 'all') ? assets.length : assets.filter(t.match).length;
+    const n = (t.id === 'all') ? inComp.length : inComp.filter(t.match).length;
     return '<button class="cat-tab' + (assetCatTab === t.id ? ' active' : '') + '" data-cattab="' + t.id + '">' +
       t.label + '<span class="cat-count">' + n + '</span></button>';
   }).join('');
@@ -4348,7 +4386,7 @@ function populateDropdowns(){
     .map(c => '<option value="'+c.id+'">'+escapeHtml(c.name)+'</option>').join('');
 
   $('af_companyId').innerHTML    = '<option value="">Select company…</option>' + companyOptionsHtml;
-  $('assetCompanyFilter').innerHTML = '<option value="">All companies</option>' + companyOptionsHtml;
+  $('assetCompanyFilter').innerHTML = '<option value="">All companies</option>' + companyOptionsHtml + '<option value="__none__">No company</option>';
   $('ef_companyId').innerHTML    = '<option value="">— None —</option>' + companyOptionsHtml;
   $('svc_companyId').innerHTML   = '<option value="">— None —</option>' + companyOptionsHtml;
 
@@ -4825,6 +4863,7 @@ function updateAssetSortHeaders(){
 
 function renderAssets(){
   decorateAssets();
+  renderAssetCompanyTabs();
   renderAssetCatTabs();
   renderAssetVerifyTabs();
   const catTab = assetCatTabDef(assetCatTab);
@@ -4838,7 +4877,7 @@ function renderAssets(){
   let filtered = assets.filter(a=>{
     if(!catTab.match(a)) return false;
     if(!vTab.match(a)) return false;
-    if(companyFilter && a.companyId !== companyFilter) return false;
+    if(!assetCompanyMatch(a, companyFilter)) return false;
     if(categoryFilter && a.category !== categoryFilter) return false;
     if(assignedFilter && (a.assignedDisplayName || a.assignedUserName || '') !== assignedFilter) return false;
     if(warrantyFilter){
