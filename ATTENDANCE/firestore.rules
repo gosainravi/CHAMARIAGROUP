@@ -94,6 +94,10 @@ service cloud.firestore {
       allow get, list: if mine(resource.data.empId);
       allow create: if mine(request.resource.data.empId);
     }
+    match /att/main/attRegs/{id} {
+      allow get, list: if mine(resource.data.empId);
+      allow create: if mine(request.resource.data.empId) && request.resource.data.status == 'Pending';
+    }
     match /att/main/attLeaves/{id} {
       allow get, list: if mine(resource.data.empId);
       allow create: if mine(request.resource.data.empId) && request.resource.data.status == 'Pending';

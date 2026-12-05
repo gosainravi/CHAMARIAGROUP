@@ -23,7 +23,7 @@ function start() {
   const R = ["att", "main"];
   const TOP = ["employees", "offices", "notes", "devices", "syncLogs", "audit", "shifts", "accessPoints", "doorSchedules", "cards", "accessGroups"];
   const KEYED = { holidays: "date", leaveTypes: "code" };
-  const PER_EMP = { events: "attEvents", samples: "attSamples", leaves: "attLeaves" };
+  const PER_EMP = { events: "attEvents", samples: "attSamples", leaves: "attLeaves", regs: "attRegs" };
   const LOCAL_OF = Object.fromEntries(Object.entries(PER_EMP).map(([a, b]) => [b, a]));
   const PUBLIC = ["employees", "offices", "holidays", "leaveTypes", "shifts", "accessPoints", "doorSchedules", "accessGroups", "bindings"];
   const DEMO_DB = LocalServer.db;            // app defaults + built-in users/sites (used to seed an empty server)
@@ -143,7 +143,7 @@ function start() {
     S.adminSubs.forEach(u => u()); S.adminSubs = [];
     const since = Date.now() - 3 * 864e5;
     return Promise.all([
-      listen(C("attEvents"), S.adminSubs), listen(query(C("attSamples"), where("ts", ">=", since)), S.adminSubs), listen(C("attLeaves"), S.adminSubs),
+      listen(C("attEvents"), S.adminSubs), listen(query(C("attSamples"), where("ts", ">=", since)), S.adminSubs), listen(C("attLeaves"), S.adminSubs), listen(C("attRegs"), S.adminSubs),
       ...["notes", "devices", "syncLogs", "audit", "cards", "contacts", "lateRules", "userGroups"].map(c => listen(C(c), S.adminSubs))
     ]);
   }
