@@ -23,12 +23,13 @@ const wireSearch = m => m.querySelectorAll(".pq").forEach(q => q.oninput = () =>
 
 /* ---------- User groups, company-wise ---------- */
 function adUserGroups(p) {
+  if (syncCompanyGroups()) LocalServer.save();
   const G = userGroups(), companies = [...new Set(G.map(g => g.company || "—"))].sort();
   p.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">User groups</h2><button class="btn red sm" id="ugadd">Create user group</button></div>
-    <p class="muted small">Group users company-wise. Rules such as the late coming rule can then be set on a whole group.</p>
+    <p class="muted small">Every company named on a user gets its own group automatically ("All … users"). You can also make extra groups by hand. Rules such as the late coming rule can be set on a whole group.</p>
     ${G.length ? companies.map(c => `<h3 style="margin:18px 0 6px">${esc(c)}</h3><table class="tbl"><thead><tr><th>Group</th><th>Members</th><th>Late coming rule</th><th></th></tr></thead><tbody>
       ${G.filter(g => (g.company || "—") === c).map(g => `<tr><td><b>${esc(g.name)}</b></td><td>${(g.members || []).length} <small class="muted">${(g.members || []).slice(0, 4).map(empName).map(esc).join(", ")}${(g.members || []).length > 4 ? "…" : ""}</small></td>
-        <td>${esc(lateRules().filter(r => (r.groups || []).includes(g.id)).map(r => r.name).join(", ") || "—")}</td><td><button class="btn ghost sm" data-g="${esc(g.id)}">Edit</button></td></tr>`).join("")}</tbody></table>`).join("")
+        <td>${esc(lateRules().filter(r => (r.groups || []).includes(g.id)).map(r => r.name).join(", ") || "—")}</td><td>${g.auto ? `<span class="pill grey">Automatic</span>` : `<button class="btn ghost sm" data-g="${esc(g.id)}">Edit</button>`}</td></tr>`).join("")}</tbody></table>`).join("")
       : `<p class="muted" style="text-align:center;padding:24px">No user groups yet.</p>`}</div>`;
   $("#ugadd").onclick = () => ugForm({ name: "", company: API.db.settings.company || "Chamaria Group", members: [] }, true);
   p.querySelectorAll("[data-g]").forEach(b => b.onclick = () => ugForm(JSON.parse(JSON.stringify(G.find(g => g.id === b.dataset.g))), false));
@@ -56,6 +57,7 @@ function ugForm(g, isNew) {
 
 /* ---------- Late coming rules ---------- */
 function adLateRules(p) {
+  if (syncCompanyGroups()) LocalServer.save();
   const R = lateRules();
   p.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Late coming rules</h2><button class="btn red sm" id="lradd">Create rule</button></div>
     <p class="muted small">A rule applies only to the users and user groups it is set on. Users without a rule get no late allowance or penalty in reports.</p>
@@ -90,17 +92,33 @@ function lrForm(r, isNew) {
   $("#lrdel", m)?.addEventListener("click", () => { if (confirm("Delete this rule?")) { API.db.lateRules = lateRules().filter(x => x.id !== r.id); LocalServer.save(); m.remove(); route(); } });
 }
 
-/* one-time setup (Dec 2026): company-wise groups from each user's site, and the standard late rule on all of them */
+/* company-wise groups are automatic: every company named on a user gets a group with all its users */
+window.companyOf = e => (e?.company || "").trim() || (e?.office === "EVP" ? "Evolvepack" : (API.db.settings.company || "Chamaria Group"));
+window.companyList = () => [...new Set([API.db.settings.company || "Chamaria Group", "Evolvepack", ...API.db.employees.map(e => e.company).filter(Boolean)])];
+const coGroupId = c => "UG-" + c.replace(/\W/g, "").toUpperCase();
+window.syncCompanyGroups = (db = API.db) => {
+  const groups = (db.userGroups ||= []), cos = {};
+  db.employees.filter(e => e.status === "Active").forEach(e => { const c = companyOf(e); (cos[c] ||= []).push(e.id); });
+  let ch = false;
+  for (const [c, ids] of Object.entries(cos)) {
+    let g = groups.find(x => x.id === coGroupId(c));
+    if (!g) { groups.push(g = { id: coGroupId(c), company: c, name: "All " + c + " users", members: [], auto: true }); ch = true; }
+    if (!g.auto) { g.auto = true; ch = true; }
+    if (g.company !== c || g.name !== "All " + c + " users") { g.company = c; g.name = "All " + c + " users"; ch = true; }
+    if (JSON.stringify([...g.members].sort()) !== JSON.stringify([...ids].sort())) { g.members = ids; ch = true; }
+  }
+  const before = groups.length;
+  db.userGroups = groups.filter(g => !g.auto || cos[g.company]);
+  return ch || db.userGroups.length !== before;
+};
+/* one-time setup (Dec 2026): company on every user, company groups, and the standard late rule on all of them */
 window.seedLateRules = db => {
   if (db.settings.lateSeed) return;
-  const CO = { EVP: ["Evolvepack", "Chhata Plant"] }, groups = (db.userGroups ||= []);
-  db.employees.filter(e => e.status === "Active").forEach(e => {
-    const [company, name] = CO[e.office] || ["Chamaria Group", "Head Office"];
-    let g = groups.find(x => x.company === company && x.name === name);
-    if (!g) groups.push(g = { id: "UG-" + company.replace(/\W/g, "").toUpperCase(), company, name, members: [] });
-    if (!g.members.includes(e.id)) g.members.push(e.id);
-  });
-  (db.lateRules ||= []).push({ id: "LR-STD", ...LATE_RULE_DEFAULT, name: "Standard late coming rule", groups: groups.map(g => g.id), users: [] });
+  db.employees.forEach(e => { if (!e.company) e.company = companyOf(e); });
+  syncCompanyGroups(db);
+  (db.lateRules ||= []).push({ id: "LR-STD", ...LATE_RULE_DEFAULT, name: "Standard late coming rule", groups: db.userGroups.filter(g => g.auto).map(g => g.id), users: [] });
   db.settings.lateSeed = true;
 };
 if (!API.db.settings.lateSeed && !CLOUD) { seedLateRules(API.db); LocalServer.save(); }
+// a user saved with a company joins that company's group straight away
+{ const _save = API.saveEmployee; API.saveEmployee = function (...a) { const r = _save.apply(this, a); if (syncCompanyGroups()) LocalServer.save(); return r; }; }

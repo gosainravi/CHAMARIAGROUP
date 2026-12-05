@@ -92,6 +92,7 @@ function detailedDay(e, d) {
 }
 
 function detailedReport(from, to, emps) {
+  if (window.syncCompanyGroups && syncCompanyGroups()) LocalServer.save();
   const days = daysBetween(from, to), n = days.length;
   const type = n <= 7 ? "Weekly Detailed Attendance Report" : "Monthly Detailed Attendance Report";
   const emailOf = id => API.db.employees.find(x => x.id === id)?.email || "";

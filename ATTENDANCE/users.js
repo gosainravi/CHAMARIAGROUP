@@ -147,6 +147,7 @@ function userForm(e, isNew) {
         <div><label>Access expires on</label><input type="date" name="accessExpiry" value="${esc(e.accessExpiry || "")}"></div>
         <div><label>Reporting manager</label><select name="manager"><option value="">—</option>${D.employees.filter(x => x.id !== e.id && x.status === "Active").map(x => `<option value="${x.id}" ${x.id === e.manager ? "selected" : ""}>${esc(x.name)} (${esc(x.id)})</option>`).join("")}</select></div>
         <div><label>Joining date</label><input type="date" name="joinDate" value="${esc(e.joinDate || dayKey(Date.now()))}"></div>
+        <div><label>Company</label><select name="company" id="ucomp">${(window.companyList ? companyList() : []).map(c => `<option ${c === (e.company || (window.companyOf ? companyOf(e) : "")) ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="__new">+ Add new company…</option></select></div>
         <div><label>Department</label><input name="dept" value="${esc(e.dept || "")}"></div>
         <div><label>Designation</label><input name="designation" value="${esc(e.designation || "")}"></div>
         <div><label>Default shift</label><select name="shift">${D.shifts.map(s => `<option value="${s.id}" ${s.id === e.shift ? "selected" : ""}>${esc(s.name)} (${s.start}–${s.end})</option>`).join("")}</select></div>
@@ -176,6 +177,11 @@ function bindUserForm(p, e, isNew) {
     const img = new Image(); img.onload = () => { const c = document.createElement("canvas"), s = 160, k = Math.max(s / img.width, s / img.height); c.width = c.height = s; c.getContext("2d").drawImage(img, (s - img.width * k) / 2, (s - img.height * k) / 2, img.width * k, img.height * k); photo = c.toDataURL("image/jpeg", .8); $(".avup", p).firstElementChild.outerHTML = `<img src="${photo}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover">`; URL.revokeObjectURL(img.src); };
     img.src = URL.createObjectURL(f);
   };
+  $("#ucomp", p)?.addEventListener("change", ev => {
+    if (ev.target.value !== "__new") return;
+    const n = (prompt("New company name") || "").trim(); if (!n) { ev.target.selectedIndex = 0; return; }
+    const o = new Option(n, n, true, true); ev.target.add(o, ev.target.options.length - 1);
+  });
   $("#uf", p).onsubmit = ev => {
     ev.preventDefault();
     const fd = new FormData(ev.target), d = Object.fromEntries(fd); d.photo = photo || "";
