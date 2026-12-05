@@ -27,7 +27,7 @@ function viewLogin() {
   if (CLOUD) { app.innerHTML = `<div class="narrow"><div class="card"><h1>Sign in</h1><p class="muted">Loading…</p></div></div>`; return; }
   app.innerHTML = `<div class="narrow">
   <div class="card"><h1>Sign in</h1><p class="muted">Only registered Chamaria Group employees can mark attendance.</p>
-    <form id="f1"><label for="mob">Mobile number</label><input id="mob" inputmode="numeric" autocomplete="tel" placeholder="10-digit mobile" maxlength="14" required>
+    <form id="f1"><label for="mob">Mobile number</label><input id="mob" inputmode="numeric" autocomplete="tel" placeholder="98XXXXXXXX, 098… or +91 98…" maxlength="20" required>
     <div id="otpBox" hidden><label for="otp">OTP</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"></div>
     <div id="msg"></div>
     <button class="btn red block" id="go" style="margin-top:12px">Send OTP</button></form>
