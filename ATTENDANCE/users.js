@@ -323,7 +323,11 @@ route();
 /* ---------- built-in users: work on every phone (demo mode keeps data per browser) ----------
    The mobile number is stored only as SHA-256("cg-att:" + mobile), so it isn't readable in this public file. */
 const SEED_USERS = [
-  { id: "EVP-Plant-0001", name: "SHASHIKANT SINHA", mobileHash: "0af268767ddd2ccdcd449d3a42da08947528a99a570a7021c78a237a40a2b835", office: "EVP", role: "employee", empType: "Permanent", status: "Active" }
+  { id: "EVP-Plant-0001", name: "SHASHIKANT SINHA", mobileHash: "0af268767ddd2ccdcd449d3a42da08947528a99a570a7021c78a237a40a2b835", office: "EVP", role: "employee", empType: "Permanent", status: "Active" },
+  { id: "EVP-Plant-0002", name: "KIRAN PAL SINGH", mobileHash: "bf0f496c688f01fbca503ee180d59c183e460b9265aa14d818fd9392e8514f22", office: "EVP", role: "employee", empType: "Staff", dept: "EPL Chhata", status: "Active" },
+  { id: "EVP-Plant-0003", name: "MAYANK RASTOGI", mobileHash: "d29ac97a27dc1db114cd549c51d0d1ae8cce98cf4a30cde0b73a909a1106bf66", office: "EVP", role: "employee", empType: "Staff", dept: "EPL Chhata", status: "Active" },
+  { id: "EVP-Plant-0004", name: "RAMAGYA SINGH", mobileHash: "cf1eb3d46e8da9aed8daa759a82af79e530573f745a4a9ed356cc955f9821e2d", office: "EVP", role: "employee", empType: "Staff", dept: "EPL Chhata", status: "Active" },
+  { id: "EVP-Plant-0005", name: "SIKANDER CHOUDHARY", mobileHash: "db76494231d427e54d1f88cc075a38bf1483f46f1ca8ded4df555260c91b4ab8", office: "EVP", role: "employee", empType: "Staff", dept: "EPL Chhata", status: "Active" }
 ];
 function sha256(str) {
   const K = [], H = [], isP = n => { for (let f = 2; f * f <= n; f++) if (n % f === 0) return false; return true; }, fr = x => ((x - Math.floor(x)) * 4294967296) | 0;
