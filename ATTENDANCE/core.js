@@ -112,7 +112,7 @@ function summarise(events, untilTs) {
 /* ---------- Formatting ---------- */
 const pad = n => String(n).padStart(2, "0");
 const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const tm = ts => ts ? new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "—";
+const tm = ts => ts ? new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: !(typeof API !== "undefined" && API.db?.settings?.time24) }) : "—";
 const dur = ms => { if (!ms || ms < 0) return "0m"; const m = Math.round(ms / 60000); return (m >= 60 ? Math.floor(m / 60) + "h " : "") + (m % 60) + "m"; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 

@@ -38,16 +38,7 @@ adLeaves = function (p) {
       del.onclick = () => { const t = API.db.leaveTypes[btn.dataset.t]; if (API.db.leaves.some(l => l.type === t.code)) return alert("This leave type is used in leave records and cannot be deleted.");
         if (confirm(`Delete leave type ${t.name}?`)) { API.requireAdmin(); API.db.leaveTypes.splice(+btn.dataset.t, 1); syncLeaveTypes(); LocalServer.save(); route(); } };
       btn.after(del); });
-  } else {
-    const st = API.db.settings || {}, cyc = cycleOf(dayKey(Date.now()));
-    s.innerHTML = `<h3 style="margin-top:0">Leave cycle & policies</h3><table class="tbl"><tbody>
-      <tr><td>Leave cycle</td><td><b>April to March</b> (current: ${cyc.label})</td></tr>
-      <tr><td>Who approves</td><td>Admin / HR, and the employee's reporting manager</td></tr>
-      <tr><td>Apply for past dates</td><td>Allowed; admin can also add leave from Leave requests or the Weekly | Monthly view</td></tr>
-      <tr><td>Holidays & week-offs inside a leave</td><td>Counted as leave days</td></tr>
-      <tr><td>Carry forward</td><td>Set per leave type; applied by the End-of-cycle process</td></tr></tbody></table>
-      <p class="muted small">Per-employee quotas: User management → Edit.</p>`;
-  }
+  } else renderLeaveCycles(s);
 };
 Object.assign(ADMIN_PAGES, { holidays: p => { LV_TAB = "holidays"; adLeaves(p); }, leavepolicy: p => { LV_TAB = "setup"; adLeaves(p); } });
 if (/#\/admin/.test(location.hash)) try { route(); } catch (e) {}
