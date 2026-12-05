@@ -4,7 +4,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const app = $("#app");
 API.init();
-const CLOUD = !new URLSearchParams(location.search).has("demo");
+const CLOUD = new URLSearchParams(location.search).has("cloud");   // Firebase is off for now
 if (CLOUD) API.session = null;   // cloud.js signs people in with Google
 
 /* ---------- Router ---------- */
@@ -31,9 +31,23 @@ function viewLogin() {
     <div id="otpBox" hidden><label for="otp">OTP</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"></div>
     <div id="msg"></div>
     <button class="btn red block" id="go" style="margin-top:12px">Send OTP</button></form>
-    <div class="row" style="margin:14px 0 0"><button class="btn ghost block" id="g" disabled title="Needs the Firebase backend">Sign in with Google (after backend setup)</button></div>
   </div>
-  <div class="note"><b>Demo mode.</b> Data is kept in this browser and the OTP is shown on screen instead of being sent by SMS. Google sign-in, SMS OTP and true server-side validation switch on once the Firebase backend in <code>README.md</code> is connected. Try mobile <b>9999900000</b> (admin) or <b>9999900001</b> (employee).</div></div>`;
+  <div class="card"><h2>Admin sign in</h2>
+    <form id="fa">${API.adminSet() ? "" : `<div class="note" style="margin:0 0 10px">First time: choose the admin user name and password now.</div>`}
+    <label for="au">Admin user name</label><input id="au" autocomplete="username" value="${API.adminSet() ? "" : "admin"}" required>
+    <label for="ap">Password</label><input id="ap" type="password" autocomplete="${API.adminSet() ? "current-password" : "new-password"}" minlength="6" required>
+    ${API.adminSet() ? "" : `<label for="ap2">Confirm password</label><input id="ap2" type="password" autocomplete="new-password" minlength="6" required>`}
+    <div id="amsg"></div>
+    <button class="btn red block" style="margin-top:12px">${API.adminSet() ? "Sign in as Admin" : "Create admin login"}</button></form>
+  </div>
+  <div class="note"><b>Demo mode.</b> Data is kept in this browser and the OTP is shown on screen instead of being sent by SMS. Try mobile <b>9999900000</b> (admin) or <b>9999900001</b> (employee).</div></div>`;
+  $("#fa").onsubmit = async e => {
+    e.preventDefault(); const m = $("#amsg"); m.innerHTML = "";
+    try {
+      if (!API.adminSet()) { if ($("#ap").value !== $("#ap2").value) throw new Error("Passwords do not match."); await API.setAdminLogin($("#au").value, $("#ap").value); }
+      await API.adminLogin($("#au").value, $("#ap").value); location.hash = "#/admin"; route();
+    } catch (err) { m.innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+  };
   let sent = false;
   $("#f1").onsubmit = e => {
     e.preventDefault(); const msg = $("#msg"); msg.innerHTML = "";

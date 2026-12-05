@@ -151,7 +151,7 @@ const API = {
   session: null,
   init() { LocalServer.load(); try { this.session = JSON.parse(sessionStorage.getItem(KEY + "-s")); } catch {} },
   get db() { return LocalServer.db; },
-  me() { const e = this.session && this.db.employees.find(e => e.id === this.session.id); return e && (!e.device || e.device === deviceId()) ? e : null; },
+  me() { const e = this.session && this.db.employees.find(e => e.id === this.session.id); return e && (this.session.admin || !e.device || e.device === deviceId()) ? e : null; },
   officeOf(emp) { return this.db.offices.find(o => o.id === emp?.office) || null; },
 
   /* Auth. Demo: OTP is generated here and shown on screen. Production: Firebase Phone Auth / Google. */
@@ -179,6 +179,28 @@ const API = {
     this._otp = null;
     this.session = { id: emp.id, at: Date.now() }; sessionStorage.setItem(KEY + "-s", JSON.stringify(this.session));
     LocalServer.audit(emp.id, "login", "OTP"); LocalServer.save();
+    return emp;
+  },
+  /* Admin user name + password. Only a salted SHA-256 hash is stored. */
+  adminSet() { return !!this.db.settings.adminLogin; },
+  async _hash(salt, pw) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":" + pw)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); },
+  async setAdminLogin(user, pw) {
+    if (this.adminSet() && !isAdminRole(this.me()?.role)) throw new Error("Admins only.");
+    user = String(user).trim().toLowerCase(); if (!user) throw new Error("Enter a user name.");
+    if (String(pw).length < 6) throw new Error("Password must be at least 6 characters.");
+    const salt = uid() + uid();
+    this.db.settings.adminLogin = { user, salt, hash: await this._hash(salt, pw), at: Date.now() };
+    LocalServer.save();
+  },
+  async adminLogin(user, pw) {
+    const a = this.db.settings.adminLogin; if (!a) throw new Error("Admin login is not set up yet.");
+    this._aTries = (this._aTries || 0) + 1; if (this._aTries > 5) throw new Error("Too many attempts. Reload the page and try again.");
+    if (String(user).trim().toLowerCase() !== a.user || await this._hash(a.salt, pw) !== a.hash) throw new Error("Wrong user name or password.");
+    const emp = this.db.employees.find(e => e.role === "admin" && e.status === "Active");
+    if (!emp) throw new Error("No active admin employee found.");
+    this._aTries = 0;
+    this.session = { id: emp.id, at: Date.now(), admin: true }; sessionStorage.setItem(KEY + "-s", JSON.stringify(this.session));
+    LocalServer.audit(emp.id, "login", "admin password"); LocalServer.save();
     return emp;
   },
   logout() { this.session = null; sessionStorage.removeItem(KEY + "-s"); },

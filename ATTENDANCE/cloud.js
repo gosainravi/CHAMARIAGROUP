@@ -8,7 +8,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/fireba
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
 import { getFirestore, collection, doc, setDoc, deleteDoc, getDoc, onSnapshot, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
 
-const DEMO = new URLSearchParams(location.search).has("demo");
+const DEMO = !new URLSearchParams(location.search).has("cloud");   // off for now: ?cloud=1 turns Firebase on
 if (!DEMO) start();
 
 function start() {
