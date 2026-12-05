@@ -96,3 +96,30 @@ viewConsole = function () {
   };
   if (/#\/(admin\/leaves|console)/.test(location.hash)) try { route(); } catch (e) {}
 })();
+
+/* Brand theme from the group's identity: coral red + near-black + white, rotated-square (diamond) motif */
+(function () {
+  const dia = (fill1, fill2) => "url(\"data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='260' height='120' viewBox='0 0 260 120'><g transform='rotate(45 130 60)'><rect x='150' y='-40' width='46' height='46' fill='${fill1}'/><rect x='205' y='10' width='30' height='30' fill='${fill2}'/><rect x='120' y='40' width='22' height='22' fill='${fill2}'/><rect x='175' y='60' width='38' height='38' fill='${fill1}'/><rect x='240' y='-20' width='18' height='18' fill='${fill1}'/></g></svg>`) + "\")";
+  document.head.insertAdjacentHTML("beforeend", `<style id="theme-brand">
+:root{--red:#E2382B;--red-d:#C02A1F;--red-s:#FDECEA;--ink:#1A1A1A;--graph:#1A1A1A}
+.top{background:#1A1A1A ${dia("#E2382B", "#3A3A3A")} 62% center/auto 100% no-repeat;box-shadow:0 2px 0 #E2382B}
+@media (max-width:760px){.top{background-image:none}}
+.btn.red{background:#E2382B;box-shadow:none}.btn.red:hover{background:#C02A1F}
+.btn:not(.ghost):not(.red){background:#1A1A1A}
+.tabs a.on{box-shadow:inset 0 -2px 0 #E2382B,0 1px 3px rgba(0,0,0,.12)}
+.cx-hero{background:#1A1A1A ${dia("#E2382B", "#333")} right -30px center/auto 130% no-repeat;border-radius:18px;box-shadow:0 14px 30px -14px rgba(0,0,0,.6)}
+.cx-hero .av{border-radius:12px;background:#E2382B;border:0}
+.cx-chip{background:rgba(226,56,43,.22);color:#fff}
+.cx-tile .ki,.kpi .ki{border-radius:9px;transform:rotate(45deg)}.cx-tile .ki>*,.kpi .ki>*{transform:rotate(-45deg)}
+.cx-tile{border-top:3px solid transparent}.cx-tile:hover{border-top-color:#E2382B}
+.tile::before{background:#1A1A1A}.tile.hero{background:#1A1A1A}.tile.hero::before{background:#E2382B}
+.dbox span{background:#1A1A1A}.dbox b{color:#E2382B}
+.cal button.sel{background:#1A1A1A;box-shadow:0 0 0 3px #fff,0 0 0 5px #E2382B}
+.lbar i{background:#E2382B}
+.mc-bar a.on{color:#E2382B}
+.mhead::before{content:"";display:inline-block;width:8px;height:8px;background:#E2382B;transform:rotate(45deg);margin-right:8px;vertical-align:middle}
+</style>`);
+  // icons inside rotated tiles need a wrapper so the emoji stays upright
+  const fix = () => document.querySelectorAll(".cx-tile .ki,.kpi .ki").forEach(k => { if (!k.firstElementChild) k.innerHTML = `<i style="font-style:normal">${k.innerHTML}</i>`; });
+  new MutationObserver(fix).observe(document.getElementById("app") || document.body, { childList: true, subtree: true }); fix();
+})();
