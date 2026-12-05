@@ -27,7 +27,7 @@ function start() {
   const LOCAL_OF = Object.fromEntries(Object.entries(PER_EMP).map(([a, b]) => [b, a]));
   const PUBLIC = ["employees", "offices", "holidays", "leaveTypes", "shifts", "accessPoints", "doorSchedules", "accessGroups", "bindings"];
   const DEMO_DB = LocalServer.db;            // app defaults + built-in users/sites (used to seed an empty server)
-  const S = { uid: null, ready: false, admin: false, empId: null, adminAuth: null, bindings: {}, subs: [], empSubs: [], adminSubs: [], sent: new Map(), pending: Promise.resolve() };
+  const S = { uid: null, ready: false, admin: false, empId: null, adminAuth: null, bindings: {}, contacts: {}, subs: [], empSubs: [], adminSubs: [], sent: new Map(), pending: Promise.resolve() };
   window.CLOUD_STATE = S;
 
   /* ---------- helpers ---------- */
@@ -53,13 +53,15 @@ function start() {
       else if (Array.isArray(v)) v.forEach(it => out.set(`${k}/${keyOf(k, it)}`, it));
       else if (v && typeof v === "object") { const c = clean(v); if (k === "settings") delete c.adminLogin; out.set(`config/${k}`, c); }
     }
+    // full mobile numbers live in admin-only contacts/{empId}; the public employee record has only hash + last 4
+    db.employees.forEach(e => { if (/^\d{10}$/.test(e.mobile || "")) out.set(`contacts/${e.id}`, { empId: e.id, mobile: e.mobile }); });
     db.employees.forEach(e => { if (e.device && e.acc_single !== "0") out.set(`bindings/${e.id}`, { uid: e.device, at: e.deviceAt || Date.now() }); });
     return out;
   }
   const mayWrite = (path, obj) => {
     if (S.admin) return true;
     const me = S.empId;
-    return !!me && (path === `employees/${me}` || path === `bindings/${me}` || (/^att(Events|Samples|Leaves)\//.test(path) && obj?.empId === me) || /^(notes|audit)\//.test(path));
+    return !!me && (path === `employees/${me}` || path === `bindings/${me}` || path === `contacts/${me}` || (/^att(Events|Samples|Leaves)\//.test(path) && obj?.empId === me) || /^(notes|audit)\//.test(path));
   };
   async function flush() {
     if (!S.ready) return S.pending;
@@ -100,6 +102,12 @@ function start() {
         const d = c.doc.data(); if (id === "settings" && db.settings?.adminLogin) d.adminLogin = db.settings.adminLogin;
         db[id] = d; S.sent.set(path, stable(c.type === "removed" ? null : (() => { const x = clean(d); delete x.adminLogin; return x; })())); return;
       }
+      if (coll === "contacts") {
+        if (c.type === "removed") { delete S.contacts[id]; S.sent.delete(path); return; }
+        const d = c.doc.data(); S.contacts[id] = d.mobile; S.sent.set(path, stable(d));
+        const e = db.employees.find(x => x.id === id); if (e) e.mobile = d.mobile;
+        return;
+      }
       if (coll === "bindings") { if (c.type === "removed") delete S.bindings[id]; else S.bindings[id] = c.doc.data(); S.sent.set(path, stable(c.doc.data())); if (c.type === "removed") S.sent.delete(path); return; }
       if (LOCAL_OF[coll]) coll = LOCAL_OF[coll];
       const arr = db[coll] ||= [];
@@ -108,7 +116,7 @@ function start() {
       const d = c.doc.data();
       if (!KEYED[coll] && !d.id) d._k = id;
       S.sent.set(path, stable(d));
-      if (coll === "employees") { const old = i >= 0 ? arr[i] : null; if (old?.mobile && !d.mobile) d.mobile = old.mobile; }
+      if (coll === "employees") { const old = i >= 0 ? arr[i] : null; if (old?.mobile && !d.mobile) d.mobile = old.mobile; if (!d.mobile && S.contacts[id]) d.mobile = S.contacts[id]; }
       if (i >= 0) arr[i] = d; else arr.push(d);
     });
     for (const k of ["events", "samples", "audit", "notes"]) db[k]?.sort((a, b) => a.ts - b.ts);
@@ -136,7 +144,7 @@ function start() {
     const since = Date.now() - 3 * 864e5;
     return Promise.all([
       listen(C("attEvents"), S.adminSubs), listen(query(C("attSamples"), where("ts", ">=", since)), S.adminSubs), listen(C("attLeaves"), S.adminSubs),
-      ...["notes", "devices", "syncLogs", "audit", "cards"].map(c => listen(C(c), S.adminSubs))
+      ...["notes", "devices", "syncLogs", "audit", "cards", "contacts"].map(c => listen(C(c), S.adminSubs))
     ]);
   }
 

@@ -63,6 +63,14 @@ service cloud.firestore {
              .hasOnly(['device', 'deviceInfo', 'deviceAt', 'face', 'facePhoto', 'faceAt', 'photo', 'lastSeen', 'mobileHash', 'mobileLast4']);
     }
 
+    // full mobile number: Admin only (read/write via the generic block above); an employee may store
+    // their own number once it matches the hash Admin registered
+    match /att/main/contacts/{empId} {
+      allow create, update: if mine(empId) && request.resource.data.mobile is string
+        && hashing.sha256('cg-att:' + request.resource.data.mobile).toHexString().lower()
+           == get(attDoc('employees', empId)).data.mobileHash;
+    }
+
     // anyone signed in may leave notes and audit lines (e.g. a blocked sign-in)
     match /att/main/notes/{id} { allow create: if attSigned(); }
     match /att/main/audit/{id} { allow create: if attSigned(); }
