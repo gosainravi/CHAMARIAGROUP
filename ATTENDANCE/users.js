@@ -17,7 +17,7 @@ const ACC = [
 ];
 const acc = (e, k) => { const v = e?.["acc_" + k]; return v === undefined || v === "" ? ACC.find(a => a[0] === k)[3] : v === "1" || v === true; };
 // home site + other sites + sites reached through access groups (access.js)
-const sitesOf = e => [e?.office, ...String(e?.otherSites || "").split(",").map(s => s.trim()), ...(window.groupSitesOf ? groupSitesOf(e) : [])].filter((s, i, a) => s && a.indexOf(s) === i);
+const sitesOf = e => isAdminRole(e?.role) ? [e.office, ...API.db.offices.filter(o => o.active !== false).map(o => o.id)].filter((s, i, a) => s && a.indexOf(s) === i) : [e?.office, ...String(e?.otherSites || "").split(",").map(s => s.trim()), ...(window.groupSitesOf ? groupSitesOf(e) : [])].filter((s, i, a) => s && a.indexOf(s) === i);
 const signup = e => e.device || API.db.audit.some(a => a.actor === e.id && a.action === "login") ? "Complete" : "Pending";
 const nameOf = id => API.db.employees.find(e => e.id === id)?.name || "";
 
@@ -142,6 +142,8 @@ function userForm(e, isNew) {
         <div><label>Phone (+91)</label><input name="mobile" inputmode="numeric" maxlength="10" value="${esc(e.mobile || "")}" placeholder="10-digit mobile"></div>
         <div><label>Employee code*</label><input name="id" value="${esc(e.id || nextId())}" ${isNew ? "" : "readonly"} required></div>
         <div><label>Home site*</label><select name="office">${D.offices.map(o => `<option value="${o.id}" ${o.id === e.office ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></div>
+        <div style="grid-column:1/-1"><label>Allowed sites for attendance <small class="muted">(tick one or more; the home site is always allowed)</small></label>
+          <div class="row" style="gap:16px;flex-wrap:wrap">${D.offices.filter(o => o.active !== false).map(o => `<label class="rad"><input type="checkbox" name="sites" value="${o.id}" ${o.id === e.office || String(e.otherSites || "").split(",").includes(o.id) ? "checked" : ""}> ${esc(o.name)} <small class="muted">(${o.radius} m)</small></label>`).join("")}</div></div>
         <div><label>Access expires on</label><input type="date" name="accessExpiry" value="${esc(e.accessExpiry || "")}"></div>
         <div><label>Reporting manager</label><select name="manager"><option value="">—</option>${D.employees.filter(x => x.id !== e.id && x.status === "Active").map(x => `<option value="${x.id}" ${x.id === e.manager ? "selected" : ""}>${esc(x.name)} (${esc(x.id)})</option>`).join("")}</select></div>
         <div><label>Joining date</label><input type="date" name="joinDate" value="${esc(e.joinDate || dayKey(Date.now()))}"></div>
@@ -174,9 +176,10 @@ function bindUserForm(p, e, isNew) {
   };
   $("#uf", p).onsubmit = ev => {
     ev.preventDefault();
-    const d = Object.fromEntries(new FormData(ev.target)); d.photo = photo || "";
+    const fd = new FormData(ev.target), d = Object.fromEntries(fd); d.photo = photo || "";
+    d.otherSites = fd.getAll("sites").filter(x => x !== d.office).join(","); delete d.sites;
     if (d.email) d.email = d.email.trim().toLowerCase();
-    if (isNew) { d.createdAt = Date.now(); d.otherSites = ""; ACC.forEach(([k, , , def]) => { if (!("acc_" + k in d)) d["acc_" + k] = def ? "1" : "0"; }); }
+    if (isNew) { d.createdAt = Date.now(); ACC.forEach(([k, , , def]) => { if (!("acc_" + k in d)) d["acc_" + k] = def ? "1" : "0"; }); }
     try {
       API.saveEmployee(d, isNew);
       if (isNew) {
@@ -323,7 +326,7 @@ route();
 /* ---------- built-in users: work on every phone (demo mode keeps data per browser) ----------
    The mobile number is stored only as SHA-256("cg-att:" + mobile), so it isn't readable in this public file. */
 const SEED_USERS = [
-  { id: "123-CG", name: "Ravi Gosain", mobileHash: "c807199d5d0a3798d0a9158ddeba1c586546fed4e57b4071be42fae0f00902e4", office: "HO", otherSites: "EVP", role: "admin", empType: "Staff", designation: "Admin (all sites)", status: "Active" },
+  { id: "123-CG", name: "Ravi Gosain", mobileHash: "c807199d5d0a3798d0a9158ddeba1c586546fed4e57b4071be42fae0f00902e4", office: "HO", otherSites: "EVP,DH", role: "admin", empType: "Staff", designation: "Admin (all sites)", status: "Active" },
   { id: "EVP-Plant-0001", name: "SHASHIKANT SINHA", mobileHash: "0af268767ddd2ccdcd449d3a42da08947528a99a570a7021c78a237a40a2b835", office: "EVP", role: "employee", empType: "Permanent", status: "Active" },
   { id: "EVP-Plant-0002", name: "KIRAN PAL SINGH", mobileHash: "bf0f496c688f01fbca503ee180d59c183e460b9265aa14d818fd9392e8514f22", office: "EVP", role: "employee", empType: "Staff", dept: "EPL Chhata", status: "Active" },
   { id: "EVP-Plant-0003", name: "MAYANK RASTOGI", mobileHash: "d29ac97a27dc1db114cd549c51d0d1ae8cce98cf4a30cde0b73a909a1106bf66", office: "EVP", role: "employee", empType: "Staff", dept: "EPL Chhata", status: "Active" },

@@ -126,6 +126,8 @@ const LocalServer = {
     if (ho) { Object.assign(ho, { lat: 28.665528, lng: 77.158778, radius: 20, address: "28°39'55.9\"N 77°09'31.6\"E" }); this.save(); }
     // Evolvepack Chhata plant (added 2026-12-05): every browser gets the site once
     if (!this.db.offices.some(o => o.id === "EVP")) { this.db.offices.push({ id: "EVP", name: "Evolvepack Chhata Plant", address: "27°43'51.4\"N 77°31'47.6\"E", lat: 27.730944, lng: 77.529889, radius: 50, start: "09:30", end: "18:30", active: true }); this.save(); }
+    // Director Home (added 2026-12-05), 50 m
+    if (!this.db.offices.some(o => o.id === "DH")) { this.db.offices.push({ id: "DH", name: "Director Home", address: "28°40'07.3\"N 77°07'38.9\"E", lat: 28.668694, lng: 77.127472, radius: 50, start: "09:30", end: "18:30", active: true }); this.save(); }
     // plant radius 50 m (2026-12-05), once per browser so later admin edits stay
     const evp = this.db.offices.find(o => o.id === "EVP");
     if (evp && !this.db.settings.evp50) { evp.radius = 50; this.db.settings.evp50 = true; this.save(); }
@@ -295,7 +297,7 @@ const API = {
     if (!isNew) { const cur = this.db.employees.find(x => x.id === e.id); if (cur) e = { ...cur, ...e }; }   // partial updates keep the other fields
     e.mobile = String(e.mobile || "").replace(/\D/g, "").slice(-10);
     if (!e.id || !e.name) throw new Error("Employee ID and full name are required.");
-    if (e.acc_mobile !== "0" && e.mobile.length !== 10) throw new Error("A 10-digit mobile number is required when mobile access is on.");
+    if (e.acc_mobile !== "0" && e.mobile.length !== 10 && !(e.mobileHash && !e.mobile)) /* built-in users keep their number as a hash */ throw new Error("A 10-digit mobile number is required when mobile access is on.");
     const dupe = this.db.employees.find(x => x.id !== e.id && ((e.mobile && x.mobile === e.mobile) || (e.email && x.email?.toLowerCase() === e.email.toLowerCase())));
     if (dupe) throw new Error(`Mobile/Gmail already used by ${dupe.name}.`);
     const i = this.db.employees.findIndex(x => x.id === e.id);
