@@ -1,224 +1,242 @@
-/* Chamaria Group – Geo attendance: Firebase backend (project chamariagroup-hrms, free Spark plan).
-   Google sign-in. All data lives under Firestore att/main/<collection>/<doc>, so it never touches HRMS collections.
-   The app keeps working on its in-memory cache (API.db): this file loads the cache from Firestore,
-   keeps it live with listeners, and writes every change back when LocalServer.save() runs.
-   Security comes from firestore.rules (geo-fence, own-data only, append-only punches), not from this file.
-   Add ?demo=1 to the URL to use the old browser-only demo instead. */
+/* Chamaria Group – Geo attendance: shared server on Firebase (project chamariagroup-hrms, free Spark plan).
+   - Every phone signs in to Firebase anonymously; that anonymous ID is the phone's identity.
+   - Employees still sign in with mobile + on-screen OTP (testing). SMS OTP comes later.
+   - Phone binding is enforced by the server: bindings/{empId} = {uid} can be created once; only Admin deletes it.
+   - Admin panel needs the admin password: it creates adminSessions/{uid}, which the rules accept only with the right password hash.
+   - Mobile numbers never go to the server in plain text (only SHA-256 hash + last 4 digits).
+   All data lives under Firestore att/main/…, separate from HRMS. Rules: firestore.rules.
+   Turn on with ?cloud=1 (remembered on this phone); ?cloud=0 goes back to the browser-only demo. ?emu=1 uses local emulators. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
-import { getFirestore, collection, doc, setDoc, deleteDoc, getDoc, onSnapshot, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
+import { getAuth, signInAnonymously, onAuthStateChanged, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
+import { getFirestore, collection, collectionGroup, doc, setDoc, deleteDoc, getDoc, onSnapshot, query, where, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
 
-const DEMO = !new URLSearchParams(location.search).has("cloud");   // off for now: ?cloud=1 turns Firebase on
-if (!DEMO) start();
+if (typeof CLOUD !== "undefined" && CLOUD) start();
 
 function start() {
+  const Q = new URLSearchParams(location.search);
   const fb = initializeApp({
     apiKey: "AIzaSyC0kX55vgd_-rF3MYnr3IsfsPUlft2d2fQ", authDomain: "chamariagroup-hrms.firebaseapp.com", projectId: "chamariagroup-hrms",
     storageBucket: "chamariagroup-hrms.firebasestorage.app", messagingSenderId: "413213870536", appId: "1:413213870536:web:f05b25369befe2b23998fd"
   }, "attendance");
   const auth = getAuth(fb), fs = getFirestore(fb);
-  const P = (...p) => ["att", "main", ...p];
-  const RECORDS = ["employees", "offices", "events", "samples", "notes", "devices", "syncLogs", "audit", "leaves"]; // one doc per item
-  const KEYED = { holidays: "date", leaveTypes: "code" };                                                      // one doc per item, other key
-  const DEMO_DB = LocalServer.db;                // defaults built by core/console/features (settings, shifts, holidays…)
-  const state = { user: null, emp: null, err: "", ready: false, subs: [], sent: new Map(), pending: Promise.resolve(), failed: null };
+  if (Q.has("emu")) { connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true }); connectFirestoreEmulator(fs, "127.0.0.1", 8080); }
+  const R = ["att", "main"];
+  const TOP = ["employees", "offices", "notes", "devices", "syncLogs", "audit", "shifts", "accessPoints", "doorSchedules", "cards", "accessGroups"];
+  const KEYED = { holidays: "date", leaveTypes: "code" };
+  const PER_EMP = { events: "attEvents", samples: "attSamples", leaves: "attLeaves" };
+  const LOCAL_OF = Object.fromEntries(Object.entries(PER_EMP).map(([a, b]) => [b, a]));
+  const PUBLIC = ["employees", "offices", "holidays", "leaveTypes", "shifts", "accessPoints", "doorSchedules", "accessGroups", "bindings"];
+  const DEMO_DB = LocalServer.db;            // app defaults + built-in users/sites (used to seed an empty server)
+  const S = { uid: null, ready: false, admin: false, empId: null, adminAuth: null, bindings: {}, subs: [], empSubs: [], adminSubs: [], sent: new Map(), pending: Promise.resolve() };
+  window.CLOUD_STATE = S;
 
-  /* ---------- cache <-> docs ---------- */
+  /* ---------- helpers ---------- */
+  const stable = o => JSON.stringify(o, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v);
+  const clean = o => JSON.parse(JSON.stringify(o));
+  const D = () => LocalServer.db;
   const keyOf = (coll, it) => String(KEYED[coll] ? it[KEYED[coll]] : (it.id || (it._k ||= uid())));
-  const clean = o => JSON.parse(JSON.stringify(o));     // drop undefined, keep it Firestore-safe
-  function docsOf(db) {                                   // path -> plain object, for everything in the cache
+  const ref = path => doc(fs, ...R, ...path.split("/"));
+  window.deviceId = () => S.uid || "pending";   // this phone = its anonymous Firebase ID
+
+  function serverEmployee(e) {
+    const o = clean(e);
+    if (o.mobile) { o.mobileHash = sha256("cg-att:" + o.mobile); o.mobileLast4 = o.mobile.slice(-4); }
+    delete o.mobile;
+    return o;
+  }
+  function docsOf(db) {
     const out = new Map();
     for (const [k, v] of Object.entries(db)) {
-      if (Array.isArray(v)) v.forEach(it => out.set(`${k}/${keyOf(k, it)}`, it));
-      else if (v && typeof v === "object") out.set(`config/${k}`, v);
+      if (PER_EMP[k]) v.forEach(it => it.empId && out.set(`emp/${it.empId}/${PER_EMP[k]}/${keyOf(k, it)}`, it));
+      else if (k === "employees") v.forEach(e => out.set(`employees/${e.id}`, serverEmployee(e)));
+      else if (k === "offices") v.forEach(o => out.set(`offices/${o.id}`, { ...o, cosLat: Math.cos(o.lat * Math.PI / 180) }));
+      else if (Array.isArray(v)) v.forEach(it => out.set(`${k}/${keyOf(k, it)}`, it));
+      else if (v && typeof v === "object") { const c = clean(v); if (k === "settings") delete c.adminLogin; out.set(`config/${k}`, c); }
     }
-    // login lookup: users/<gmail> -> {empId, role}; only active employees with a Gmail ID
-    (db.employees || []).forEach(e => { const m = (e.email || "").trim().toLowerCase(); if (m && e.status === "Active") out.set(`users/${m}`, { empId: e.id, role: e.role || "employee" }); });
+    db.employees.forEach(e => { if (e.device && e.acc_single !== "0") out.set(`bindings/${e.id}`, { uid: e.device, at: e.deviceAt || Date.now() }); });
     return out;
   }
+  const mayWrite = path => {
+    if (S.admin) return !/^bindings\//.test(path) || true;
+    const me = S.empId;
+    return !!me && (path === `employees/${me}` || path === `bindings/${me}` || path.startsWith(`emp/${me}/`) || /^(notes|audit)\//.test(path));
+  };
   function flush() {
-    if (!state.ready) return state.pending;
-    const now = docsOf(LocalServer.db), jobs = [];
+    if (!S.ready) return S.pending;
+    const now = docsOf(D()), jobs = [];
     for (const [path, obj] of now) {
-      const j = JSON.stringify(obj);
-      if (state.sent.get(path) === j) continue;
-      state.sent.set(path, j);
-      jobs.push(setDoc(doc(fs, ...P(...path.split("/"))), clean(obj)).catch(e => { state.sent.delete(path); throw Object.assign(e, { path }); }));
+      const j = stable(obj);
+      if (S.sent.get(path) === j) continue;
+      S.sent.set(path, j);
+      if (!mayWrite(path)) continue;
+      jobs.push(setDoc(ref(path), clean(obj)).catch(e => { S.sent.delete(path); throw Object.assign(e, { path }); }));
     }
-    for (const path of [...state.sent.keys()]) if (!now.has(path)) {
-      state.sent.delete(path);
-      if (/^(events|samples|audit)\//.test(path)) continue;  // records are append-only; trimming the cache never deletes them
-      jobs.push(deleteDoc(doc(fs, ...P(...path.split("/")))).catch(e => { throw Object.assign(e, { path }); }));
+    for (const path of [...S.sent.keys()]) if (!now.has(path)) {
+      S.sent.delete(path);
+      if (!S.admin || /^(emp\/[^/]+\/(attEvents|attSamples)|audit)\//.test(path)) continue;   // punches and audit are never deleted
+      jobs.push(deleteDoc(ref(path)).catch(e => { throw Object.assign(e, { path }); }));
     }
-    const p = Promise.allSettled(jobs).then(rs => { const bad = rs.find(r => r.status === "rejected"); if (bad) { console.warn("Firestore write refused", bad.reason.path, bad.reason.message); throw bad.reason; } });
-    state.pending = p.catch(() => {});
+    const p = Promise.allSettled(jobs).then(rs => { const bad = rs.find(r => r.status === "rejected"); if (bad) { console.warn("server refused", bad.reason.path, bad.reason.message); throw bad.reason; } });
+    S.pending = p.catch(() => {});
     return p;
   }
   LocalServer.save = () => { flush().catch(() => {}); };
 
-  /* ---------- live listeners ---------- */
+  /* ---------- live data ---------- */
   let redrawT = 0;
-  function redrawSoon() {
-    clearTimeout(redrawT);
-    redrawT = setTimeout(() => {
-      const a = document.activeElement;
-      if (document.querySelector(".modal, .cam") || (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName))) return redrawSoon();
-      if (state.ready) route();
-    }, 1200);
-  }
-  function apply(coll, snap) {
-    const db = LocalServer.db;
-    if (coll === "config") {
-      snap.docChanges().forEach(c => { const k = c.doc.id; if (c.type === "removed") return; db[k] = c.doc.data(); state.sent.set(`config/${k}`, JSON.stringify(db[k])); });
-    } else {
+  const redrawSoon = () => { clearTimeout(redrawT); redrawT = setTimeout(() => { const a = document.activeElement; if (document.querySelector(".modal, .cam") || (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName))) return redrawSoon(); if (S.ready) route(); }, 900); };
+  function apply(snap) {
+    const db = D();
+    snap.docChanges().forEach(c => {
+      const parts = c.doc.ref.path.split("/").slice(2);       // drop att/main
+      const path = parts.join("/"), id = c.doc.id;
+      let coll = parts[0];
+      if (coll === "config") {
+        if (id === "adminAuth") { S.adminAuth = c.type === "removed" ? null : c.doc.data(); return; }
+        if (id === "bootstrap" || c.type === "removed") return;
+        const d = c.doc.data(); if (id === "settings" && db.settings?.adminLogin) d.adminLogin = db.settings.adminLogin;
+        db[id] = d; S.sent.set(path, stable(c.type === "removed" ? null : (() => { const x = clean(d); delete x.adminLogin; return x; })())); return;
+      }
+      if (coll === "bindings") { if (c.type === "removed") delete S.bindings[id]; else S.bindings[id] = c.doc.data(); S.sent.set(path, stable(c.doc.data())); if (c.type === "removed") S.sent.delete(path); return; }
+      if (coll === "emp") coll = LOCAL_OF[parts[2]];
       const arr = db[coll] ||= [];
-      snap.docChanges().forEach(c => {
-        const d = c.doc.data(), i = arr.findIndex(x => keyOf(coll, x) === c.doc.id);
-        if (c.type === "removed") { if (i >= 0) arr.splice(i, 1); state.sent.delete(`${coll}/${c.doc.id}`); return; }
-        if (!KEYED[coll] && !d.id) d._k = c.doc.id;
-        if (i >= 0) arr[i] = d; else arr.push(d);
-        state.sent.set(`${coll}/${c.doc.id}`, JSON.stringify(d));
-      });
-      if (coll === "events" || coll === "samples" || coll === "audit") arr.sort((a, b) => a.ts - b.ts);
-    }
-    if (coll === "employees" && state.emp) state.emp = db.employees.find(e => e.id === state.emp.id) || state.emp;
+      const i = arr.findIndex(x => keyOf(coll, x) === id);
+      if (c.type === "removed") { if (i >= 0) arr.splice(i, 1); S.sent.delete(path); return; }
+      const d = c.doc.data();
+      if (!KEYED[coll] && !d.id) d._k = id;
+      S.sent.set(path, stable(d));
+      if (coll === "employees") { const old = i >= 0 ? arr[i] : null; if (old?.mobile && !d.mobile) d.mobile = old.mobile; }
+      if (i >= 0) arr[i] = d; else arr.push(d);
+    });
+    for (const k of ["events", "samples", "audit", "notes"]) db[k]?.sort((a, b) => a.ts - b.ts);
     redrawSoon();
   }
-  function listen(coll, q) {
-    return new Promise(res => {
-      let first = true;
-      state.subs.push(onSnapshot(q, s => { apply(coll, s); if (first) { first = false; res(); } }, e => { console.warn("listen", coll, e.message); if (first) { first = false; res(); } }));
-    });
-  }
-  const C = name => collection(fs, ...P(name));
+  const listen = (q, bag = S.subs) => new Promise(res => { let first = true; bag.push(onSnapshot(q, s => { apply(s); if (first) { first = false; res(); } }, e => { console.warn("listen", e.message); if (first) { first = false; res(); } })); });
+  const C = name => collection(fs, ...R, name);
 
-  async function loadFor(emp) {
-    const admin = isAdminRole(emp.role), id = emp.id;
-    // empty cache with the app's default config, then fill it from the server
+  async function loadPublic() {
     const db = {};
-    for (const [k, v] of Object.entries(DEMO_DB)) db[k] = RECORDS.includes(k) ? [] : clean(v);
-    db.offices = []; db.holidays = []; db.leaveTypes = db.leaveTypes || [];
-    LocalServer.db = db; state.sent.clear();
-    const waits = [listen("config", C("config")), listen("offices", C("offices")), listen("holidays", C("holidays")), listen("leaveTypes", C("leaveTypes"))];
-    if (admin) for (const c of RECORDS.filter(c => c !== "offices")) waits.push(listen(c, C(c)));
-    else {
-      waits.push(listen("employees", query(C("employees"), where("email", "==", emp.email))));
-      waits.push(listen("employees", query(C("employees"), where("manager", "==", id))));
-      for (const c of ["events", "samples", "leaves"]) waits.push(listen(c, query(C(c), where("empId", "==", id))));
-      if (emp.role === "manager") {
-        // a manager also sees the team's punches and leaves
-        const team = (await getTeam(id)).slice(0, 30);
-        if (team.length) for (const c of ["events", "leaves"]) waits.push(listen(c, query(C(c), where("empId", "in", team))));
-      }
-    }
-    await Promise.all(waits);
-    if (!db.holidays.length) db.holidays = clean(DEMO_DB.holidays || []);   // first run: default holiday list
-    if (!db.leaveTypes.length) db.leaveTypes = clean(DEMO_DB.leaveTypes || []);
-    for (const k of ["settings", "roster", "remarks", "ot"]) if (!db[k] && DEMO_DB[k]) db[k] = clean(DEMO_DB[k]);
-    if (!db.shifts) db.shifts = clean(DEMO_DB.shifts || []);
-    // a non-admin only reads the config: mark it as already on the server so their phone never tries to write it
-    if (!admin) for (const [p, o] of docsOf(db)) if (!/^(employees|events|samples|leaves|notes|audit)\//.test(p)) state.sent.set(p, JSON.stringify(o));
-    state.ready = true;
-    if (admin) flush().catch(() => {});      // admin's first sign-in writes the default settings/holidays
+    for (const [k, v] of Object.entries(DEMO_DB)) db[k] = Array.isArray(v) ? [] : clean(v);
+    LocalServer.db = db; S.sent.clear();
+    await Promise.all([...PUBLIC.map(c => listen(C(c))), listen(C("config"))]);
+    // nothing on the server yet for a setting: use the app default locally (Admin's first sign-in writes them)
+    for (const [k, v] of Object.entries(DEMO_DB)) if (!Array.isArray(v) && !S.sent.has(`config/${k}`)) db[k] = clean(v);
+    for (const k of ["holidays", "leaveTypes", "shifts", "doorSchedules"]) if (!db[k].length) db[k] = clean(DEMO_DB[k] || []);
+    if (!S.admin) for (const [p, o] of docsOf(db)) if (!S.sent.has(p) && !/^(employees|bindings|emp|notes|audit)\//.test(p)) S.sent.set(p, stable(o));
   }
-  function getTeam(id) {
-    return new Promise(res => { const u = onSnapshot(query(C("employees"), where("manager", "==", id)), s => { u(); res(s.docs.map(d => d.id)); }, () => res([])); });
+  function empSubs(id) {
+    S.empSubs.forEach(u => u()); S.empSubs = [];
+    return Promise.all(Object.values(PER_EMP).map(n => listen(collection(fs, ...R, "emp", id, n), S.empSubs)));
+  }
+  function adminSubs() {
+    S.adminSubs.forEach(u => u()); S.adminSubs = [];
+    const since = Date.now() - 3 * 864e5;
+    return Promise.all([
+      listen(collectionGroup(fs, "attEvents"), S.adminSubs), listen(query(collectionGroup(fs, "attSamples"), where("ts", ">=", since)), S.adminSubs), listen(collectionGroup(fs, "attLeaves"), S.adminSubs),
+      ...["notes", "devices", "syncLogs", "audit", "cards"].map(c => listen(C(c), S.adminSubs))
+    ]);
+  }
+
+  /* ---------- first Admin sign-in: put the built-in sites, users and settings on the server ---------- */
+  function seedServer() {
+    const db = D();
+    for (const k of ["offices", "shifts", "accessPoints", "doorSchedules", "holidays", "leaveTypes"])
+      (DEMO_DB[k] || []).forEach(it => { if (!db[k].some(x => keyOf(k, x) === keyOf(k, it))) db[k].push(clean(it)); });
+    (window.SEED_USERS || []).forEach(s => { if (!db.employees.some(e => e.id === s.id)) db.employees.push({ ...clean(s), mobile: "", createdAt: Date.now(), shift: s.office === "EVP" ? "EVPG" : s.shift }); });
+    db.employees.forEach(e => { if (!e.mobile) delete e.mobile; });
+    for (const [k, v] of Object.entries(DEMO_DB)) if (!Array.isArray(v) && !S.sent.has(`config/${k}`)) db[k] = clean(v);
   }
 
   /* ---------- sign-in ---------- */
-  API.init = () => {};
-  API.me = function () { const e = state.emp && state.ready && LocalServer.db.employees.find(x => x.id === state.emp.id); return e && (!e.device || e.device === deviceId()) && e.status === "Active" ? e : null; };
-  API.logout = function () { state.subs.forEach(u => u()); state.subs = []; state.ready = false; state.emp = null; signOut(auth); };
-  API.requestOtp = API.verifyOtp = () => { throw new Error("Sign in with your Google (Gmail) account."); };
-
-  window.viewLogin = function () {
-    const u = state.user;
-    app.innerHTML = `<div class="narrow"><div class="card"><h1>Sign in</h1>
-      <p class="muted">Only registered Chamaria Group employees can mark attendance. Use the Gmail ID that HR has saved on your employee record.</p>
-      <div id="msg">${state.err ? `<div class="err">${esc(state.err)}</div>` : u && !state.ready ? `<div class="okm">Loading…</div>` : ""}</div>
-      ${u ? `<p class="muted">Signed in as <b>${esc(u.email)}</b></p><button class="btn ghost block" id="out">Use a different Google account</button>` : `<button class="btn red block" id="g">Sign in with Google</button>`}
-      <div id="boot"></div></div></div>`;
-    $("#g")?.addEventListener("click", async () => {
-      state.err = ""; const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" });
-      try { await signInWithPopup(auth, p); }
-      catch (e) { if (/popup-blocked|operation-not-supported/.test(e.code)) return signInWithRedirect(auth, p); $("#msg").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
-    });
-    $("#out")?.addEventListener("click", () => { state.err = ""; API.logout(); });
-    if (state.offerBoot) bootOffer();
+  const _otp = API.verifyOtp;
+  API.verifyOtp = function (m, c) {
+    const mob = String(m).replace(/\D/g, "").slice(-10), e = D().employees.find(x => x.mobile === mob);
+    const b = e && S.bindings[e.id];
+    if (e && b && b.uid !== S.uid && e.acc_single !== "0") {
+      LocalServer.audit(e.id, "login-blocked", "other phone"); LocalServer.notify("SPOOF", e.id, `${e.name}: sign-in attempt from a different phone was blocked`);
+      S.empId = e.id; flush().catch(() => {}); S.empId = null;
+      throw new Error("This account is linked to another phone. Only the registered phone can sign in. Ask Admin to reset your phone if you changed it.");
+    }
+    const r = _otp.call(API, m, c);
+    S.empId = r.id; empSubs(r.id); flush().catch(() => {});
+    return r;
   };
-
-  /* First ever sign-in, before any admin exists: that person can set the portal up and becomes Admin. */
-  function bootOffer() {
-    $("#boot").innerHTML = `<div class="note" style="margin-top:14px"><b>No admin is set up yet.</b> You can set up the attendance portal now. You become its Admin, then you add employees with their Gmail IDs.</div><button class="btn red block" id="bootGo">Set up the portal as Admin</button>`;
-    $("#bootGo").onclick = async () => {
-      const u = state.user, mail = u.email.toLowerCase();
-      try {
-        const b = writeBatch(fs);
-        b.set(doc(fs, ...P("users", mail)), { empId: "CG001", role: "admin" });
-        b.set(doc(fs, ...P("config", "bootstrap")), { by: mail, at: Date.now() });
-        await b.commit();
-        const ho = DEMO_DB.offices.find(o => o.id === "HO") || DEMO_DB.offices[0];
-        await setDoc(doc(fs, ...P("offices", ho.id)), clean({ ...ho, cosLat: Math.cos(ho.lat * Math.PI / 180) }));
-        await setDoc(doc(fs, ...P("employees", "CG001")), { id: "CG001", name: u.displayName || "Admin", mobile: "", email: mail, dept: "", designation: "Admin", manager: "", office: ho.id, status: "Active", role: "admin", bioId: "" });
-        state.offerBoot = false; signedIn(u);
-      } catch (e) { $("#boot").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
-    };
-  }
-
-  async function signedIn(u) {
-    state.err = ""; const mail = u.email.toLowerCase();
-    let link;
-    try { link = await getDoc(doc(fs, ...P("users", mail))); }
-    catch (e) { state.err = "Could not reach the attendance server: " + e.message; return route(); }
-    if (!link.exists()) {
-      const boot = await getDoc(doc(fs, ...P("config", "bootstrap"))).catch(() => null);
-      state.offerBoot = boot && !boot.exists();
-      state.err = state.offerBoot ? "" : `${u.email} is not registered. Ask HR/Admin to add this Gmail ID to your employee record.`;
-      return route();
+  API.adminSet = () => !!S.adminAuth;
+  API.setAdminLogin = async function (user, pw) {
+    if (S.adminAuth && !S.admin) throw new Error("Admins only.");
+    user = String(user).trim().toLowerCase(); if (!user) throw new Error("Enter a user name.");
+    if (String(pw).length < 6) throw new Error("Password must be at least 6 characters.");
+    const salt = uid() + uid(), h = await API._hash(salt, pw);
+    await setDoc(ref("config/adminAuth"), { user, salt, check: sha256(h), at: Date.now() });
+    S.adminAuth = { user, salt, check: sha256(h) };
+  };
+  API.adminLogin = async function (user, pw) {
+    const a = S.adminAuth; if (!a) throw new Error("Admin login is not set up yet.");
+    this._aTries = (this._aTries || 0) + 1; if (this._aTries > 5) throw new Error("Too many attempts. Reload the page and try again.");
+    const h = await API._hash(a.salt, pw);
+    if (String(user).trim().toLowerCase() !== a.user || sha256(h) !== a.check) throw new Error("Wrong user name or password.");
+    await setDoc(ref(`adminSessions/${S.uid}`), { h, at: Date.now() });
+    this._aTries = 0; S.admin = true;
+    await adminSubs(); seedServer();
+    const cur = this.session && D().employees.find(e => e.id === this.session.id && isAdminRole(e.role));
+    const emp = cur || D().employees.find(e => e.id === "123-CG") || D().employees.find(e => e.role === "admin" && e.status === "Active");
+    if (!emp) throw new Error("No active admin employee found.");
+    this.session = { id: emp.id, at: Date.now(), admin: true }; sessionStorage.setItem(KEY + "-s", JSON.stringify(this.session));
+    S.empId = emp.id;
+    LocalServer.audit(emp.id, "login", "admin password"); await flush().catch(() => {});
+    return emp;
+  };
+  const _logout = API.logout.bind(API);
+  API.logout = function () {
+    if (S.admin && S.uid) deleteDoc(ref(`adminSessions/${S.uid}`)).catch(() => {});
+    S.admin = false; S.empId = null; S.empSubs.forEach(u => u()); S.adminSubs.forEach(u => u()); S.empSubs = []; S.adminSubs = [];
+    _logout();
+  };
+  // admin pages need the admin password on this phone (a mobile OTP alone doesn't open them)
+  const _route = route;
+  window.route = function () {
+    if (!S.ready) { cleanup.forEach(f => f()); cleanup = []; return viewLogin(); }
+    if (location.hash.startsWith("#/admin") && API.me() && isAdminRole(API.me().role) && !S.admin) {
+      cleanup.forEach(f => f()); cleanup = [];
+      app.innerHTML = `<div class="narrow"><div class="card"><h1>Admin password</h1><p class="muted">Enter the admin password once on this phone to open the admin panel.</p>
+        <form id="ap1"><label>Admin user name</label><input id="au1" autocomplete="username" required><label>Password</label><input id="ap1p" type="password" autocomplete="current-password" required><div id="am1"></div>
+        <button class="btn red block" style="margin-top:12px">Open admin panel</button></form><p><a href="#/">Back to my attendance</a></p></div></div>`;
+      $("#ap1").onsubmit = async e => { e.preventDefault(); try { await API.adminLogin($("#au1").value, $("#ap1p").value); route(); } catch (err) { $("#am1").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
+      return;
     }
-    const empSnap = await getDoc(doc(fs, ...P("employees", link.data().empId))).catch(() => null);
-    const emp = empSnap?.exists() ? empSnap.data() : null;
-    if (!emp || emp.status !== "Active") { state.err = "Your account is deactivated. Contact Admin."; return route(); }
-    if (emp.accessExpiry && dayKey(Date.now()) > emp.accessExpiry) { state.err = "Your access expired on " + fmtDay(emp.accessExpiry) + ". Contact Admin."; return route(); }
-    state.emp = emp;
-    await loadFor(emp);
-    const me = LocalServer.db.employees.find(x => x.id === emp.id) || emp;
-    // one phone per employee: link on first sign-in, refuse any other phone until Admin resets it
-    const dev = deviceId();
-    if (me.device && me.device !== dev) {
-      LocalServer.audit(me.id, "login-blocked", "other phone"); LocalServer.notify("SPOOF", me.id, `${me.name}: sign-in attempt from a different phone was blocked`); await flush().catch(() => {});
-      API.logout(); state.err = "This account is linked to another phone. Only the registered phone can sign in. Ask Admin to reset your phone if you changed it.";
-      return route();
-    }
-    if (!me.device) { me.device = dev; me.deviceInfo = navigator.userAgent.slice(0, 160); me.deviceAt = Date.now(); LocalServer.audit(me.id, "device-bound", me.deviceInfo); }
-    LocalServer.audit(me.id, "login", "Google"); await flush().catch(() => {});
-    if (typeof syncTeamTab === "function") syncTeamTab();
-    route();
-  }
-  onAuthStateChanged(auth, u => {
-    state.user = u;
-    if (u) { route(); signedIn(u); }
-    else { state.subs.forEach(f => f()); state.subs = []; state.ready = false; state.emp = null; route(); }
-  });
+    return _route();
+  };
+  removeEventListener("hashchange", _route); addEventListener("hashchange", () => window.route());
 
-  /* ---------- writes that must reach the server before the screen says "done" ---------- */
-  const _punch = API.punch.bind(API);
+  // punches must reach the server before the screen says "done"
+  const _punch = API.punch;
   API.punch = async function (type, o) {
-    const ev = _punch(type, o);
+    const ev = await _punch.call(API, type, o);
     try { await flush(); }
     catch (e) {
-      LocalServer.db.events = LocalServer.db.events.filter(x => x !== ev);
-      throw new Error(/permission/i.test(e.message) ? "The server refused this punch (outside the office radius, or not allowed). Attendance not marked." : "Could not reach the server, attendance not marked: " + e.message);
+      D().events = D().events.filter(x => x !== ev);
+      throw new Error(/permission/i.test(e.message) ? "The server refused this attendance (outside the site radius, poor GPS, or this phone is not the registered one)." : "Could not reach the server, attendance not marked: " + e.message);
     }
     return ev;
   };
-  // offices carry cos(latitude) so the security rules can check the radius without trigonometry
-  const _office = API.saveOffice.bind(API);
-  API.saveOffice = function (o) { o.cosLat = Math.cos(o.lat * Math.PI / 180); return _office(o); };
-  // Gmail IDs are matched in lower case
-  const _emp = API.saveEmployee.bind(API);
-  API.saveEmployee = function (e, isNew) { if (e.email) e.email = String(e.email).trim().toLowerCase(); return _emp(e, isNew); };
 
-  document.documentElement.classList.add("cloud");
+  /* ---------- boot ---------- */
+  onAuthStateChanged(auth, async u => {
+    if (!u) { signInAnonymously(auth).catch(e => { app.innerHTML = `<div class="narrow"><div class="card"><h1>Server not reachable</h1><div class="err">${esc(e.message)}</div><p class="muted">Turn on Anonymous sign-in in the Firebase console, or open the page with ?cloud=0 for the offline demo.</p></div></div>`; }); return; }
+    if (S.uid === u.uid && S.ready) return;
+    S.uid = u.uid;
+    await loadPublic();
+    S.ready = true; window.cloudReady = true;
+    const sess = API.session, me = sess && D().employees.find(e => e.id === sess.id);
+    if (me) {
+      S.empId = me.id;
+      const adm = await getDoc(ref(`adminSessions/${u.uid}`)).catch(() => null);
+      if (adm?.exists()) { S.admin = true; await adminSubs(); seedServer(); flush().catch(() => {}); }
+      else if (S.bindings[me.id]?.uid === u.uid || me.acc_single === "0") await empSubs(me.id);
+      else { API.session = null; sessionStorage.removeItem(KEY + "-s"); S.empId = null; }
+    }
+    if (typeof syncTeamTab === "function") syncTeamTab();
+    route();
+  });
   route();
 }

@@ -1,70 +1,96 @@
-// Geo attendance rules: paste the "match /att/main/..." block INSIDE the existing
+// Geo attendance rules (Anonymous sign-in + screen OTP + server phone binding).
+// Paste ONLY the "match /att/main/{document=**} ... " blocks INSIDE the existing
 // "match /databases/{database}/documents { ... }" of the chamariagroup-hrms rules.
 // Do not replace the whole ruleset, because HRMS rules live in the same file.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    match /att/main/{coll}/{id} {
-      function mail() { return request.auth.token.email.lower(); }
-      function link() { return get(/databases/$(database)/documents/att/main/users/$(mail())).data; }
-      function linked() { return request.auth != null && exists(/databases/$(database)/documents/att/main/users/$(mail())); }
-      function admin() { return linked() && link().role in ['admin', 'hr']; }
-      function mine(d) { return linked() && d.empId == link().empId; }
-      function meEmp() { return get(/databases/$(database)/documents/att/main/employees/$(link().empId)).data; }
-
-      // geo-fence: equirectangular distance in metres, using the office's stored cos(latitude)
-      function insideOffice(d) {
-        let o = get(/databases/$(database)/documents/att/main/offices/$(d.office)).data;
-        let dx = (d.lng - o.lng) * o.cosLat * 111320.0;
-        let dy = (d.lat - o.lat) * 110540.0;
-        return dx * dx + dy * dy <= o.radius * o.radius;
-      }
-      function goodPunch(d) {
-        return d.kind == d.type && d.kind in ['IN', 'OUT']
-          && d.office == meEmp().office
-          && d.accuracy is number && d.accuracy > 0 && d.accuracy <= 20
-          && d.ts is number && d.ts > request.time.toMillis() - 300000 && d.ts < request.time.toMillis() + 120000
-          && insideOffice(d);
-      }
-
-      // ---- read ----
-      allow read: if admin()
-        || (linked() && coll in ['offices', 'config', 'holidays', 'leaveTypes'])
-        || (coll == 'users' && request.auth != null && id == mail())
-        || (coll == 'config' && id == 'bootstrap' && request.auth != null)
-        || (coll == 'employees' && linked() && (resource.data.email == mail() || resource.data.manager == link().empId))
-        || (coll in ['events', 'samples', 'leaves'] && (mine(resource.data)
-              || (linked() && link().role == 'manager'
-                  && get(/databases/$(database)/documents/att/main/employees/$(resource.data.empId)).data.manager == link().empId)));
-
-      // ---- write ----
-      allow write: if admin();
-
-      // first-ever setup: the first signed-in person becomes Admin, once
-      allow create: if coll == 'users' && request.auth != null && id == mail()
-        && request.resource.data.role == 'admin'
-        && !exists(/databases/$(database)/documents/att/main/config/bootstrap)
-        && existsAfter(/databases/$(database)/documents/att/main/config/bootstrap);
-      allow create: if coll == 'config' && id == 'bootstrap' && request.auth != null
-        && !exists(/databases/$(database)/documents/att/main/config/bootstrap)
-        && getAfter(/databases/$(database)/documents/att/main/users/$(mail())).data.role == 'admin';
-
-      // employee: punches and tracking events, append-only; IN/OUT must be inside the office radius
-      allow create: if coll == 'events' && mine(request.resource.data) && request.resource.data.source == 'geo'
-        && (request.resource.data.kind in ['EXIT', 'ENTRY', 'GAP_START', 'GAP_END'] || goodPunch(request.resource.data));
-      // photo retention: an employee may only clear the photo on their own earlier check-out
-      allow update: if coll == 'events' && mine(resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo', 'photoReplaced'])
-        && request.resource.data.photo == null;
-      allow create: if coll == 'samples' && mine(request.resource.data);
-      allow create: if coll == 'leaves' && mine(request.resource.data) && request.resource.data.status == 'Pending';
-      allow create: if coll in ['notes', 'audit'] && linked();
-      // own employee record: link the phone and enrol the face once; Admin resets them
-      allow update: if coll == 'employees' && linked() && id == link().empId
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['device', 'deviceInfo', 'deviceAt', 'face', 'facePhoto', 'faceAt'])
-        && (!('device' in request.resource.data.diff(resource.data).affectedKeys()) || !('device' in resource.data))
-        && (!('face' in request.resource.data.diff(resource.data).affectedKeys()) || !('face' in resource.data));
+    function attDoc(p) { return /databases/$(database)/documents/att/main/$(p); }
+    function signedIn() { return request.auth != null; }
+    function attAdmin() {
+      return signedIn() && exists(attDoc('adminSessions/' + request.auth.uid));
     }
+    function mine(empId) {
+      return signedIn() && exists(attDoc('bindings/' + empId))
+        && get(attDoc('bindings/' + empId)).data.uid == request.auth.uid;
+    }
+    function insideOffice(d) {
+      let o = get(attDoc('offices/' + d.office)).data;
+      let dx = (d.lng - o.lng) * o.cosLat * 111320.0;
+      let dy = (d.lat - o.lat) * 110540.0;
+      return dx * dx + dy * dy <= o.radius * o.radius;
+    }
+    function goodPunch(d) {
+      return d.accuracy is number && d.accuracy > 0 && d.accuracy <= 20
+        && d.ts is number && d.ts > request.time.toMillis() - 300000 && d.ts < request.time.toMillis() + 120000
+        && exists(attDoc('offices/' + d.office)) && insideOffice(d);
+    }
+
+    // ---- shared lists: any phone of the app may read; only Admin writes ----
+    match /att/main/{coll}/{id} {
+      allow read: if signedIn() && coll in ['employees', 'offices', 'config', 'holidays', 'leaveTypes', 'shifts',
+                                              'accessPoints', 'doorSchedules', 'accessGroups', 'bindings'];
+      allow read, write: if attAdmin() && !(coll in ['adminSessions', 'bindings', 'config']);
+      allow read: if attAdmin();
+    }
+
+    // admin password check: the stored "check" is sha256(h); a session is accepted only with the right h
+    match /att/main/config/{id} {
+      allow write: if attAdmin() && id != 'adminAuth';
+      allow write: if id == 'adminAuth' && signedIn() && (attAdmin() || !exists(attDoc('config/adminAuth')));
+    }
+    match /att/main/adminSessions/{uid} {
+      allow get: if signedIn() && uid == request.auth.uid;
+      allow create, update: if signedIn() && uid == request.auth.uid
+        && request.resource.data.h is string
+        && hashing.sha256(request.resource.data.h).toHexString().lower() == get(attDoc('config/adminAuth')).data.check;
+      allow delete: if signedIn() && uid == request.auth.uid;
+    }
+
+    // phone binding: an employee's first sign-in links the phone once; only Admin removes it
+    match /att/main/bindings/{empId} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && exists(attDoc('employees/' + empId));
+      allow update: if mine(empId) && request.resource.data.uid == request.auth.uid;
+      allow delete, create, update: if attAdmin();
+    }
+
+    // own employee record: only phone / face enrolment fields
+    match /att/main/employees/{empId} {
+      allow update: if mine(empId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['device', 'deviceInfo', 'deviceAt', 'face', 'facePhoto', 'faceAt', 'photo', 'lastSeen']);
+    }
+
+    // anyone signed in may leave notes and audit lines (e.g. a blocked sign-in)
+    match /att/main/notes/{id} { allow create: if signedIn(); }
+    match /att/main/audit/{id} { allow create: if signedIn(); }
+
+    // per-employee records
+    match /att/main/emp/{empId}/attEvents/{id} {
+      allow read: if mine(empId) || attAdmin();
+      allow create: if attAdmin() || (mine(empId) && request.resource.data.empId == empId
+        && (request.resource.data.kind in ['EXIT', 'ENTRY', 'GAP_START', 'GAP_END']
+            || (request.resource.data.kind in ['IN', 'OUT'] && goodPunch(request.resource.data))));
+      allow update: if attAdmin() || (mine(empId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo', 'photoReplaced'])
+        && request.resource.data.photo == null);
+      allow delete: if attAdmin();
+    }
+    match /att/main/emp/{empId}/attSamples/{id} {
+      allow read: if mine(empId) || attAdmin();
+      allow create: if attAdmin() || (mine(empId) && request.resource.data.empId == empId);
+      allow delete: if attAdmin();
+    }
+    match /att/main/emp/{empId}/attLeaves/{id} {
+      allow read: if mine(empId) || attAdmin();
+      allow create: if attAdmin() || (mine(empId) && request.resource.data.empId == empId && request.resource.data.status == 'Pending');
+      allow update, delete: if attAdmin();
+    }
+    // Admin reads all employees' records (collection-group queries)
+    match /{path=**}/attEvents/{id} { allow read: if attAdmin(); }
+    match /{path=**}/attSamples/{id} { allow read: if attAdmin(); }
+    match /{path=**}/attLeaves/{id} { allow read: if attAdmin(); }
   }
 }

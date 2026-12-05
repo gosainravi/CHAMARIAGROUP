@@ -112,19 +112,20 @@ function viewEmployee() {
       </div>
       <div class="card" style="text-align:center">
         <div class="pill ${checkedIn ? "ok" : s.firstIn ? "grey" : "warn"}" style="margin-bottom:10px">${checkedIn ? "CHECKED IN" : s.firstIn ? "CHECKED OUT" : "NOT CHECKED IN"}</div>
-        ${doneIn && !checkedIn ? `<div class="muted small">Last check-out ${tm(s.lastOut)}. You can check out again until the day ends — the last check-out counts.</div>` : ""}
+        ${doneIn && !checkedIn ? `<div class="muted small">Checked out at ${tm(s.lastOut)}. Came back? Tap CHECK IN again. Day = first check-in to last check-out.</div>` : ""}
         ${checkedIn ? `<div class="stat" id="live">${dur(Date.now() - s.firstIn)}</div><div class="muted small">since check-in at ${tm(s.firstIn)}</div>` : ""}
-        <button class="btn ${doneIn ? "" : "red"} block big" id="punch" style="margin-top:14px" ${office ? "" : "disabled"}>${doneIn ? "CHECK OUT" : "CHECK IN"}</button>
+        <button class="btn ${checkedIn ? "" : "red"} block big" id="punch" style="margin-top:14px" ${office ? "" : "disabled"}>${checkedIn ? "CHECK OUT" : "CHECK IN"}</button>
         <div id="pmsg"></div>
       </div>
       ${s.firstIn ? `<div class="card"><h2>Today</h2><div class="grid2">
         <div class="kv"><span>First check-in</span><b>${tm(s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${tm(s.lastOut)}</b></div>
-        <div class="kv"><span>Out of office (for information)</span><b>${dur(s.outside)}</b></div><div class="kv"><span>Times left office</span><b>${s.exits}</b></div></div>
+        <div class="kv"><span>Day (first in → last out)</span><b>${dur(s.span)}</b></div><div class="kv"><span>Actually worked (all IN→OUT)</span><b>${dur(s.worked)}</b></div>
+        <div class="kv"><span>Check-ins today</span><b>${s.pairs}</b></div><div class="kv"><span>Out of office (for information)</span><b>${dur(s.outside)}</b></div><div class="kv"><span>Times left office</span><b>${s.exits}</b></div></div>
         <div class="photos" style="margin-top:12px">${inEv?.photo ? `<figure><img src="${inEv.photo}" alt="Check-in photo"><figcaption>Check-in ${tm(inEv.ts)}</figcaption></figure>` : ""}${outEv?.photo ? `<figure><img src="${outEv.photo}" alt="Check-out photo"><figcaption>Check-out ${tm(outEv.ts)}</figcaption></figure>` : ""}</div>
         <h3 style="margin-top:14px">Activity</h3>${timeline(evs, true)}</div>` : ""}
       ${historyCard(me.id)}
     </div>`;
-    $("#punch").onclick = () => doPunch(doneIn ? "OUT" : "IN");
+    $("#punch").onclick = () => doPunch(checkedIn ? "OUT" : "IN");
   };
   startGeo(draw); draw();
   const iv = setInterval(() => { if (!$("#cam")) draw(); }, 15000); cleanup.push(() => clearInterval(iv));

@@ -63,9 +63,10 @@ function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, ph
   const flags = spoofFlags(fix, prevFix);
   if (flags.some(x => x.startsWith("Impossible"))) return { ok: false, dist, flags, reason: "Location looks spoofed and was rejected: " + flags.join("; ") };
   if (!photo || !/^data:image\/jpeg;base64,/.test(photo) || photo.length < 4000) return { ok: false, dist, reason: "A live camera photo is required." };
-  // one check-in per day; after it, only check-outs until the day ends (the last one counts)
-  if (type === "IN" && inToday) return { ok: false, dist, reason: "You have already checked in today. Only check-out is allowed until the day ends." };
-  if (type === "OUT" && !inToday) return { ok: false, dist, reason: "You can't check out without checking in today." };
+  // IN and OUT alternate; any number of pairs per day. Day = first check-in to last check-out.
+  const isIn = !!lastPunch && lastPunch.type === "IN" && lastPunch.day === dayKey(now);
+  if (type === "IN" && isIn) return { ok: false, dist, reason: "You are already checked in. Check out first." };
+  if (type === "OUT" && !isIn) return { ok: false, dist, reason: inToday ? "You are already checked out. Check in again first." : "You can't check out without checking in today." };
   if (lastPunch && now - lastPunch.ts < 60000) return { ok: false, dist, reason: "Duplicate punch blocked — wait a minute." };
   return { ok: true, dist, flags };
 }
@@ -76,6 +77,10 @@ function summarise(events, untilTs) {
   const ev = [...events].sort((a, b) => a.ts - b.ts);
   const ins = ev.filter(e => e.kind === "IN"), outs = ev.filter(e => e.kind === "OUT");
   const s = { firstIn: ins[0]?.ts || null, lastOut: null, inside: 0, outside: 0, unknown: 0, exits: 0, exitTimes: [], entryTimes: [], gaps: 0, flags: 0 };
+  s.worked = 0; let openIn = null;
+  for (const e of ev) { if (e.kind === "IN" && openIn == null) openIn = e.ts; else if (e.kind === "OUT" && openIn != null) { s.worked += e.ts - openIn; openIn = null; } }
+  if (openIn != null && untilTs) s.worked += untilTs - openIn;
+  s.pairs = ins.length;
   let state = null, t = null; // state: inside | outside | unknown | null (not checked in)
   const add = to => { if (state && t != null) s[state] += to - t; t = to; };
   for (const e of ev) {
