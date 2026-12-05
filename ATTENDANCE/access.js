@@ -38,7 +38,8 @@ const AH = { site: "", f: {} };
 function accessRows() {
   const D = API.db, emp = id => D.employees.find(e => e.id === id) || {};
   const ok = D.events.filter(e => ["IN", "OUT", "ENTRY", "EXIT"].includes(e.kind)).map(e => ({ ts: e.ts, empId: e.empId, name: emp(e.empId).name || e.empId, access: "Authorised Access", event: e.source === "biometric" ? (e.method || "Biometric") : "Mobile GPS", dir: e.kind === "IN" || e.kind === "ENTRY" ? "Entry" : "Exit", door: doorOf(e), site: e.office, photo: e.photo, type: emp(e.empId).empType || "" }));
-  const bad = D.audit.filter(a => (/^punch-/.test(a.action) && /^rejected/.test(a.detail || "")) || a.action === "face-mismatch" || a.action === "login-blocked").map(a => ({ ts: a.ts, empId: a.actor, name: emp(a.actor).name || a.actor, access: "Unauthorised Access", event: a.action === "login-blocked" ? "Other phone" : a.action === "face-mismatch" ? "Face mismatch" : String(a.detail).replace(/^rejected:\s*/, "").slice(0, 60), dir: /OUT/.test(a.action) ? "Exit" : "Entry", door: siteName(emp(a.actor).office) + " – GPS", site: emp(a.actor).office, type: emp(a.actor).empType || "" }));
+  // a repeat tap within a minute is just a double tap, not an access attempt: not listed
+  const bad = D.audit.filter(a => (/^punch-/.test(a.action) && /^rejected/.test(a.detail || "") && !/Duplicate punch/i.test(a.detail || "")) || a.action === "face-mismatch" || a.action === "login-blocked").map(a => ({ ts: a.ts, empId: a.actor, name: emp(a.actor).name || a.actor, access: "Unauthorised Access", event: a.action === "login-blocked" ? "Other phone" : a.action === "face-mismatch" ? "Face mismatch" : String(a.detail).replace(/^rejected:\s*/, "").slice(0, 60), dir: /OUT/.test(a.action) ? "Exit" : "Entry", door: siteName(emp(a.actor).office) + " – GPS", site: emp(a.actor).office, type: emp(a.actor).empType || "" }));
   return ok.concat(bad).sort((a, b) => b.ts - a.ts);
 }
 function adAccessHistory(p) {
