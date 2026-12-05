@@ -1,0 +1,133 @@
+/* Chamaria Group – Geo attendance: "Detailed Attendance Report" Excel export (same layout as the Spintly weekly/monthly report).
+   Writes a real .xlsx in the browser (no library): per user one summary line + Status / InTime / OutTime / Duration / Late By / Early By / OT / Shift rows,
+   one column per date. Status codes: P, A, A:P / P:A (half day), WO, WO-P (worked on week off), CH (holiday), CH-P, L (leave). */
+
+/* ---------- tiny .xlsx writer (zip "store" + CRC32) ---------- */
+const XL = (() => {
+  const CRC = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const enc = new TextEncoder();
+  function zip(files) {
+    const parts = [], central = []; let off = 0;
+    for (const [name, text] of files) {
+      const data = enc.encode(text), nm = enc.encode(name), crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(8, 0, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+      parts.push(new Uint8Array(h.buffer), nm, data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+      central.push(new Uint8Array(c.buffer), nm);
+      off += 30 + nm.length + data.length;
+    }
+    const cs = central.reduce((s, x) => s + x.length, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  const x = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const col = n => { let s = ""; for (n++; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
+  // styles: 0 plain · 1 bold · 2 bordered+wrap · 3 bold bordered+wrap
+  const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  // rows: [{cells:[{v, s}], h}], widths: [n], merges: ["B1:D1"]
+  function book(sheetName, rows, widths, merges) {
+    const sd = rows.map((r, i) => `<row r="${i + 1}"${r.h ? ` ht="${r.h}" customHeight="1"` : ""}>${(r.cells || []).map((c, j) => c == null ? "" :
+      `<c r="${col(j)}${i + 1}" t="inlineStr"${c.s ? ` s="${c.s}"` : ""}><is><t xml:space="preserve">${x(c.v ?? "")}</t></is></c>`).join("")}</row>`).join("");
+    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="7" topLeftCell="B8" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>
+<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${sd}</sheetData>
+${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}</worksheet>`;
+    return zip([
+      ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+      ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+      ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${x(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+      ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+      ["xl/styles.xml", STYLES],
+      ["xl/worksheets/sheet1.xml", sheet]
+    ]);
+  }
+  return { book };
+})();
+
+/* ---------- report data ---------- */
+const RPT_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const rptDate = d => `${RPT_MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}, ${d.slice(0, 4)}`;
+const rptTime = ts => { if (!ts) return "--"; const d = new Date(ts); let h = d.getHours(); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return `${pad(h)}:${pad(d.getMinutes())} ${ap}`; };
+const rptDur = min => { min = Math.round(min); if (!(min > 0)) return "--"; const h = Math.floor(min / 60), m = min % 60; return h ? `${h} hr ${m} min` : `${m} min`; };
+const r1 = n => (Math.round(n * 10) / 10).toFixed(1);
+
+function detailedDay(e, d) {
+  const today = dayKey(Date.now()), st = API.dayStatus(e, d);
+  const r = dayRows(d).find(x => x.e.id === e.id), sh = shiftFor(e, d), off = sh === "OFF", hol = !!API.holiday(d);
+  const out = { status: "--", inT: "--", outT: "--", dur: "--", late: "--", early: "--", ot: "--", shift: off ? "WO" : sh?.id || "--", P: 0, A: 0, L: 0, mins: 0, lateM: 0, earlyM: 0 };
+  if (!st || d > today) return out;
+  const present = st === "Present" && r?.s.firstIn;
+  if (present) {
+    const s = r.s, lastOut = s.lastOut && s.lastOut >= s.firstIn ? s.lastOut : null, span = lastOut ? (lastOut - s.firstIn) / 60000 : 0;
+    out.inT = rptTime(s.firstIn); out.outT = rptTime(lastOut); out.dur = rptDur(span); out.mins = span;
+    if (!off && !hol && sh) {
+      const lateM = minOf(s.firstIn) - toMin(sh.start), earlyM = lastOut ? toMin(sh.end) - minOf(lastOut) : 0;
+      if (lateM > 0) { out.late = rptDur(lateM); out.lateM = lateM; }
+      if (earlyM > 0) { out.early = rptDur(earlyM); out.earlyM = earlyM; }
+      const full = shiftMs(sh) / 60000;
+      // half day: worked clearly short of the shift (more than 1.5 h less) → first or second half missing
+      if (lastOut && full && span < full - 90) { out.status = out.lateM >= out.earlyM ? "A:P" : "P:A"; out.P = 0.5; out.A = 0.5; }
+      else { out.status = "P"; out.P = 1; }
+    } else { out.status = off ? "WO-P" : "CH-P"; out.P = 1; }
+    const ot = otMinutes({ ...r, shift: sh }); if (ot) out.ot = rptDur(ot);
+    return out;
+  }
+  if (st === "Week Off") out.status = "WO";
+  else if (st === "Holiday") out.status = "CH";
+  else if (st === "Leave") { out.status = "L"; out.L = 1; }
+  else if (st === "Absent") { out.status = "A"; out.A = 1; }
+  return out;
+}
+
+function detailedReport(from, to, emps) {
+  const days = daysBetween(from, to), n = days.length;
+  const type = n <= 7 ? "Weekly Detailed Attendance Report" : "Monthly Detailed Attendance Report";
+  const emailOf = id => API.db.employees.find(x => x.id === id)?.email || "";
+  const now = new Date(), B = v => ({ v, s: 3 }), C = v => ({ v, s: 2 });
+  const rows = [
+    { cells: [{ v: "Company:" }, B(API.db.settings.company || "Chamaria Group"), B(""), B("")] },
+    { cells: [{ v: "Report Type:" }, B(type), B(""), B("")] },
+    { cells: [{ v: "Generated For:" }, B(`${rptDate(from)} - ${rptDate(to)}`), B(""), B("")] },
+    { cells: [{ v: "Generated On:" }, B(`${rptDate(dayKey(now))} at ${rptTime(now)} Hrs`), B(""), B("")] },
+    {}, {},
+    { cells: ["User", "Employee Code", "User Email", "Reporting Manager Email", "Employee Type", "Days", ...days.map(rptDate)].map(B) }
+  ];
+  const LINES = [["Status", "status"], ["InTime", "inT"], ["OutTime", "outT"], ["Duration", "dur"], ["Late By", "late"], ["Early By", "early"], ["OT", "ot"], ["Shift", "shift"]];
+  for (const e of emps) {
+    const per = days.map(d => detailedDay(e, d)), sum = k => per.reduce((s, x) => s + x[k], 0);
+    const summary = `Total Work Duration: ${r1(sum("mins") / 60)}) (Present: ${r1(sum("P"))}) (Absent: ${r1(sum("A"))}) (Late By Hrs: ${r1(sum("lateM") / 60)}) (Early Exit By Hrs: ${r1(sum("earlyM") / 60)}) (Leaves Taken: ${r1(sum("L"))})`;
+    rows.push({ h: 30, cells: [C(e.name + (e.status !== "Active" ? " (Deactivated)" : "")), C(e.id), C(e.email || ""), C(emailOf(e.manager)), C(e.empType || e.dept || ""), C(summary)] });
+    LINES.forEach(([label, k]) => rows.push({ cells: [null, null, null, null, null, C(label), ...per.map(x => C(x[k]))] }));
+    rows.push({}, {});
+  }
+  const merges = ["B1:D1", "B2:D2", "B3:D3", "B4:D4"];
+  return { name: `${type.replace(/ /g, "_")}_${from}_to_${to}.xlsx`, blob: XL.book("Sheet1", rows, [30, 30, 40, 40, 20, 60, ...days.map(() => 20)], merges) };
+}
+
+/* ---------- button on Admin › Reports ---------- */
+const _adReportsX = adReports;
+adReports = function (p) {
+  _adReportsX(p);
+  const b = document.createElement("button"); b.className = "btn red"; b.id = "xlsd"; b.textContent = "Detailed Excel (Spintly format)";
+  $("#xls").after(b);
+  b.onclick = () => {
+    const from = $("#rf").value, to = $("#rto").value, dep = $("#rd").value, one = $("#re").value;
+    if (!from || !to || from > to) return alert("Choose a valid From and To date.");
+    if (daysBetween(from, to).length > 62) return alert("Choose at most 62 days for the detailed report.");
+    const emps = API.db.employees.filter(e => (!one || e.id === one) && (!dep || e.dept === dep) && (one || e.status === "Active" || API.db.events.some(x => x.empId === e.id && x.day >= from && x.day <= to)))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const r = detailedReport(from, to, emps), a = document.createElement("a");
+    a.href = URL.createObjectURL(r.blob); a.download = r.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+};
