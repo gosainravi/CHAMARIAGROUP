@@ -351,7 +351,7 @@ function sha256(str) {
 }
 (function seedUsers() {
   let added = false;
-  SEED_USERS.forEach(s => { if (!API.db.employees.some(e => e.id === s.id)) { API.db.employees.push({ ...s, mobile: "", createdAt: Date.now() }); added = true; } });
+  SEED_USERS.forEach(s => { if (!API.db.employees.some(e => e.id === s.id || (e.mobile && sha256("cg-att:" + e.mobile) === s.mobileHash))) { API.db.employees.push({ ...s, mobile: "", createdAt: Date.now() }); added = true; } });
   // Evolvepack Chhata plant: general shift 10:00–19:00 (set once per browser; later admin edits stay)
   const D = API.db;
   if (!D.settings.evpShift) {
@@ -372,7 +372,7 @@ API.requestOtp = function (m) {
     if (e) { e.mobile = mob; LocalServer.save(); }
   }
   const emp = API.db.employees.find(x => x.mobile === mob);
-  if (emp && isAdminRole(emp.role) && emp.id === "CG001") throw new Error("Admins sign in with the admin user name and password.");
+  if (emp && isAdminRole(emp.role) && emp.mobile === "9999900000") throw new Error("Admins sign in with the admin user name and password.");
   return _reqSeed.call(API, m);
 };
 
