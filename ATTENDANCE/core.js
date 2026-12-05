@@ -121,6 +121,8 @@ const LocalServer = {
     const ho10 = this.db.offices.find(o => o.id === "HO");
     if (ho10 && !this.db.settings.radius20) { ho10.radius = 20; this.db.settings.radius10 = this.db.settings.radius20 = true; this.save(); }
     if (ho) { Object.assign(ho, { lat: 28.665528, lng: 77.158778, radius: 20, address: "28°39'55.9\"N 77°09'31.6\"E" }); this.save(); }
+    // Evolvepack Chhata plant (added 2026-12-05): every browser gets the site once
+    if (!this.db.offices.some(o => o.id === "EVP")) { this.db.offices.push({ id: "EVP", name: "Evolvepack Chhata Plant", address: "27°43'51.4\"N 77°31'47.6\"E", lat: 27.730944, lng: 77.529889, radius: 20, start: "09:30", end: "18:30", active: true }); this.save(); }
     return this.db;
   },
   save() {
