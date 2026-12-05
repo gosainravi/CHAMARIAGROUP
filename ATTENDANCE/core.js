@@ -38,7 +38,10 @@ function spoofFlags(fix, prev) {
   const dec = v => (String(v).split(".")[1] || "").length;
   if (dec(fix.lat) <= 3 && dec(fix.lng) <= 3) f.push("Suspiciously round coordinates");
   if (prev && fix.ts > prev.ts) {
-    const v = distanceM(prev, fix) / ((fix.ts - prev.ts) / 1000);
+    // compare only precise readings, and allow for each reading's own error margin:
+    // a rough tower/Wi-Fi fix (±1–3 km in rural areas) followed by the real GPS fix is not a "jump"
+    const precise = prev.accuracy > 0 && prev.accuracy <= 100 && fix.accuracy <= 100;
+    const v = precise ? Math.max(0, distanceM(prev, fix) - prev.accuracy - fix.accuracy) / ((fix.ts - prev.ts) / 1000) : 0;
     if (v > CFG.maxSpeedMps) f.push(`Impossible jump (${Math.round(v * 3.6)} km/h)`);
     if (prev.lat === fix.lat && prev.lng === fix.lng && prev.accuracy === fix.accuracy && fix.ts - prev.ts > 120000)
       f.push("Location frozen (identical readings)");
