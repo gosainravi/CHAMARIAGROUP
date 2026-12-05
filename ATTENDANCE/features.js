@@ -239,23 +239,35 @@ function adAttendance(p, view = "daily", opt = {}) {
 function attDaily(p, { day = dayKey(Date.now()), dep = "", q = "" } = {}) {
   const rows = dayRows(day).filter(r => r.e.status === "Active");
   const depts = [...new Set(API.db.employees.map(e => e.dept).filter(Boolean))];
-  const statusOf = r => { const s = API.dayStatus(r.e, day); if (s !== "Present") return s || "—"; const late = r.office && minOf(r.s.firstIn) > toMin(r.office.start) + (r.shift?.grace ?? CFG.lateGraceMin); return late ? "Late" : "On time"; };
+  // Spintly-style: P / A with an automatic remark; late in-time and early out-time shown in red
+  const isToday = day === dayKey(Date.now());
+  const shOf = r => r.shift && r.shift !== "OFF" ? r.shift : null;
+  const lateOf = r => { const sh = shOf(r); return !!(sh && r.s.firstIn && minOf(r.s.firstIn) > toMin(sh.start) + (sh.grace ?? CFG.lateGraceMin)); };
+  const earlyOf = r => { const sh = shOf(r); return !!(sh && r.s.lastOut && minOf(r.s.lastOut) < toMin(sh.end) - CFG.earlyGraceMin); };
+  const statusOf = r => {
+    const s = API.dayStatus(r.e, day);
+    if (!r.s.firstIn && !s) return isToday ? ["–", ""] : ["A", ""];
+    if (s !== "Present") return [ST_SHORT[s] || s || "—", ""];
+    if (!r.s.lastOut) return isToday ? ["P", ""] : ["A", "Not Checked-out"];
+    const full = shiftMs(shOf(r)); if (full && r.s.span < full / 2) return ["A", "Hours not met"];
+    return ["P", ""];
+  };
   const list = rows.filter(r => (!dep || r.e.dept === dep) && (!q || (r.e.name + r.e.id).toLowerCase().includes(q.toLowerCase())));
-  const data = list.map(r => ({ r, st: statusOf(r), ot: otMinutes(r), rem: API.db.remarks[r.e.id + "|" + day] || "" }));
+  const data = list.map(r => { const [st, auto] = statusOf(r); return { r, st, auto, late: lateOf(r), early: earlyOf(r), ot: otMinutes(r), rem: API.db.remarks[r.e.id + "|" + day] || "" }; });
   p.innerHTML = `<div class="filters"><div><label>Date</label><input type="date" id="fd" value="${day}" max="${dayKey(Date.now())}"></div>
     <div><label>Department</label><select id="fdep"><option value="">All</option>${depts.map(d => `<option ${d === dep ? "selected" : ""}>${esc(d)}</option>`).join("")}</select></div>
     <div><label>Employee</label><input id="fq" value="${esc(q)}" placeholder="Name or ID"></div><div style="flex:0"><button class="btn ghost" id="csv">CSV</button></div></div>
   <div class="scroll"><table class="tbl"><thead><tr><th>Name</th><th>ID</th><th>First entry</th><th>Last exit</th><th>Recent entry</th><th>Shift</th><th>Hours in</th><th>Hours out</th><th>Total hours</th><th>Status</th><th>Overtime (min)</th><th>Remark</th><th>Employee type</th><th></th></tr></thead><tbody>
-  ${data.map(({ r, st, ot, rem }, i) => { const re = [...r.evs].reverse().find(e => e.kind === "IN" || e.kind === "ENTRY"); return `<tr><td><b>${esc(r.e.name)}</b></td><td>${esc(r.e.id)}</td><td>${tm(r.s.firstIn)}</td><td>${tm(r.s.lastOut)}</td><td>${tm(re?.ts)}</td>
-    <td>${r.shift === "OFF" ? "Week off" : esc(r.shift ? `${r.shift.name} [${r.shift.start}–${r.shift.end}]` : "—")}</td><td>${dur(r.s.inside)}</td><td>${dur(r.s.outside)}</td><td>${dur(r.s.span)}</td>
-    <td><span class="pill ${st === "On time" ? "ok" : st === "Late" || st === "Absent" ? "bad" : st === "Leave" || st === "Holiday" ? "warn" : "grey"}">${st}</span></td><td>${ot || "—"}</td>
-    <td><input class="rem" data-k="${r.e.id}|${day}" value="${esc(rem)}" placeholder="Add remark" style="padding:6px 8px;min-width:140px"></td><td>${esc(r.e.empType || "—")}</td><td><button class="btn ghost sm" data-i="${i}">View</button></td></tr>`; }).join("") || `<tr><td colspan="14" class="muted">No employees.</td></tr>`}</tbody></table></div>`;
+  ${data.map(({ r, st, auto, late, early, ot, rem }, i) => { const re = [...r.evs].reverse().find(e => e.kind === "IN" || e.kind === "ENTRY"); return `<tr><td><b>${esc(r.e.name)}</b></td><td>${esc(r.e.id)}</td><td style="${late ? "color:#c62828;font-weight:600" : ""}">${tm(r.s.firstIn)}</td><td style="${early ? "color:#c62828;font-weight:600" : ""}">${tm(r.s.lastOut)}</td><td>${tm(re?.ts)}</td>
+    <td>${r.shift === "OFF" ? "Week off" : esc(r.shift ? `${r.shift.name} [${r.shift.start}–${r.shift.end}]` : "—")}</td><td>${dur(r.s.span)}</td><td>${dur(r.s.outside)}</td><td>${dur(r.s.span)}</td>
+    <td><span class="pill ${st === "P" ? "ok" : st === "A" ? "bad" : st === "L" || st === "H" ? "warn" : "grey"}">${st}</span></td><td>${ot || "—"}</td>
+    <td>${auto ? `<div style="color:#c62828;font-weight:600;margin-bottom:4px">${auto}</div>` : ""}<input class="rem" data-k="${r.e.id}|${day}" value="${esc(rem)}" placeholder="Add remark" style="padding:6px 8px;min-width:140px"></td><td>${esc(r.e.empType || "—")}</td><td><button class="btn ghost sm" data-i="${i}">View</button></td></tr>`; }).join("") || `<tr><td colspan="14" class="muted">No employees.</td></tr>`}</tbody></table></div>`;
   const re = () => attDaily(p, { day: $("#fd").value, dep: $("#fdep").value, q: $("#fq").value });
   $("#fd").onchange = re; $("#fdep").onchange = re; $("#fq").onchange = re;
   p.querySelectorAll(".rem").forEach(inp => inp.onchange = () => { API.db.remarks[inp.dataset.k] = inp.value.slice(0, 200); LocalServer.audit(API.me().id, "remark", inp.dataset.k); LocalServer.save(); });
   p.querySelectorAll("[data-i]").forEach(b => b.onclick = () => showDetail(data[b.dataset.i].r));
   $("#csv").onclick = () => download(`Attendance ${day}.csv`, "﻿" + [["Name", "ID", "Date", "First entry", "Last exit", "Shift", "Hours in", "Hours out", "Total hours", "Status", "Overtime (min)", "Remark", "Employee type"],
-    ...data.map(({ r, st, ot, rem }) => [r.e.name, r.e.id, fmtDay(day), tm(r.s.firstIn), tm(r.s.lastOut), r.shift === "OFF" ? "Week off" : r.shift?.name || "", dur(r.s.inside), dur(r.s.outside), dur(r.s.span), st, ot, rem, r.e.empType || ""])]
+    ...data.map(({ r, st, auto, ot, rem }) => [r.e.name, r.e.id, fmtDay(day), tm(r.s.firstIn), tm(r.s.lastOut), r.shift === "OFF" ? "Week off" : r.shift?.name || "", dur(r.s.inside), dur(r.s.outside), dur(r.s.span), st, ot, [auto, rem].filter(Boolean).join(" · "), r.e.empType || ""])]
     .map(x => x.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n"), "text/csv");
 }
 function attGrid(p, { mode = "month", ref = dayKey(Date.now()), dep = "" } = {}) {
