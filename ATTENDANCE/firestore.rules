@@ -6,17 +6,17 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function attDoc(p) { return /databases/$(database)/documents/att/main/$(p); }
+    function attDoc(c, id) { return /databases/$(database)/documents/att/main/$(c)/$(id); }
     function signedIn() { return request.auth != null; }
     function attAdmin() {
-      return signedIn() && exists(attDoc('adminSessions/' + request.auth.uid));
+      return signedIn() && exists(attDoc('adminSessions', request.auth.uid));
     }
     function mine(empId) {
-      return signedIn() && exists(attDoc('bindings/' + empId))
-        && get(attDoc('bindings/' + empId)).data.uid == request.auth.uid;
+      return signedIn() && exists(attDoc('bindings', empId))
+        && get(attDoc('bindings', empId)).data.uid == request.auth.uid;
     }
     function insideOffice(d) {
-      let o = get(attDoc('offices/' + d.office)).data;
+      let o = get(attDoc('offices', d.office)).data;
       let dx = (d.lng - o.lng) * o.cosLat * 111320.0;
       let dy = (d.lat - o.lat) * 110540.0;
       return dx * dx + dy * dy <= o.radius * o.radius;
@@ -24,7 +24,7 @@ service cloud.firestore {
     function goodPunch(d) {
       return d.accuracy is number && d.accuracy > 0 && d.accuracy <= 20
         && d.ts is number && d.ts > request.time.toMillis() - 300000 && d.ts < request.time.toMillis() + 120000
-        && exists(attDoc('offices/' + d.office)) && insideOffice(d);
+        && exists(attDoc('offices', d.office)) && insideOffice(d);
     }
 
     // ---- shared lists: any phone of the app may read; only Admin writes ----
@@ -38,20 +38,20 @@ service cloud.firestore {
     // admin password check: the stored "check" is sha256(h); a session is accepted only with the right h
     match /att/main/config/{id} {
       allow write: if attAdmin() && id != 'adminAuth';
-      allow write: if id == 'adminAuth' && signedIn() && (attAdmin() || !exists(attDoc('config/adminAuth')));
+      allow write: if id == 'adminAuth' && signedIn() && (attAdmin() || !exists(attDoc('config', 'adminAuth')));
     }
     match /att/main/adminSessions/{uid} {
       allow get: if signedIn() && uid == request.auth.uid;
       allow create, update: if signedIn() && uid == request.auth.uid
         && request.resource.data.h is string
-        && hashing.sha256(request.resource.data.h).toHexString().lower() == get(attDoc('config/adminAuth')).data.check;
+        && hashing.sha256(request.resource.data.h).toHexString().lower() == get(attDoc('config', 'adminAuth')).data.check;
       allow delete: if signedIn() && uid == request.auth.uid;
     }
 
     // phone binding: an employee's first sign-in links the phone once; only Admin removes it
     match /att/main/bindings/{empId} {
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
-        && exists(attDoc('employees/' + empId));
+        && exists(attDoc('employees', empId));
       allow update: if mine(empId) && request.resource.data.uid == request.auth.uid;
       allow delete, create, update: if attAdmin();
     }
@@ -60,7 +60,7 @@ service cloud.firestore {
     match /att/main/employees/{empId} {
       allow update: if mine(empId)
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['device', 'deviceInfo', 'deviceAt', 'face', 'facePhoto', 'faceAt', 'photo', 'lastSeen']);
+             .hasOnly(['device', 'deviceInfo', 'deviceAt', 'face', 'facePhoto', 'faceAt', 'photo', 'lastSeen', 'mobileHash', 'mobileLast4']);
     }
 
     // anyone signed in may leave notes and audit lines (e.g. a blocked sign-in)

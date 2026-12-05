@@ -57,18 +57,21 @@ function start() {
     return out;
   }
   const mayWrite = path => {
-    if (S.admin) return !/^bindings\//.test(path) || true;
+    if (S.admin) return true;
     const me = S.empId;
     return !!me && (path === `employees/${me}` || path === `bindings/${me}` || path.startsWith(`emp/${me}/`) || /^(notes|audit)\//.test(path));
   };
-  function flush() {
+  async function flush() {
     if (!S.ready) return S.pending;
     const now = docsOf(D()), jobs = [];
+    // the phone binding must exist on the server before anything that depends on it
+    for (const [path, obj] of now) if (path.startsWith("bindings/") && S.sent.get(path) !== stable(obj) && mayWrite(path)) {
+      await setDoc(ref(path), clean(obj)).then(() => S.sent.set(path, stable(obj))).catch(e => console.warn("binding", path, e.message));
+    }
     for (const [path, obj] of now) {
       const j = stable(obj);
-      if (S.sent.get(path) === j) continue;
+      if (S.sent.get(path) === j || !mayWrite(path)) continue;
       S.sent.set(path, j);
-      if (!mayWrite(path)) continue;
       jobs.push(setDoc(ref(path), clean(obj)).catch(e => { S.sent.delete(path); throw Object.assign(e, { path }); }));
     }
     for (const path of [...S.sent.keys()]) if (!now.has(path)) {
@@ -142,7 +145,7 @@ function start() {
     const db = D();
     for (const k of ["offices", "shifts", "accessPoints", "doorSchedules", "holidays", "leaveTypes"])
       (DEMO_DB[k] || []).forEach(it => { if (!db[k].some(x => keyOf(k, x) === keyOf(k, it))) db[k].push(clean(it)); });
-    (window.SEED_USERS || []).forEach(s => { if (!db.employees.some(e => e.id === s.id)) db.employees.push({ ...clean(s), mobile: "", createdAt: Date.now(), shift: s.office === "EVP" ? "EVPG" : s.shift }); });
+    (typeof SEED_USERS !== "undefined" ? SEED_USERS : []).forEach(s => { if (!db.employees.some(e => e.id === s.id)) db.employees.push({ ...clean(s), mobile: "", createdAt: Date.now(), shift: s.office === "EVP" ? "EVPG" : s.shift }); });
     db.employees.forEach(e => { if (!e.mobile) delete e.mobile; });
     for (const [k, v] of Object.entries(DEMO_DB)) if (!Array.isArray(v) && !S.sent.has(`config/${k}`)) db[k] = clean(v);
   }
@@ -157,6 +160,7 @@ function start() {
       S.empId = e.id; flush().catch(() => {}); S.empId = null;
       throw new Error("This account is linked to another phone. Only the registered phone can sign in. Ask Admin to reset your phone if you changed it.");
     }
+    if (e) S.empId = e.id;
     const r = _otp.call(API, m, c);
     S.empId = r.id; empSubs(r.id); flush().catch(() => {});
     return r;

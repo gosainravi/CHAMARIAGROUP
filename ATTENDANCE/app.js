@@ -5,7 +5,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const app = $("#app");
 API.init();
 const CLOUD = new URLSearchParams(location.search).has("cloud");   // Firebase is off for now
-if (CLOUD) API.session = null;   // cloud.js signs people in with Google
+// with ?cloud=1, cloud.js checks the saved session against the server
 
 /* ---------- Router ---------- */
 let cleanup = [];
@@ -24,7 +24,7 @@ addEventListener("hashchange", route);
 
 /* ---------- Login ---------- */
 function viewLogin() {
-  if (CLOUD) { app.innerHTML = `<div class="narrow"><div class="card"><h1>Sign in</h1><p class="muted">Loading…</p></div></div>`; return; }
+  if (CLOUD && !window.cloudReady) { app.innerHTML = `<div class="narrow"><div class="card"><h1>Sign in</h1><p class="muted">Loading…</p></div></div>`; return; }
   app.innerHTML = `<div class="narrow">
   <div class="card"><h1>Sign in</h1><p class="muted">Only registered Chamaria Group employees can mark attendance.</p>
     <form id="f1"><label for="mob">Mobile number</label><input id="mob" inputmode="numeric" autocomplete="tel" placeholder="98XXXXXXXX, 098… or +91 98…" maxlength="20" required>
