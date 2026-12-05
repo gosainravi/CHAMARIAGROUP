@@ -101,6 +101,9 @@ const LocalServer = {
   load() {
     try { this.db = JSON.parse(localStorage.getItem(KEY)); } catch { this.db = null; }
     if (!this.db) this.db = this.seed();
+    // move the old placeholder head office to the real location (browsers that loaded the first version)
+    const ho = this.db.offices.find(o => o.id === "HO" && o.lat === 28.6139 && o.lng === 77.2090);
+    if (ho) { Object.assign(ho, { lat: 28.665528, lng: 77.158778, radius: 50, address: "28°39'55.9\"N 77°09'31.6\"E" }); this.save(); }
     return this.db;
   },
   save() {
@@ -113,7 +116,7 @@ const LocalServer = {
     }
   },
   seed() {
-    const offices = [{ id: "HO", name: "Head Office", address: "Set the real address in Admin → Offices", lat: 28.6139, lng: 77.2090, radius: 50, start: "09:30", end: "18:30", active: true }];
+    const offices = [{ id: "HO", name: "Head Office", address: "28°39'55.9\"N 77°09'31.6\"E", lat: 28.665528, lng: 77.158778, radius: 50, start: "09:30", end: "18:30", active: true }];
     const employees = [
       { id: "CG001", name: "Admin User", mobile: "9999900000", email: "", dept: "IT", designation: "IT Head", manager: "", office: "HO", status: "Active", role: "admin", bioId: "" },
       { id: "CG002", name: "Rahul Sharma", mobile: "9999900001", email: "", dept: "Accounts", designation: "Executive", manager: "CG001", office: "HO", status: "Active", role: "employee", bioId: "" }
