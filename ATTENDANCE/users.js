@@ -351,6 +351,15 @@ function sha256(str) {
 (function seedUsers() {
   let added = false;
   SEED_USERS.forEach(s => { if (!API.db.employees.some(e => e.id === s.id)) { API.db.employees.push({ ...s, mobile: "", createdAt: Date.now() }); added = true; } });
+  // Evolvepack Chhata plant: general shift 10:00–19:00 (set once per browser; later admin edits stay)
+  const D = API.db;
+  if (!D.settings.evpShift) {
+    if (!D.shifts.some(x => x.id === "EVPG")) D.shifts.push({ id: "EVPG", name: "Plant General Shift", start: "10:00", end: "19:00", grace: 10 });
+    const evp = D.offices.find(o => o.id === "EVP"); if (evp) { evp.start = "10:00"; evp.end = "19:00"; }
+    D.employees.forEach(e => { if (e.office === "EVP") e.shift = "EVPG"; });
+    D.settings.evpShift = true; added = true;
+  }
+  SEED_USERS.forEach(s => { const e = D.employees.find(x => x.id === s.id); if (e && !e.shift) { e.shift = "EVPG"; added = true; } });
   if (added) LocalServer.save();
 })();
 // a built-in user signs in with their number: match the hash, then remember the number in this browser
