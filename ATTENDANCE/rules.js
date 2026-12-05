@@ -89,3 +89,18 @@ function lrForm(r, isNew) {
   };
   $("#lrdel", m)?.addEventListener("click", () => { if (confirm("Delete this rule?")) { API.db.lateRules = lateRules().filter(x => x.id !== r.id); LocalServer.save(); m.remove(); route(); } });
 }
+
+/* one-time setup (Dec 2026): company-wise groups from each user's site, and the standard late rule on all of them */
+window.seedLateRules = db => {
+  if (db.settings.lateSeed) return;
+  const CO = { EVP: ["Evolvepack", "Chhata Plant"] }, groups = (db.userGroups ||= []);
+  db.employees.filter(e => e.status === "Active").forEach(e => {
+    const [company, name] = CO[e.office] || ["Chamaria Group", "Head Office"];
+    let g = groups.find(x => x.company === company && x.name === name);
+    if (!g) groups.push(g = { id: "UG-" + company.replace(/\W/g, "").toUpperCase(), company, name, members: [] });
+    if (!g.members.includes(e.id)) g.members.push(e.id);
+  });
+  (db.lateRules ||= []).push({ id: "LR-STD", ...LATE_RULE_DEFAULT, name: "Standard late coming rule", groups: groups.map(g => g.id), users: [] });
+  db.settings.lateSeed = true;
+};
+if (!API.db.settings.lateSeed && !CLOUD) { seedLateRules(API.db); LocalServer.save(); }

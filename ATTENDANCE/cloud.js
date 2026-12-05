@@ -173,6 +173,7 @@ function start() {
       db.offices.forEach(o => { o.start = "10:00"; o.end = "19:00"; });
       db.settings.shift1000 = true;
     }
+    if (window.seedLateRules) seedLateRules(db);
     for (const [k, v] of Object.entries(DEMO_DB)) if (!Array.isArray(v) && !S.sent.has(`config/${k}`)) db[k] = clean(v);
   }
 
