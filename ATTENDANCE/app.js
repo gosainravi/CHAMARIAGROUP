@@ -134,7 +134,6 @@ function timeline(evs, forEmp) {
   return `<ul class="timeline">${evs.map(e => `<li><time>${tm(e.ts)}</time><span>${L[e.kind] || e.kind}${e.source === "biometric" ? ` <span class="pill grey">Biometric · ${esc(e.device)}</span>` : ""}${e.dist != null ? ` <span class="muted small">${e.dist} m</span>` : ""}${e.flags?.length ? ` <span class="pill bad">${esc(e.flags.join("; "))}</span>` : ""}</span></li>`).join("") || "<li class='muted'>No activity</li>"}</ul>`;
 }
 
-/* ---------- Live camera capture (no gallery uploads) ---------- */
 /* Geo gate shown inside the camera: same checks the server runs */
 function geoGate() {
   const office = API.officeOf(API.me()), f = G.fix;
@@ -145,6 +144,34 @@ function geoGate() {
   if (f.accuracy > CFG.maxAccuracyM) return { ok: false, text: `GPS accuracy ±${Math.round(f.accuracy)} m — move near a window` };
   if (d > office.radius) return { ok: false, text: `Outside office · ${d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(2) + " km"} away` };
   return { ok: true, text: `Inside office · ${Math.round(d)} m from centre` };
+}
+
+/* ---------- Face check (face-api, runs on the phone; production repeats it on the server) ---------- */
+const FACE_CDN = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15";
+let faceReady = null;
+function loadFace() {
+  if (faceReady) return faceReady;
+  faceReady = new Promise((res, rej) => {
+    const sc = document.createElement("script"); sc.src = FACE_CDN + "/dist/face-api.js"; sc.crossOrigin = "anonymous";
+    sc.onload = async () => {
+      try {
+        const m = FACE_CDN + "/model/";
+        await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(m), faceapi.nets.faceLandmark68Net.loadFromUri(m), faceapi.nets.faceRecognitionNet.loadFromUri(m)]);
+        res(faceapi);
+      } catch (e) { faceReady = null; rej(e); }
+    };
+    sc.onerror = () => { faceReady = null; rej(new Error("Face check could not load. Check your internet and try again.")); };
+    document.head.append(sc);
+  });
+  return faceReady;
+}
+async function faceOf(canvas) {
+  const fa = await loadFace();
+  const all = await fa.detectAllFaces(canvas, new fa.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.4 })).withFaceLandmarks().withFaceDescriptors();
+  if (all.length === 0) throw new Error("No face found. Look straight at the camera in good light.");
+  if (all.length > 1) throw new Error("More than one face in the photo. Only you should be in the picture.");
+  if (all[0].detection.box.width < canvas.width * 0.18) throw new Error("Face is too far away. Hold the phone closer.");
+  return Array.from(all[0].descriptor);
 }
 
 /* ---------- Live camera capture (no gallery uploads) ---------- */
@@ -163,7 +190,9 @@ async function capturePhoto(label) {
   tick(); const iv = setInterval(tick, 500);
   const stop = () => { clearInterval(iv); stream.getTracks().forEach(t => t.stop()); box.remove(); };
   return new Promise((res, rej) => {
-    box.onclick = e => {
+    loadFace().catch(() => {}); // start downloading the face model while the camera warms up
+    let busy = false;
+    box.onclick = async e => {
       const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
       if (a === "x") { stop(); rej(new Error("Cancelled — attendance not marked.")); return; }
       if (!v.videoWidth || !geoGate().ok) return;
@@ -176,7 +205,10 @@ async function capturePhoto(label) {
       if (Math.sqrt(sq / n - (sum / n) ** 2) < 12) { $(".hint", box).hidden = false; $(".hint", box).textContent = "Image too dark or blank — face the camera in good light"; return; }
       const stamp = new Date().toLocaleString("en-IN");
       x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(0, h - 34, w, 34); x.fillStyle = "#fff"; x.font = "bold 18px system-ui"; x.fillText(stamp, 12, h - 11);
-      const fix = G.fix; stop(); res({ photo: c.toDataURL("image/jpeg", 0.72), fix });
+      if (busy) return; busy = true;
+      const fix = G.fix, lbl = cap.firstChild.textContent; cap.firstChild.textContent = "Checking face… ";
+      try { const face = await faceOf(c); stop(); res({ photo: c.toDataURL("image/jpeg", 0.72), fix, face }); }
+      catch (err) { busy = false; cap.firstChild.textContent = lbl; const h = $(".hint", box); h.hidden = false; h.textContent = err.message; }
     };
   });
 }
@@ -185,9 +217,9 @@ async function doPunch(type) {
   const pm = $("#pmsg"), btn = $("#punch");
   btn.disabled = true; pm.innerHTML = "";
   try {
-    const { photo, fix } = await capturePhoto(type === "IN" ? "CHECK IN" : "CHECK OUT");
+    const { photo, fix, face } = await capturePhoto(type === "IN" ? "CHECK IN" : "CHECK OUT");
     const device = `${navigator.userAgent.slice(0, 160)} | ${screen.width}x${screen.height}`;
-    API.punch(type, { fix, prevFix: G.prev, photo, device });
+    API.punch(type, { fix, prevFix: G.prev, photo, device, face });
     window._redraw(); $("#pmsg").innerHTML = `<div class="okm">Checked ${type === "IN" ? "in" : "out"} at ${tm(Date.now())}.</div>`;
   } catch (e) { pm.innerHTML = `<div class="err">${esc(e.message)}</div>`; btn.disabled = false; }
 }
@@ -264,10 +296,18 @@ const EF = [["id", "Employee ID"], ["name", "Employee name"], ["mobile", "Mobile
 function adEmployees(p) {
   const E = API.db.employees;
   p.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Employees (${E.length})</h2><button class="btn red" id="add">Add employee</button></div>
-  <div class="scroll"><table class="tbl"><thead><tr><th>ID</th><th>Name</th><th>Mobile</th><th>Department</th><th>Designation</th><th>Office</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>
-  ${E.map((e, i) => `<tr><td>${esc(e.id)}</td><td>${esc(e.name)}</td><td>${esc(e.mobile)}</td><td>${esc(e.dept)}</td><td>${esc(e.designation)}</td><td>${esc(API.officeOf(e)?.name || "—")}</td><td>${e.role}</td><td><span class="pill ${e.status === "Active" ? "ok" : "grey"}">${e.status}</span></td><td><button class="btn ghost sm" data-i="${i}">Edit</button></td></tr>`).join("")}</tbody></table></div>`;
+  <div class="scroll"><table class="tbl"><thead><tr><th>ID</th><th>Name</th><th>Mobile</th><th>Department</th><th>Designation</th><th>Office</th><th>Role</th><th>Status</th><th>Phone</th><th>Face</th><th></th></tr></thead><tbody>
+  ${E.map((e, i) => `<tr><td>${esc(e.id)}</td><td>${esc(e.name)}</td><td>${esc(e.mobile)}</td><td>${esc(e.dept)}</td><td>${esc(e.designation)}</td><td>${esc(API.officeOf(e)?.name || "—")}</td><td>${e.role}</td><td><span class="pill ${e.status === "Active" ? "ok" : "grey"}">${e.status}</span></td>
+    <td>${e.device ? `<span class="pill ok" title="${esc(e.deviceInfo)}">Linked</span> <button class="btn ghost sm" data-rd="${e.id}">Reset</button>` : '<span class="pill grey">None yet</span>'}</td>
+    <td>${e.face ? `${e.facePhoto ? `<img src="${e.facePhoto}" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;vertical-align:middle">` : ""} <button class="btn ghost sm" data-rf="${e.id}">Reset</button>` : '<span class="pill grey">Not registered</span>'}</td>
+    <td><button class="btn ghost sm" data-i="${i}">Edit</button></td></tr>`).join("")}</tbody></table></div>`;
   $("#add").onclick = () => empForm({ status: "Active", role: "employee", office: API.db.offices[0]?.id }, true);
-  p.querySelector("tbody").onclick = e => { const b = e.target.closest("[data-i]"); if (b) empForm({ ...E[b.dataset.i] }, false); };
+  p.querySelector("tbody").onclick = e => {
+    const rd = e.target.closest("[data-rd]"), rf = e.target.closest("[data-rf]"), b = e.target.closest("[data-i]");
+    if (rd && confirm("Unlink this employee's phone? Their next sign-in will link the new phone.")) { API.resetDevice(rd.dataset.rd); route(); }
+    else if (rf && confirm("Clear the registered face? Their next check-in photo becomes the new registered face.")) { API.resetFace(rf.dataset.rf); route(); }
+    else if (b) empForm({ ...E[b.dataset.i] }, false);
+  };
 }
 function empForm(emp, isNew) {
   const m = modal(`<h2>${isNew ? "Add" : "Edit"} employee</h2><form id="ef"><div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">

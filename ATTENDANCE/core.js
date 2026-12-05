@@ -14,7 +14,8 @@ const CFG = {
   maxSpeedMps: 70,           // jump faster than ~250 km/h between fixes = suspicious
   gapMs: 5 * 60 * 1000,      // no location for 5 min = tracking gap
   sampleEveryMs: 60 * 1000,  // store a location sample at most once a minute (plus on every transition)
-  lateGraceMin: 10, earlyGraceMin: 10
+  lateGraceMin: 10, earlyGraceMin: 10,
+  faceMaxDistance: 0.5      // face descriptor distance: lower = stricter (0.6 is the library default)
 };
 
 /* ---------- Geometry ---------- */
@@ -95,6 +96,14 @@ const tm = ts => ts ? new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit"
 const dur = ms => { if (!ms || ms < 0) return "0m"; const m = Math.round(ms / 60000); return (m >= 60 ? Math.floor(m / 60) + "h " : "") + (m % 60) + "m"; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
+/* ---------- This phone's identity (one phone per employee) ---------- */
+function deviceId() {
+  let id = localStorage.getItem("cg-att-device");
+  if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : uid() + uid()); localStorage.setItem("cg-att-device", id); }
+  return id;
+}
+const faceDistance = (a, b) => Math.sqrt(a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0));
+
 /* ---------- Local demo "server" ---------- */
 const KEY = "chamaria-attendance-v1";
 const LocalServer = {
@@ -137,7 +146,7 @@ const API = {
   session: null,
   init() { LocalServer.load(); try { this.session = JSON.parse(sessionStorage.getItem(KEY + "-s")); } catch {} },
   get db() { return LocalServer.db; },
-  me() { return this.session && this.db.employees.find(e => e.id === this.session.id) || null; },
+  me() { const e = this.session && this.db.employees.find(e => e.id === this.session.id); return e && (!e.device || e.device === deviceId()) ? e : null; },
   officeOf(emp) { return this.db.offices.find(o => o.id === emp?.office) || null; },
 
   /* Auth. Demo: OTP is generated here and shown on screen. Production: Firebase Phone Auth / Google. */
@@ -155,6 +164,14 @@ const API = {
     if (++o.tries > 5) throw new Error("Too many attempts. Request a new OTP.");
     if (o.code !== String(code).trim()) throw new Error("Wrong OTP.");
     const emp = this.db.employees.find(e => e.mobile === m);
+    // one phone per employee: bind on first sign-in, refuse any other phone until Admin resets it
+    const dev = deviceId();
+    if (emp.device && emp.device !== dev) {
+      LocalServer.audit(emp.id, "login-blocked", "other phone"); LocalServer.notify("SPOOF", emp.id, `${emp.name}: sign-in attempt from a different phone was blocked`); LocalServer.save();
+      throw new Error("This account is linked to another phone. Only the registered phone can sign in. Ask Admin to reset your phone if you changed it.");
+    }
+    if (!emp.device) { emp.device = dev; emp.deviceInfo = navigator.userAgent.slice(0, 160); emp.deviceAt = Date.now(); LocalServer.audit(emp.id, "device-bound", emp.deviceInfo); }
+    this._otp = null;
     this.session = { id: emp.id, at: Date.now() }; sessionStorage.setItem(KEY + "-s", JSON.stringify(this.session));
     LocalServer.audit(emp.id, "login", "OTP"); LocalServer.save();
     return emp;
@@ -164,14 +181,26 @@ const API = {
   events(empId, day) { return this.db.events.filter(e => e.empId === empId && e.day === day).sort((a, b) => a.ts - b.ts); },
   lastPunch(empId) { return this.db.events.filter(e => e.empId === empId && (e.kind === "IN" || e.kind === "OUT")).sort((a, b) => b.ts - a.ts)[0] || null; },
 
-  punch(type, { fix, prevFix, photo, device }) {
+  punch(type, { fix, prevFix, photo, device, face }) {
     const emp = this.me(), office = this.officeOf(emp), now = Date.now();
+    if (emp && emp.device && emp.device !== deviceId()) throw new Error("Attendance can only be marked from your registered phone.");
+    // face check: the first check-in photo becomes the employee's registered face; every later punch must match it
+    if (!face || face.length !== 128) throw new Error("No face found in the photo. Face the camera in good light and try again.");
+    if (emp?.face) {
+      const d = faceDistance(face, emp.face);
+      if (d > CFG.faceMaxDistance) {
+        LocalServer.audit(emp.id, "face-mismatch", d.toFixed(3)); LocalServer.notify("SPOOF", emp.id, `${emp.name}: face did not match at ${type === "IN" ? "check-in" : "check-out"} (score ${d.toFixed(2)}) — attendance refused`); LocalServer.save();
+        throw new Error("Face does not match the registered employee. Attendance not marked.");
+      }
+    }
     const lastPunch = this.lastPunch(emp?.id);
     const inToday = !!emp && this.events(emp.id, dayKey(now)).some(e => e.kind === "IN");
     const v = validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, photo, now });
     LocalServer.audit(emp?.id, "punch-" + type, v.ok ? "accepted" : "rejected: " + v.reason);
     if (!v.ok) { if (v.flags?.length) LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${v.flags.join("; ")}`); LocalServer.save(); throw new Error(v.reason); }
-    const ev = { id: uid(), empId: emp.id, day: dayKey(now), kind: type, type, ts: now, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags };
+    const faceNew = !emp.face;
+    if (faceNew) { emp.face = Array.from(face, v => +v.toFixed(5)); emp.facePhoto = photo; emp.faceAt = now; LocalServer.audit(emp.id, "face-enrolled", type); }
+    const ev = { id: uid(), empId: emp.id, day: dayKey(now), kind: type, type, ts: now, source: "geo", faceScore: faceNew ? 0 : +faceDistance(face, emp.face).toFixed(3), faceEnrolled: faceNew, lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags };
     this.db.events.push(ev);
     // photo retention: keep only the day's first check-in and last check-out photo
     if (type === "OUT") this.db.events.forEach(e => { if (e !== ev && e.empId === emp.id && e.day === ev.day && e.kind === "OUT" && e.photo) { e.photo = null; e.photoReplaced = true; } });
@@ -245,6 +274,8 @@ const API = {
     if (i >= 0) this.db.offices[i] = o; else this.db.offices.push(o);
     LocalServer.audit(this.me().id, "office-save", o.id); LocalServer.save();
   },
+  resetDevice(id) { this.requireAdmin(); const e = this.db.employees.find(x => x.id === id); delete e.device; delete e.deviceInfo; LocalServer.audit(this.me().id, "device-reset", id); LocalServer.save(); },
+  resetFace(id) { this.requireAdmin(); const e = this.db.employees.find(x => x.id === id); delete e.face; delete e.facePhoto; LocalServer.audit(this.me().id, "face-reset", id); LocalServer.save(); },
   saveSettings(s) { this.requireAdmin(); this.db.settings = s; LocalServer.save(); },
 
   /* ---------- Phase 2: biometric import (normalised transactions) ---------- */
