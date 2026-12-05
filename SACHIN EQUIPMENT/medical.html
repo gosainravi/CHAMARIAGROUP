@@ -250,6 +250,7 @@
             <select id="ef_purchasePriceCurrency" style="width:90px;flex-shrink:0;padding:9px 8px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:13.5px;">
               <option value="INR">₹ INR</option>
               <option value="USD">$ USD</option>
+              <option value="AUD">A$ AUD</option>
             </select>
             <input type="number" id="ef_purchasePrice" step="0.01" style="flex:1;">
           </div>
@@ -389,6 +390,7 @@ function escapeHtml(s){
 }
 function fmtMoney(v, currency){
   if(v === '' || v === null || v === undefined) return '';
+  if(currency === 'AUD') return 'A$' + Number(v).toLocaleString('en-AU', {maximumFractionDigits:2});
   if(currency === 'USD') return '$' + Number(v).toLocaleString('en-US', {maximumFractionDigits:2});
   return '₹' + Number(v).toLocaleString('en-IN', {maximumFractionDigits:2});
 }
