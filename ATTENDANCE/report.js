@@ -74,10 +74,11 @@ function detailedDay(e, d) {
     if (!off && !hol && sh) {
       const lateM = minOf(s.firstIn) - toMin(sh.start), earlyM = lastOut ? toMin(sh.end) - minOf(lastOut) : 0;
       if (lateM > 0) { out.late = rptDur(lateM); out.lateM = lateM; }
-      if (earlyM > 0) { out.early = rptDur(earlyM); out.earlyM = earlyM; }
+      // Early By is optional: shown and totalled only for users marked "Early exit tracked"
+      if (earlyM > 0 && e.earlyTrack === "1") { out.early = rptDur(earlyM); out.earlyM = earlyM; }
       const full = shiftMs(sh) / 60000;
       // half day: worked clearly short of the shift (more than 1.5 h less) → first or second half missing
-      if (lastOut && full && span < full - 90) { out.status = out.lateM >= out.earlyM ? "A:P" : "P:A"; out.P = 0.5; out.A = 0.5; }
+      if (lastOut && full && span < full - 90) { out.status = Math.max(lateM, 0) >= Math.max(earlyM, 0) ? "A:P" : "P:A"; out.P = 0.5; out.A = 0.5; }
       else { out.status = "P"; out.P = 1; }
     } else { out.status = off ? "WO-P" : "CH-P"; out.P = 1; }
     const ot = otMinutes({ ...r, shift: sh }); if (ot) out.ot = rptDur(ot);

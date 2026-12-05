@@ -243,7 +243,7 @@ function attDaily(p, { day = dayKey(Date.now()), dep = "", q = "" } = {}) {
   const isToday = day === dayKey(Date.now());
   const shOf = r => r.shift && r.shift !== "OFF" ? r.shift : null;
   const lateOf = r => { const sh = shOf(r); return !!(sh && r.s.firstIn && minOf(r.s.firstIn) > toMin(sh.start) + (sh.grace ?? CFG.lateGraceMin)); };
-  const earlyOf = r => { const sh = shOf(r); return !!(sh && r.s.lastOut && minOf(r.s.lastOut) < toMin(sh.end) - CFG.earlyGraceMin); };
+  const earlyOf = () => false;   // early exit is not calculated in daily attendance (Dec 2026)
   const statusOf = r => {
     const s = API.dayStatus(r.e, day);
     if (!r.s.firstIn && !s) return isToday ? ["–", ""] : ["A", ""];
