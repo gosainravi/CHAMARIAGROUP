@@ -14,7 +14,8 @@ function route() {
   if (h === "#/logout") { API.logout(); location.hash = "#/"; return; }
   if (!me) return viewLogin();
   if (h.startsWith("#/admin")) { if (me.role !== "admin") { location.hash = "#/"; return; } return viewAdmin(h.split("/")[2] || "today"); }
-  viewEmployee();
+  const sub = h.split("/")[1] || "";
+  ({ att: () => viewMyAttendance(), hist: () => viewAccess(), leaves: viewLeaves, holidays: viewHolidays, profile: viewProfile }[sub] || viewEmployee)();
 }
 addEventListener("hashchange", route);
 
@@ -73,7 +74,7 @@ function viewEmployee() {
     else if (!inside) { st = "Outside Office"; dot = "bad"; msg = "You must be physically present inside the authorized office premises to mark attendance."; }
     else { st = "Inside Office"; dot = "ok"; }
     const inEv = [...evs].reverse().find(e => e.kind === "IN"), outEv = [...evs].reverse().find(e => e.kind === "OUT");
-    app.innerHTML = `<div class="narrow">
+    app.innerHTML = `<div class="narrow">${empNav("")}
       <div class="card"><div class="status"><span class="dot ${dot}"></span><div style="flex:1"><div style="font-weight:800;font-size:1.15rem">${st}</div>
         <div class="muted small">${office ? esc(office.name) : ""}${dist != null ? ` · ${dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(2) + " km"} from office (fence ${office.radius} m)` : ""}${f ? ` · ±${Math.round(f.accuracy)} m` : ""}</div></div></div>
         ${msg ? `<p class="${dot === "ok" ? "muted" : ""}" style="margin:12px 0 0;${dot === "bad" ? "color:var(--bad);font-weight:600" : ""}">${esc(msg)}</p>` : ""}
@@ -184,7 +185,7 @@ const TABS = [["today", "Today"], ["employees", "Employees"], ["offices", "Offic
 function viewAdmin(tab) {
   const unread = API.db.notes.filter(n => !n.read).length;
   app.innerHTML = `<nav class="tabs">${TABS.map(([k, l]) => `<a href="#/admin/${k}" class="${k === tab ? "on" : ""}">${l}${k === "alerts" && unread ? ` (${unread})` : ""}</a>`).join("")}</nav><div id="pane"></div>`;
-  ({ today: adToday, employees: adEmployees, offices: adOffices, reports: adReports, alerts: adAlerts, biometric: adBio })[tab]?.($("#pane"));
+  ({ today: adToday, employees: adEmployees, offices: adOffices, reports: adReports, alerts: adAlerts, biometric: adBio, leaves: adLeaves, holidays: adHolidays })[tab]?.($("#pane"));
 }
 
 function dayRows(day) {
@@ -396,4 +397,4 @@ function adBio(p) {
   });
 }
 
-route();
+

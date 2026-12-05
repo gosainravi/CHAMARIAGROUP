@@ -1,0 +1,181 @@
+/* Chamaria Group – Geo attendance: employee console (attendance calendar, access history, leaves, holidays, profile)
+ * and the admin screens behind it (leave approvals, holiday list). Loaded after core.js and app.js. */
+"use strict";
+
+const LEAVE_TYPES = [["SL", "Sick leave", 6], ["CL", "Casual leave", 9], ["EL", "Earned leave", 21]];
+const DEFAULT_HOLIDAYS = [
+  ["2026-08-15", "Independence Day"], ["2026-08-28", "Raksha Bandhan (Rakhi)"], ["2026-09-04", "Janmashtami"],
+  ["2026-10-02", "Mahatma Gandhi Jayanti"], ["2027-01-26", "Republic Day"]
+].map(([date, name]) => ({ date, name, type: "Compulsory" }));
+
+/* ---------- Data (extends API; same rule: production runs these on the server) ---------- */
+(() => {
+  const db = API.db;
+  db.leaves ||= [];
+  if (!db.holidays) { db.holidays = DEFAULT_HOLIDAYS.map(h => ({ ...h })); LocalServer.save(); }
+})();
+const cycleOf = day => { const y = +day.slice(0, 4), m = +day.slice(5, 7); const s = m >= 4 ? y : y - 1; return { from: `${s}-04-01`, to: `${s + 1}-03-31`, label: `Apr ${s} – Mar ${s + 1}` }; };
+const daysBetween = (a, b) => { const out = []; for (let d = new Date(a + "T12:00"); dayKey(d) <= b && out.length < 400; d.setDate(d.getDate() + 1)) out.push(dayKey(d)); return out; };
+Object.assign(API, {
+  quota(emp, t) { const v = emp[t + "Q"]; return v === "" || v == null ? LEAVE_TYPES.find(x => x[0] === t)[2] : +v; },
+  leaveUsed(empId, t, cyc) { return API.db.leaves.filter(l => l.empId === empId && l.type === t && l.status === "Approved" && l.from >= cyc.from && l.from <= cyc.to).reduce((s, l) => s + l.days, 0); },
+  applyLeave({ type, from, to, reason }) {
+    const me = API.me(); if (!me) throw new Error("Sign in first.");
+    if (!from || !to || to < from) throw new Error("Choose a valid from and to date.");
+    const days = daysBetween(from, to).filter(d => new Date(d + "T12:00").getDay() !== 0 && !API.holiday(d)).length;
+    if (!days) throw new Error("Those dates are all Sundays or holidays.");
+    const cyc = cycleOf(from), left = API.quota(me, type) - API.leaveUsed(me.id, type, cyc);
+    if (days > left) throw new Error(`Only ${left} day(s) of this leave left.`);
+    if (API.db.leaves.some(l => l.empId === me.id && l.status !== "Rejected" && l.status !== "Cancelled" && !(to < l.from || from > l.to))) throw new Error("You already have leave on these dates.");
+    API.db.leaves.push({ id: uid(), empId: me.id, type, from, to, days, reason: String(reason || "").slice(0, 300), status: "Pending", ts: Date.now() });
+    LocalServer.notify("LEAVE", me.id, `${me.name} applied for ${days} day(s) ${type} from ${from}`); LocalServer.save();
+  },
+  setLeave(id, status) {
+    const l = API.db.leaves.find(x => x.id === id), me = API.me(); if (!l) return;
+    if (status === "Cancelled") { if (l.empId !== me.id || l.status !== "Pending") throw new Error("Only your own pending leave can be cancelled."); }
+    else API.requireAdmin();
+    l.status = status; l.by = me.id; l.at = Date.now(); LocalServer.audit(me.id, "leave-" + status, id); LocalServer.save();
+  },
+  holiday(day) { return API.db.holidays.find(h => h.date === day) || null; },
+  leaveOn(empId, day) { return API.db.leaves.find(l => l.empId === empId && l.status === "Approved" && day >= l.from && day <= l.to) || null; },
+  dayStatus(emp, day) {
+    const today = dayKey(Date.now());
+    if (day > today) return null;
+    if (API.events(emp.id, day).some(e => e.kind === "IN")) return "Present";
+    if (API.holiday(day)) return "Holiday";
+    if (API.leaveOn(emp.id, day)) return "Leave";
+    if (new Date(day + "T12:00").getDay() === 0) return "Week Off";
+    const start = emp.joined || API.db.events.filter(e => e.empId === emp.id).map(e => e.day).sort()[0] || today;
+    if (day < start) return null;
+    if (day === today) return "Not yet";
+    return "Absent";
+  }
+});
+const ST_COL = { Present: "#16A34A", Absent: "#E5373F", Holiday: "#E19A00", Leave: "#6D5DF5", "Week Off": "#1F2328", "Not yet": "#9AA0A6" };
+
+/* ---------- Employee nav ---------- */
+const EMP_TABS = [["", "Check in"], ["att", "My attendance"], ["hist", "Access history"], ["leaves", "My leaves"], ["holidays", "Holidays"], ["profile", "My profile"]];
+const empNav = cur => `<nav class="tabs">${EMP_TABS.map(([k, l]) => `<a href="#/${k}" class="${k === cur ? "on" : ""}">${l}</a>`).join("")}</nav>`;
+
+/* ---------- My attendance: month calendar + day report ---------- */
+function viewMyAttendance(month, sel) {
+  const me = API.me(), office = API.officeOf(me), today = dayKey(Date.now());
+  month ||= today.slice(0, 7); sel ||= month === today.slice(0, 7) ? today : month + "-01";
+  const first = new Date(month + "-01T12:00"), lead = first.getDay(), n = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const days = Array.from({ length: n }, (_, i) => `${month}-${pad(i + 1)}`);
+  const counts = { Present: 0, Absent: 0, Holiday: 0, Leave: 0, "Week Off": 0 };
+  days.forEach(d => { const s = API.dayStatus(me, d); if (s in counts) counts[s]++; });
+  const shift = dayRows(sel).find(r => r.e.id === me.id);
+  const s = shift.s, st = API.dayStatus(me, sel) || "—";
+  const shiftMs = office ? (toMin(office.end) - toMin(office.start)) * 60000 : 0;
+  const mv = k => { const d = new Date(month + "-01T12:00"); d.setMonth(d.getMonth() + k); return dayKey(d).slice(0, 7); };
+  app.innerHTML = `<div class="narrow">${empNav("att")}
+    <div class="card"><div class="legend">${Object.entries(counts).map(([k, v]) => `<span><i style="background:${ST_COL[k]}"></i>${k} <b>${v}</b></span>`).join("")}</div>
+      <div class="row" style="justify-content:space-between;margin:14px 0 8px"><button class="btn ghost sm" id="pm">‹</button><b style="font-size:1.15rem">${first.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</b><button class="btn ghost sm" id="nm" ${month >= today.slice(0, 7) ? "disabled" : ""}>›</button></div>
+      <div class="cal">${["S", "M", "T", "W", "T", "F", "S"].map(d => `<b>${d}</b>`).join("")}${"<span></span>".repeat(lead)}
+      ${days.map(d => { const x = API.dayStatus(me, d); return `<button class="${d === sel ? "sel" : ""} ${d > today ? "fut" : ""}" data-d="${d}">${+d.slice(8)}${x && x !== "Not yet" ? `<i style="background:${ST_COL[x]}"></i>` : ""}</button>`; }).join("")}</div></div>
+    <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Report</h2><span class="pill" style="background:${ST_COL[st] || "#9AA0A6"}22;color:${ST_COL[st] || "#62646C"}">● ${st}</span></div>
+      <div class="row muted small" style="justify-content:space-between;margin:6px 0 12px"><span>${new Date(sel + "T12:00").toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" })}</span><span>${office ? `General shift [${office.start} – ${office.end}]` : ""}</span></div>
+      ${API.holiday(sel) ? `<div class="note" style="margin-bottom:10px">Holiday: ${esc(API.holiday(sel).name)}</div>` : ""}
+      <div class="grid2"><div class="kv"><span>First check-in</span><b>${tm(s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${tm(s.lastOut)}</b></div>
+        <div class="kv"><span>Hours inside</span><b>${dur(s.inside)}</b></div><div class="kv"><span>Hours outside</span><b>${dur(s.outside)}</b></div>
+        <div class="kv"><span>Total (in → out)</span><b>${dur(s.span)}</b></div><div class="kv"><span>Overtime</span><b>${dur(Math.max(0, s.inside - shiftMs))}</b></div></div>
+      <h3 style="margin-top:14px">Activity</h3>${timeline(shift.evs)}</div></div>`;
+  $("#pm").onclick = () => viewMyAttendance(mv(-1)); $("#nm").onclick = () => viewMyAttendance(mv(1));
+  $(".cal").onclick = e => { const b = e.target.closest("[data-d]"); if (b && b.dataset.d <= today) viewMyAttendance(month, b.dataset.d); };
+}
+
+/* ---------- Access history ---------- */
+function viewAccess(month) {
+  const me = API.me(), today = dayKey(Date.now()); month ||= today.slice(0, 7);
+  const L = { IN: ["Check-in", "ENTRY"], OUT: ["Check-out", "EXIT"], ENTRY: ["Re-entered office", "ENTRY"], EXIT: ["Left office", "EXIT"] };
+  const evs = API.db.events.filter(e => e.empId === me.id && L[e.kind] && e.day.startsWith(month)).sort((a, b) => b.ts - a.ts);
+  app.innerHTML = `<div class="narrow">${empNav("hist")}
+    <div class="card"><div class="filters" style="margin:0"><div><label>Month</label><input type="month" id="mo" value="${month}" max="${today.slice(0, 7)}"></div></div></div>
+    <div class="card" style="padding:6px 18px">${evs.map(e => { const [what, dir] = L[e.kind]; return `<div class="acc">
+      <span class="aic">${e.source === "biometric" ? "☝" : "📍"}</span>
+      <div style="flex:1">${e.lat != null ? `<a class="small" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${e.lat}&mlon=${e.lng}#map=19/${e.lat}/${e.lng}">View captured location</a><br>` : ""}
+        <b>${e.source === "biometric" ? esc(e.device || "Biometric") : "GPS"} · ${what}</b><div class="muted small">${new Date(e.ts).toLocaleString("en-IN", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })} IST${e.dist != null ? ` · ${e.dist} m from office` : ""}</div></div>
+      <b style="color:${dir === "ENTRY" ? "var(--ok)" : "var(--bad)"}">${dir}</b></div>`; }).join("") || `<p class="muted">No entries this month.</p>`}</div></div>`;
+  $("#mo").onchange = e => viewAccess(e.target.value);
+}
+
+/* ---------- Leaves ---------- */
+function viewLeaves() {
+  const me = API.me(), cyc = cycleOf(dayKey(Date.now()));
+  const mine = API.db.leaves.filter(l => l.empId === me.id).sort((a, b) => b.ts - a.ts);
+  app.innerHTML = `<div class="narrow">${empNav("leaves")}
+    <div class="card"><h2>Leave cycle ${cyc.label}</h2>${LEAVE_TYPES.map(([t, name]) => { const q = API.quota(me, t), left = q - API.leaveUsed(me.id, t, cyc); return `<div class="kv" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center"><div><b>${name}</b><span>${left} / ${q} days left</span></div><div class="bar"><i style="width:${q ? left / q * 100 : 0}%"></i></div></div>`; }).join("")}</div>
+    <div class="card"><h2>Apply for leave</h2><form id="lf"><div class="grid2">
+      <div><label>Leave type</label><select name="type">${LEAVE_TYPES.map(([t, n]) => `<option value="${t}">${n}</option>`).join("")}</select></div><div></div>
+      <div><label>From</label><input type="date" name="from" required></div><div><label>To</label><input type="date" name="to" required></div></div>
+      <label>Reason</label><input name="reason" maxlength="300"><div id="lm"></div><button class="btn red" style="margin-top:12px">Apply</button></form></div>
+    <div class="card"><h2>Applied leaves</h2>${mine.map(l => `<div class="acc"><div style="flex:1"><b>${LEAVE_TYPES.find(x => x[0] === l.type)[1]} · ${l.days} day(s)</b><div class="muted small">${l.from}${l.to !== l.from ? " to " + l.to : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
+      <span class="pill ${l.status === "Approved" ? "ok" : l.status === "Pending" ? "warn" : "grey"}">${l.status}</span>${l.status === "Pending" ? ` <button class="btn ghost sm" data-c="${l.id}">Cancel</button>` : ""}</div>`).join("") || `<p class="muted">No leave applied.</p>`}</div></div>`;
+  $("#lf").onsubmit = e => { e.preventDefault(); try { API.applyLeave(Object.fromEntries(new FormData(e.target))); viewLeaves(); } catch (err) { $("#lm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
+  app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { API.setLeave(b.dataset.c, "Cancelled"); viewLeaves(); });
+}
+
+/* ---------- Holidays ---------- */
+function holidayList() {
+  const cyc = cycleOf(dayKey(Date.now()));
+  const hs = API.db.holidays.filter(h => h.date >= cyc.from && h.date <= cyc.to).sort((a, b) => a.date.localeCompare(b.date));
+  let last = "";
+  return { cyc, html: hs.map(h => { const d = new Date(h.date + "T12:00"), m = d.toLocaleDateString("en-IN", { month: "long", year: "numeric" }); const head = m !== last ? `<div class="mhead">${m}</div>` : ""; last = m;
+    return `${head}<div class="acc" data-h="${h.date}"><div class="dbox"><span>${d.toLocaleDateString("en-IN", { month: "short" })}</span><b>${pad(d.getDate())}</b></div><div style="flex:1"><b>${esc(h.name)}</b><div class="small" style="color:#2C7BE5">${esc(h.type)}</div></div></div>`; }).join("") || `<p class="muted">No holidays in this cycle.</p>` };
+}
+function viewHolidays() {
+  const { cyc, html } = holidayList();
+  app.innerHTML = `<div class="narrow">${empNav("holidays")}<div class="card"><h2>Holiday list ${cyc.label}</h2>${html}</div></div>`;
+}
+
+/* ---------- Profile ---------- */
+function viewProfile() {
+  const me = API.me(), mgr = API.db.employees.find(e => e.id === me.manager), photo = API.db.events.filter(e => e.empId === me.id && e.photo).sort((a, b) => b.ts - a.ts)[0]?.photo;
+  const F = [["Employee ID", me.id], ["Department", me.dept], ["Designation", me.designation], ["Reporting manager", mgr ? mgr.name : me.manager], ["Gmail ID", me.email], ["Mobile number", "+91 " + me.mobile], ["Home site", API.officeOf(me)?.name], ["Employment status", me.status]];
+  app.innerHTML = `<div class="narrow">${empNav("profile")}<div class="card"><div class="row" style="gap:18px;margin-bottom:10px">
+    ${photo ? `<img src="${photo}" alt="" style="width:92px;height:92px;border-radius:50%;object-fit:cover">` : `<div style="width:92px;height:92px;border-radius:50%;background:var(--red-s);display:grid;place-items:center;font-size:2rem;font-weight:800;color:var(--red)">${esc(me.name[0])}</div>`}
+    <div><h1 style="margin:0">${esc(me.name)}</h1><div class="muted">${esc(me.role === "admin" ? "Admin / User" : "User")}</div></div></div>
+    ${F.map(([k, v]) => `<div class="acc"><span style="flex:1">${k}</span><b style="text-align:right">${esc(v || "—")}</b></div>`).join("")}
+    <p class="muted small">Photo is your latest check-in photo. Ask Admin to correct any details.</p></div></div>`;
+}
+
+/* ---------- Admin: leave approvals + holiday list ---------- */
+TABS.splice(4, 0, ["leaves", "Leaves"], ["holidays", "Holidays"]);
+function adLeaves(p) {
+  const L = [...API.db.leaves].sort((a, b) => (a.status === "Pending" ? 0 : 1) - (b.status === "Pending" ? 0 : 1) || b.ts - a.ts);
+  p.innerHTML = `<div class="scroll"><table class="tbl"><thead><tr><th>Employee</th><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Status</th><th></th></tr></thead><tbody>
+    ${L.map(l => { const e = API.db.employees.find(x => x.id === l.empId); return `<tr><td>${esc(e?.name || l.empId)}</td><td>${l.type}</td><td>${l.from}</td><td>${l.to}</td><td>${l.days}</td><td>${esc(l.reason)}</td><td><span class="pill ${l.status === "Approved" ? "ok" : l.status === "Pending" ? "warn" : "grey"}">${l.status}</span></td>
+      <td>${l.status === "Pending" ? `<button class="btn sm" data-a="Approved" data-id="${l.id}">Approve</button> <button class="btn ghost sm" data-a="Rejected" data-id="${l.id}">Reject</button>` : ""}</td></tr>`; }).join("") || "<tr><td colspan=8 class=muted>No leave requests.</td></tr>"}</tbody></table></div>
+    <p class="muted small">Yearly quotas default to Sick 6 · Casual 9 · Earned 21. Change them per employee in Employees → Edit.</p>`;
+  p.querySelector("tbody").onclick = e => { const b = e.target.closest("[data-a]"); if (b) { API.setLeave(b.dataset.id, b.dataset.a); route(); } };
+}
+function adHolidays(p) {
+  const { cyc, html } = holidayList();
+  p.innerHTML = `<div class="card"><h2>Add holiday</h2><form id="hf" class="filters" style="margin:0"><div><label>Date</label><input type="date" name="date" required></div><div><label>Name</label><input name="name" required></div>
+    <div><label>Type</label><select name="type"><option>Compulsory</option><option>Optional</option></select></div><div style="flex:0"><button class="btn red">Add</button></div></form></div>
+    <div class="card"><h2>Holiday list ${cyc.label}</h2><p class="muted small">Tap a holiday to remove it. Please check the festival dates; they move every year.</p>${html}</div>`;
+  $("#hf").onsubmit = e => { e.preventDefault(); API.requireAdmin(); const h = Object.fromEntries(new FormData(e.target)); API.db.holidays = API.db.holidays.filter(x => x.date !== h.date).concat(h); LocalServer.save(); route(); };
+  p.querySelectorAll("[data-h]").forEach(el => el.onclick = () => { if (confirm("Remove this holiday?")) { API.requireAdmin(); API.db.holidays = API.db.holidays.filter(x => x.date !== el.dataset.h); LocalServer.save(); route(); } });
+}
+EF.push(["SLQ", "Sick leave / year"], ["CLQ", "Casual leave / year"], ["ELQ", "Earned leave / year"], ["joined", "Joining date (YYYY-MM-DD)"]);
+
+/* ---------- Install as an app (PWA) ---------- */
+let installEvt = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; showInstall(); });
+function showInstall() {
+  if (matchMedia("(display-mode: standalone)").matches || navigator.standalone || $("#inst")) return;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (!installEvt && !ios) return;
+  const b = document.createElement("button"); b.id = "inst"; b.className = "btn ghost sm"; b.textContent = "Install app";
+  b.style.cssText = "background:#fff;color:var(--red-d);border:0";
+  b.onclick = async () => {
+    if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; b.remove(); }
+    else alert("To install on iPhone: tap the Share button in Safari, then 'Add to Home Screen'.");
+  };
+  $(".top .sp").after(b);
+}
+addEventListener("appinstalled", () => $("#inst")?.remove());
+showInstall();
+
+route();
