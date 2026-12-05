@@ -137,11 +137,12 @@ const LocalServer = {
     if (ho10 && !this.db.settings.radius20) { ho10.radius = 20; this.db.settings.radius10 = this.db.settings.radius20 = true; this.save(); }
     if (ho) { Object.assign(ho, { lat: 28.665528, lng: 77.158778, radius: 20, address: "28°39'55.9\"N 77°09'31.6\"E" }); this.save(); }
     // Evolvepack Chhata plant (added 2026-12-05): every browser gets the site once
-    if (!this.db.offices.some(o => o.id === "EVP")) { this.db.offices.push({ id: "EVP", name: "Evolvepack Chhata Plant", address: "27°43'51.4\"N 77°31'47.6\"E", lat: 27.730944, lng: 77.529889, radius: 50, start: "09:30", end: "18:30", active: true }); this.save(); }
+    if (!this.db.offices.some(o => o.id === "EVP")) { this.db.offices.push({ id: "EVP", name: "Evolvepack Chhata Plant", address: "27°43'51.4\"N 77°31'47.6\"E", lat: 27.730944, lng: 77.529889, radius: 50, start: "10:00", end: "19:00", active: true }); this.save(); }
     // Director Home (added 2026-12-05), 50 m
+    if (!this.db.settings.shift1000) { (this.db.shifts || []).forEach(x => { x.start = "10:00"; x.end = "19:00"; }); this.db.offices.forEach(o => { o.start = "10:00"; o.end = "19:00"; }); this.db.settings.shift1000 = true; this.save(); }
     // Ravi's home (added 2026-12-05) for testing, 50 m, only for 123-CG
-    if (!this.db.offices.some(o => o.id === "RH")) { this.db.offices.push({ id: "RH", name: "My Home (Ravi)", address: "28°42'38.0\"N 77°04'09.6\"E", lat: 28.710556, lng: 77.069333, radius: 50, start: "09:30", end: "18:30", active: true, onlyFor: "123-CG" }); this.save(); }
-    if (!this.db.offices.some(o => o.id === "DH")) { this.db.offices.push({ id: "DH", name: "Director Home", address: "28°40'07.3\"N 77°07'38.9\"E", lat: 28.668694, lng: 77.127472, radius: 50, start: "09:30", end: "18:30", active: true }); this.save(); }
+    if (!this.db.offices.some(o => o.id === "RH")) { this.db.offices.push({ id: "RH", name: "My Home (Ravi)", address: "28°42'38.0\"N 77°04'09.6\"E", lat: 28.710556, lng: 77.069333, radius: 50, start: "10:00", end: "19:00", active: true, onlyFor: "123-CG" }); this.save(); }
+    if (!this.db.offices.some(o => o.id === "DH")) { this.db.offices.push({ id: "DH", name: "Director Home", address: "28°40'07.3\"N 77°07'38.9\"E", lat: 28.668694, lng: 77.127472, radius: 50, start: "10:00", end: "19:00", active: true }); this.save(); }
     // plant radius 50 m (2026-12-05), once per browser so later admin edits stay
     const evp = this.db.offices.find(o => o.id === "EVP");
     if (evp && !this.db.settings.evp50) { evp.radius = 50; this.db.settings.evp50 = true; this.save(); }
@@ -157,7 +158,7 @@ const LocalServer = {
     }
   },
   seed() {
-    const offices = [{ id: "HO", name: "Head Office", address: "28°39'55.9\"N 77°09'31.6\"E", lat: 28.665528, lng: 77.158778, radius: 20, start: "09:30", end: "18:30", active: true }];
+    const offices = [{ id: "HO", name: "Head Office", address: "28°39'55.9\"N 77°09'31.6\"E", lat: 28.665528, lng: 77.158778, radius: 20, start: "10:00", end: "19:00", active: true }];
     const employees = [
       { id: "CG001", name: "Admin User", mobile: "9999900000", email: "", dept: "IT", designation: "IT Head", manager: "", office: "HO", status: "Active", role: "admin", bioId: "" },
       { id: "CG002", name: "Rahul Sharma", mobile: "9999900001", email: "", dept: "Accounts", designation: "Executive", manager: "CG001", office: "HO", status: "Active", role: "employee", bioId: "" }

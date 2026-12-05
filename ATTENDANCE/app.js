@@ -344,7 +344,7 @@ function adOffices(p) {
   const O = API.db.offices;
   p.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Office geo-fences</h2><button class="btn red" id="add">Add office</button></div>
   ${O.map((o, i) => `<div class="card row" style="justify-content:space-between"><div><b>${esc(o.name)}</b> <span class="pill ${o.active ? "ok" : "grey"}">${o.active ? "Active" : "Inactive"}</span><div class="muted small">${esc(o.address)} · ${o.lat.toFixed(6)}, ${o.lng.toFixed(6)} · radius ${o.radius} m · ${o.start}–${o.end} · ${API.db.employees.filter(e => e.office === o.id).length} employees</div></div><button class="btn ghost sm" data-i="${i}">Edit</button></div>`).join("")}`;
-  $("#add").onclick = () => officeForm({ name: "", address: "", lat: 28.6139, lng: 77.2090, radius: 50, start: "09:30", end: "18:30", active: true });
+  $("#add").onclick = () => officeForm({ name: "", address: "", lat: 28.6139, lng: 77.2090, radius: 50, start: "10:00", end: "19:00", active: true });
   p.onclick = e => { const b = e.target.closest("[data-i]"); if (b) officeForm({ ...O[b.dataset.i] }); };
 }
 function officeForm(o) {

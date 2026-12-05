@@ -167,6 +167,12 @@ function start() {
       (DEMO_DB[k] || []).forEach(it => { if (!db[k].some(x => keyOf(k, x) === keyOf(k, it))) db[k].push(clean(it)); });
     (typeof SEED_USERS !== "undefined" ? SEED_USERS : []).forEach(s => { if (!db.employees.some(e => e.id === s.id)) db.employees.push({ ...clean(s), mobile: "", createdAt: Date.now(), shift: s.office === "EVP" ? "EVPG" : s.shift }); });
     db.employees.forEach(e => { if (!e.mobile) delete e.mobile; });
+    // Dec 2026: every shift and site runs 10:00 AM – 7:00 PM (once)
+    if (!db.settings.shift1000) {
+      db.shifts.forEach(x => { x.start = "10:00"; x.end = "19:00"; });
+      db.offices.forEach(o => { o.start = "10:00"; o.end = "19:00"; });
+      db.settings.shift1000 = true;
+    }
     for (const [k, v] of Object.entries(DEMO_DB)) if (!Array.isArray(v) && !S.sent.has(`config/${k}`)) db[k] = clean(v);
   }
 

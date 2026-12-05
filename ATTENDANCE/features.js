@@ -7,7 +7,7 @@
 /* ================= Data defaults ================= */
 (() => {
   const db = API.db, st = db.settings, ho = db.offices[0];
-  db.shifts ||= [{ id: "GS", name: "General Shift", start: ho?.start || "09:30", end: ho?.end || "18:30", grace: 10 }];
+  db.shifts ||= [{ id: "GS", name: "General Shift", start: ho?.start || "10:00", end: ho?.end || "19:00", grace: 10 }];
   db.roster ||= {};            // roster[empId][day] = shiftId | "OFF"
   db.remarks ||= {};           // remarks[empId|day] = text
   db.leaveTypes ||= LEAVE_TYPES.map(([code, name, quota]) => ({ code, name, quota, carry: code === "EL", maxCarry: code === "EL" ? 30 : 0 }));
@@ -127,7 +127,7 @@ function adShifts(p, month = dayKey(Date.now()).slice(0, 7)) {
     <div class="scroll"><table class="tbl roster"><thead><tr><th>Users</th>${days.map(d => `<th class="${holi(d) ? "hol" : ""}" title="${esc(holi(d)?.name || "")}">${+d.slice(8)}<br><small>${new Date(d + "T12:00").toLocaleDateString("en-IN", { weekday: "short" })}</small></th>`).join("")}</tr></thead><tbody>
     ${emps.map(e => `<tr><td><b>${esc(e.name)}</b><br><small class="muted">${esc(e.id)}</small></td>${days.map(d => { const c = code(e, d); return `<td class="rc ${c === "WO" ? "wo" : ""} ${API.db.roster[e.id]?.[d] ? "set" : ""}" data-e="${e.id}" data-d="${d}">${c}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
     <p class="muted small">Bold cells are set on the roster; others follow the employee's default shift and weekly off.</p></div>`;
-  $("#ns").onclick = () => shiftForm({ name: "", start: "09:30", end: "18:30", grace: 10 });
+  $("#ns").onclick = () => shiftForm({ name: "", start: "10:00", end: "19:00", grace: 10 });
   p.querySelectorAll("[data-s]").forEach(b => b.onclick = () => shiftForm({ ...D.shifts[b.dataset.s] }));
   $("#pm").onclick = () => adShifts(p, mv(-1)); $("#nm").onclick = () => adShifts(p, mv(1));
   p.querySelector(".roster tbody").onclick = e => {

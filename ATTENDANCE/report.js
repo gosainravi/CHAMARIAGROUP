@@ -91,7 +91,7 @@ function detailedDay(e, d) {
   return out;
 }
 
-const LATE_ALLOW_MIN = 150;   // free late-coming minutes per employee per calendar month
+const LATE_ALLOW_MIN = 150, LATE_PENALTY_STEP = 5;   // free late-coming minutes per employee per calendar month
 function detailedReport(from, to, emps) {
   const days = daysBetween(from, to), n = days.length;
   const type = n <= 7 ? "Weekly Detailed Attendance Report" : "Monthly Detailed Attendance Report";
@@ -103,7 +103,7 @@ function detailedReport(from, to, emps) {
     { cells: [{ v: "Generated For:" }, B(`${rptDate(from)} - ${rptDate(to)}`), B(""), B("")] },
     { cells: [{ v: "Generated On:" }, B(`${rptDate(dayKey(now))} at ${rptTime(now)} Hrs`), B(""), B("")] },
     {}, {},
-    { cells: ["User", "Employee Code", "User Email", "Reporting Manager Email", "Employee Type", "Days", ...days.map(rptDate), "Total Late Coming (Month)", "Allowed Late Coming (Month)", "Final Late Coming (Month)"].map(B) }
+    { cells: ["User", "Employee Code", "User Email", "Reporting Manager Email", "Employee Type", "Days", ...days.map(rptDate), "Total Late Coming (Month)", "Allowed Late Coming (Month)", "Final Late Coming (Month)", "Half Day Penalty (Days)"].map(B) }
   ];
   const LINES = [["Status", "status"], ["InTime", "inT"], ["OutTime", "outT"], ["Duration", "dur"], ["Late By", "late"], ["Early By", "early"], ["OT", "ot"], ["Shift", "shift"]];
   for (const e of emps) {
@@ -114,12 +114,15 @@ function detailedReport(from, to, emps) {
     const months = Object.keys(byMonth), lateTot = sum("lateM"), allow = LATE_ALLOW_MIN * months.length;
     const lateNet = months.reduce((t, m) => t + Math.max(0, byMonth[m] - LATE_ALLOW_MIN), 0);
     const hm = m => rptDur(m) === "--" ? "0 min" : rptDur(m);
-    rows.push({ h: 30, cells: [C(e.name + (e.status !== "Active" ? " (Deactivated)" : "")), C(e.id), C(e.email || ""), C(emailOf(e.manager)), C(e.empType || e.dept || ""), C(summary), ...days.map(() => C("")), C(hm(lateTot)), C(hm(allow)), C(hm(lateNet))] });
+    // half-day penalty: once a month's free 150 min are used up, every further day late by 5 min or more = ½ day
+    const used = {}; let penalty = 0;
+    per.forEach((x, i) => { if (!(x.lateM > 0)) return; const m = days[i].slice(0, 7); used[m] = (used[m] || 0) + x.lateM; if (used[m] > LATE_ALLOW_MIN && x.lateM >= LATE_PENALTY_STEP) penalty += 0.5; });
+    rows.push({ h: 30, cells: [C(e.name + (e.status !== "Active" ? " (Deactivated)" : "")), C(e.id), C(e.email || ""), C(emailOf(e.manager)), C(e.empType || e.dept || ""), C(summary), ...days.map(() => C("")), C(hm(lateTot)), C(hm(allow)), C(hm(lateNet)), C(r1(penalty))] });
     LINES.forEach(([label, k]) => rows.push({ cells: [null, null, null, null, null, C(label), ...per.map(x => C(x[k]))] }));
     rows.push({}, {});
   }
   const merges = ["B1:D1", "B2:D2", "B3:D3", "B4:D4"];
-  return { name: `${type.replace(/ /g, "_")}_${from}_to_${to}.xlsx`, blob: XL.book("Sheet1", rows, [30, 30, 40, 40, 20, 60, ...days.map(() => 20), 26, 28, 26], merges) };
+  return { name: `${type.replace(/ /g, "_")}_${from}_to_${to}.xlsx`, blob: XL.book("Sheet1", rows, [30, 30, 40, 40, 20, 60, ...days.map(() => 20), 26, 28, 26, 24], merges) };
 }
 
 /* ---------- button on Admin › Reports ---------- */
