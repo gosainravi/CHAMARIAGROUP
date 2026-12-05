@@ -16,7 +16,8 @@ const ACC = [
   ["ble", "Bluetooth (tap / click to access)", "Bluetooth reader near the door (needs a Bluetooth reader + its app)", false]
 ];
 const acc = (e, k) => { const v = e?.["acc_" + k]; return v === undefined || v === "" ? ACC.find(a => a[0] === k)[3] : v === "1" || v === true; };
-const sitesOf = e => [e?.office, ...String(e?.otherSites || "").split(",").map(s => s.trim())].filter((s, i, a) => s && a.indexOf(s) === i);
+// home site + other sites + sites reached through access groups (access.js)
+const sitesOf = e => [e?.office, ...String(e?.otherSites || "").split(",").map(s => s.trim()), ...(window.groupSitesOf ? groupSitesOf(e) : [])].filter((s, i, a) => s && a.indexOf(s) === i);
 const signup = e => e.device || API.db.audit.some(a => a.actor === e.id && a.action === "login") ? "Complete" : "Pending";
 const nameOf = id => API.db.employees.find(e => e.id === id)?.name || "";
 
