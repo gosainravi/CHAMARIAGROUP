@@ -65,7 +65,7 @@ const r1 = n => (Math.round(n * 10) / 10).toFixed(1);
 function detailedDay(e, d) {
   const today = dayKey(Date.now()), st = API.dayStatus(e, d);
   const r = dayRows(d).find(x => x.e.id === e.id), sh = shiftFor(e, d), off = sh === "OFF", hol = !!API.holiday(d);
-  const out = { status: "--", inT: "--", outT: "--", dur: "--", late: "--", early: "--", ot: "--", shift: off ? "WO" : sh?.id || "--", P: 0, A: 0, L: 0, mins: 0, lateM: 0, earlyM: 0 };
+  const out = { status: "--", inT: "--", outT: "--", dur: "--", late: "--", early: "--", ot: "--", shift: off ? (e.shift || API.db.shifts[0]?.id || "WO") : sh?.id || "--", P: 0, A: 0, L: 0, mins: 0, lateM: 0, earlyM: 0 };
   if (!st || d > today) return out;
   const present = st === "Present" && r?.s.firstIn;
   if (present) {
