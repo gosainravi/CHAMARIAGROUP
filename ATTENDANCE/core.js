@@ -1,0 +1,264 @@
+/* Chamaria Group – Geo-fence attendance: core logic + data layer.
+ *
+ * Everything the UI calls goes through `API`. Today API is backed by LocalServer, which
+ * keeps data in this browser (demo mode) but runs the SAME validation a real server must run
+ * (validatePunch). For production, swap LocalServer for the HTTP/Firebase backend described
+ * in README.md — the UI does not change. The client never decides whether a punch is valid;
+ * it only shows a preview of what the server will decide.
+ */
+"use strict";
+
+const CFG = {
+  maxAccuracyM: 35,          // reject fixes whose reported accuracy is worse than this
+  maxFixAgeMs: 20000,        // reject stale fixes
+  maxSpeedMps: 70,           // jump faster than ~250 km/h between fixes = suspicious
+  gapMs: 5 * 60 * 1000,      // no location for 5 min = tracking gap
+  sampleEveryMs: 60 * 1000,  // store a location sample at most once a minute (plus on every transition)
+  lateGraceMin: 10, earlyGraceMin: 10
+};
+
+/* ---------- Geometry ---------- */
+function distanceM(a, b) {
+  const R = 6371008.8, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/* ---------- Spoof heuristics (flags, not proof) ---------- */
+function spoofFlags(fix, prev) {
+  const f = [];
+  if (!(fix.accuracy > 0)) f.push("Accuracy reported as zero");
+  const dec = v => (String(v).split(".")[1] || "").length;
+  if (dec(fix.lat) <= 3 && dec(fix.lng) <= 3) f.push("Suspiciously round coordinates");
+  if (prev && fix.ts > prev.ts) {
+    const v = distanceM(prev, fix) / ((fix.ts - prev.ts) / 1000);
+    if (v > CFG.maxSpeedMps) f.push(`Impossible jump (${Math.round(v * 3.6)} km/h)`);
+    if (prev.lat === fix.lat && prev.lng === fix.lng && prev.accuracy === fix.accuracy && fix.ts - prev.ts > 120000)
+      f.push("Location frozen (identical readings)");
+  }
+  return f;
+}
+
+/* ---------- The server-side rule set (must run on the server in production) ---------- */
+function validatePunch({ emp, office, fix, prevFix, type, lastPunch, photo, now }) {
+  if (!emp || emp.status !== "Active") return { ok: false, reason: "Employee account is not active." };
+  if (!office || !office.active) return { ok: false, reason: "No active office is assigned to you." };
+  if (!fix || typeof fix.lat !== "number") return { ok: false, reason: "Location could not be verified." };
+  if (now - fix.ts > CFG.maxFixAgeMs) return { ok: false, reason: "Location reading is too old. Wait for a fresh GPS fix." };
+  if (!(fix.accuracy > 0) || fix.accuracy > CFG.maxAccuracyM)
+    return { ok: false, reason: `GPS accuracy is too poor (±${Math.round(fix.accuracy || 0)} m, need ±${CFG.maxAccuracyM} m or better). Move near a window or step outside the building lobby and try again.` };
+  const dist = distanceM(fix, office);
+  if (dist + fix.accuracy * 0.5 > office.radius)
+    return { ok: false, dist, reason: `You are ${Math.round(dist)} m from ${office.name}. You must be physically present inside the authorized office premises to mark attendance.` };
+  const flags = spoofFlags(fix, prevFix);
+  if (flags.some(x => x.startsWith("Impossible"))) return { ok: false, dist, flags, reason: "Location looks spoofed and was rejected: " + flags.join("; ") };
+  if (!photo || !/^data:image\/jpeg;base64,/.test(photo) || photo.length < 4000) return { ok: false, dist, reason: "A live camera photo is required." };
+  if (type === "IN" && lastPunch && lastPunch.type === "IN") return { ok: false, dist, reason: "You are already checked in." };
+  if (type === "OUT" && (!lastPunch || lastPunch.type !== "IN")) return { ok: false, dist, reason: "You can't check out without a valid check-in." };
+  if (lastPunch && now - lastPunch.ts < 60000) return { ok: false, dist, reason: "Duplicate punch blocked — wait a minute." };
+  return { ok: true, dist, flags };
+}
+
+/* ---------- Day summary from the event stream ---------- */
+// events: [{kind:"IN"|"OUT"|"EXIT"|"ENTRY"|"GAP_START"|"GAP_END", ts}]
+function summarise(events, untilTs) {
+  const ev = [...events].sort((a, b) => a.ts - b.ts);
+  const ins = ev.filter(e => e.kind === "IN"), outs = ev.filter(e => e.kind === "OUT");
+  const s = { firstIn: ins[0]?.ts || null, lastOut: null, inside: 0, outside: 0, unknown: 0, exits: 0, exitTimes: [], entryTimes: [], gaps: 0, flags: 0 };
+  let state = null, t = null; // state: inside | outside | unknown | null (not checked in)
+  const add = to => { if (state && t != null) s[state] += to - t; t = to; };
+  for (const e of ev) {
+    if (e.flags?.length) s.flags++;
+    switch (e.kind) {
+      case "IN": add(e.ts); state = "inside"; break;
+      case "OUT": add(e.ts); state = null; s.lastOut = e.ts; break;
+      case "EXIT": if (state) { add(e.ts); state = "outside"; } s.exits++; s.exitTimes.push(e.ts); break;
+      case "ENTRY": if (state) { add(e.ts); state = "inside"; } s.entryTimes.push(e.ts); break;
+      case "GAP_START": if (state) { add(e.ts); s._before = state; state = "unknown"; } s.gaps++; break;
+      case "GAP_END": if (state === "unknown") { add(e.ts); state = e.state || s._before || "inside"; } break;
+    }
+  }
+  const lastKind = [...ev].reverse().find(e => e.kind === "IN" || e.kind === "OUT")?.kind;
+  if (state && untilTs) add(untilTs);
+  delete s._before;
+  s.span = s.firstIn ? ((s.lastOut && lastKind === "OUT" ? s.lastOut : untilTs) - s.firstIn) : 0;
+  s.status = !s.firstIn ? "Absent" : lastKind === "IN" ? (state === "outside" ? "Checked in · outside" : state === "unknown" ? "Checked in · not tracked" : "Checked in · inside") : "Checked out";
+  return s;
+}
+
+/* ---------- Formatting ---------- */
+const pad = n => String(n).padStart(2, "0");
+const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const tm = ts => ts ? new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "—";
+const dur = ms => { if (!ms || ms < 0) return "0m"; const m = Math.round(ms / 60000); return (m >= 60 ? Math.floor(m / 60) + "h " : "") + (m % 60) + "m"; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* ---------- Local demo "server" ---------- */
+const KEY = "chamaria-attendance-v1";
+const LocalServer = {
+  db: null,
+  load() {
+    try { this.db = JSON.parse(localStorage.getItem(KEY)); } catch { this.db = null; }
+    if (!this.db) this.db = this.seed();
+    return this.db;
+  },
+  save() {
+    try { localStorage.setItem(KEY, JSON.stringify(this.db)); }
+    catch (e) { // photos fill quota fast in demo mode: drop the oldest photos
+      const withPhoto = this.db.events.filter(e => e.photo).sort((a, b) => a.ts - b.ts);
+      if (!withPhoto.length) throw e;
+      withPhoto.slice(0, Math.ceil(withPhoto.length / 3)).forEach(e => { e.photo = null; e.photoPurged = true; });
+      this.save();
+    }
+  },
+  seed() {
+    const offices = [{ id: "HO", name: "Head Office", address: "Set the real address in Admin → Offices", lat: 28.6139, lng: 77.2090, radius: 50, start: "09:30", end: "18:30", active: true }];
+    const employees = [
+      { id: "CG001", name: "Admin User", mobile: "9999900000", email: "", dept: "IT", designation: "IT Head", manager: "", office: "HO", status: "Active", role: "admin", bioId: "" },
+      { id: "CG002", name: "Rahul Sharma", mobile: "9999900001", email: "", dept: "Accounts", designation: "Executive", manager: "CG001", office: "HO", status: "Active", role: "employee", bioId: "" }
+    ];
+    return { offices, employees, events: [], samples: [], notes: [], devices: [], syncLogs: [], audit: [], settings: { notify: { IN: true, OUT: true, EXIT: true, ENTRY: true, MISSING: true, SPOOF: true, GAP: true } } };
+  },
+  audit(actor, action, detail) { this.db.audit.push({ ts: Date.now(), actor, action, detail }); },
+  notify(kind, empId, text) {
+    if (this.db.settings.notify[kind] === false) return;
+    this.db.notes.push({ id: uid(), ts: Date.now(), kind, empId, text, read: false });
+  }
+};
+
+const API = {
+  session: null,
+  init() { LocalServer.load(); try { this.session = JSON.parse(sessionStorage.getItem(KEY + "-s")); } catch {} },
+  get db() { return LocalServer.db; },
+  me() { return this.session && this.db.employees.find(e => e.id === this.session.id) || null; },
+  officeOf(emp) { return this.db.offices.find(o => o.id === emp?.office) || null; },
+
+  /* Auth. Demo: OTP is generated here and shown on screen. Production: Firebase Phone Auth / Google. */
+  requestOtp(mobile) {
+    const m = String(mobile).replace(/\D/g, "").slice(-10);
+    const emp = this.db.employees.find(e => e.mobile === m);
+    if (!emp) throw new Error("This mobile number is not registered. Ask HR/Admin to add you.");
+    if (emp.status !== "Active") throw new Error("Your account is deactivated. Contact Admin.");
+    this._otp = { m, code: String(Math.floor(100000 + Math.random() * 900000)), exp: Date.now() + 5 * 60000, tries: 0 };
+    return this._otp.code; // demo only — a real server sends this by SMS and never returns it
+  },
+  verifyOtp(mobile, code) {
+    const m = String(mobile).replace(/\D/g, "").slice(-10), o = this._otp;
+    if (!o || o.m !== m || Date.now() > o.exp) throw new Error("OTP expired. Request a new one.");
+    if (++o.tries > 5) throw new Error("Too many attempts. Request a new OTP.");
+    if (o.code !== String(code).trim()) throw new Error("Wrong OTP.");
+    const emp = this.db.employees.find(e => e.mobile === m);
+    this.session = { id: emp.id, at: Date.now() }; sessionStorage.setItem(KEY + "-s", JSON.stringify(this.session));
+    LocalServer.audit(emp.id, "login", "OTP"); LocalServer.save();
+    return emp;
+  },
+  logout() { this.session = null; sessionStorage.removeItem(KEY + "-s"); },
+
+  events(empId, day) { return this.db.events.filter(e => e.empId === empId && e.day === day).sort((a, b) => a.ts - b.ts); },
+  lastPunch(empId) { return this.db.events.filter(e => e.empId === empId && (e.kind === "IN" || e.kind === "OUT")).sort((a, b) => b.ts - a.ts)[0] || null; },
+
+  punch(type, { fix, prevFix, photo, device }) {
+    const emp = this.me(), office = this.officeOf(emp), now = Date.now();
+    const lp = this.lastPunch(emp?.id);
+    // an open IN from an earlier day can't be checked out today — it becomes "missing check-out"
+    const lastPunch = lp && lp.day !== dayKey(now) && lp.type === "IN" ? null : lp;
+    const v = validatePunch({ emp, office, fix, prevFix, type, lastPunch, photo, now });
+    LocalServer.audit(emp?.id, "punch-" + type, v.ok ? "accepted" : "rejected: " + v.reason);
+    if (!v.ok) { if (v.flags?.length) LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${v.flags.join("; ")}`); LocalServer.save(); throw new Error(v.reason); }
+    const ev = { id: uid(), empId: emp.id, day: dayKey(now), kind: type, type, ts: now, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags };
+    this.db.events.push(ev);
+    LocalServer.notify(type, emp.id, `${emp.name} checked ${type === "IN" ? "in" : "out"} at ${tm(now)}`);
+    if (v.flags?.length) LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${v.flags.join("; ")}`);
+    LocalServer.save();
+    return ev;
+  },
+
+  /* Location samples while the app is open. The server recomputes inside/outside itself. */
+  track(fix, prevFix) {
+    const emp = this.me(); if (!emp) return null;
+    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || lp.day !== dayKey(fix.ts)) return null;
+    const office = this.officeOf(emp), dist = distanceM(fix, office);
+    const usable = fix.accuracy <= Math.max(CFG.maxAccuracyM * 2, 60);
+    const inside = dist <= office.radius;
+    const day = lp.day, evs = this.events(emp.id, day);
+    const last = [...evs].reverse().find(e => ["IN", "ENTRY", "EXIT", "GAP_START", "GAP_END"].includes(e.kind));
+    const lastSample = this.db.samples.filter(s => s.empId === emp.id).at(-1);
+    let changed = null;
+    const push = (kind, extra = {}) => { const e = { id: uid(), empId: emp.id, day, kind, ts: fix.ts, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(dist), ...extra }; this.db.events.push(e); changed = e; return e; };
+    if (lastSample && fix.ts - lastSample.ts > CFG.gapMs && last?.kind !== "GAP_START") {
+      push("GAP_START", { ts: lastSample.ts + 1 });
+      LocalServer.notify("GAP", emp.id, `${emp.name}: no location from ${tm(lastSample.ts)} to ${tm(fix.ts)}`);
+    }
+    const lastNow = [...this.events(emp.id, day)].reverse().find(e => ["IN", "ENTRY", "EXIT", "GAP_START", "GAP_END"].includes(e.kind));
+    if (!usable) { /* poor fix: don't flip state on it */ }
+    else if (lastNow?.kind === "GAP_START") push("GAP_END", { state: inside ? "inside" : "outside" });
+    else {
+      const wasInside = lastNow && lastNow.kind !== "EXIT" && !(lastNow.kind === "GAP_END" && lastNow.state === "outside");
+      if (wasInside && !inside) { push("EXIT"); LocalServer.notify("EXIT", emp.id, `${emp.name} left the office at ${tm(fix.ts)}`); }
+      if (!wasInside && inside) { push("ENTRY"); LocalServer.notify("ENTRY", emp.id, `${emp.name} re-entered the office at ${tm(fix.ts)}`); }
+    }
+    const flags = spoofFlags(fix, prevFix);
+    if (flags.length && !this._flagged) { this._flagged = true; LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${flags.join("; ")}`); }
+    if (changed || !lastSample || fix.ts - lastSample.ts >= CFG.sampleEveryMs) {
+      this.db.samples.push({ empId: emp.id, day, ts: fix.ts, lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(dist), inside, flags });
+      if (this.db.samples.length > 20000) this.db.samples.splice(0, 5000);
+    }
+    LocalServer.save();
+    return changed;
+  },
+  /* Called when the page is hidden/closed: tracking can't continue in a browser, so record a gap. */
+  markGap() {
+    const emp = this.me(); if (!emp) return;
+    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN") return;
+    const evs = this.events(emp.id, lp.day), last = evs.at(-1);
+    if (last?.kind === "GAP_START") return;
+    this.db.events.push({ id: uid(), empId: emp.id, day: lp.day, kind: "GAP_START", ts: Date.now(), source: "geo", reason: "App closed or in background" });
+    LocalServer.save();
+  },
+
+  /* ---------- Admin ---------- */
+  requireAdmin() { if (this.me()?.role !== "admin") throw new Error("Admins only."); },
+  saveEmployee(e, isNew) {
+    this.requireAdmin();
+    e.mobile = String(e.mobile || "").replace(/\D/g, "").slice(-10);
+    if (!e.id || !e.name || e.mobile.length !== 10) throw new Error("Employee ID, name and a 10-digit mobile are required.");
+    const dupe = this.db.employees.find(x => x.id !== e.id && (x.mobile === e.mobile || (e.email && x.email?.toLowerCase() === e.email.toLowerCase())));
+    if (dupe) throw new Error(`Mobile/Gmail already used by ${dupe.name}.`);
+    const i = this.db.employees.findIndex(x => x.id === e.id);
+    if (isNew && i >= 0) throw new Error("Employee ID already exists.");
+    if (i >= 0) this.db.employees[i] = { ...this.db.employees[i], ...e }; else this.db.employees.push(e);
+    LocalServer.audit(this.me().id, isNew ? "employee-add" : "employee-edit", e.id); LocalServer.save();
+  },
+  saveOffice(o) {
+    this.requireAdmin();
+    if (!o.name || !isFinite(o.lat) || !isFinite(o.lng) || !(o.radius >= 10)) throw new Error("Name, location and a radius of at least 10 m are required.");
+    if (!o.id) o.id = "OF" + uid().slice(-5).toUpperCase();
+    const i = this.db.offices.findIndex(x => x.id === o.id);
+    if (i >= 0) this.db.offices[i] = o; else this.db.offices.push(o);
+    LocalServer.audit(this.me().id, "office-save", o.id); LocalServer.save();
+  },
+  saveSettings(s) { this.requireAdmin(); this.db.settings = s; LocalServer.save(); },
+
+  /* ---------- Phase 2: biometric import (normalised transactions) ---------- */
+  importBiometric(deviceId, rows) {
+    this.requireAdmin();
+    const dev = this.db.devices.find(d => d.id === deviceId); if (!dev) throw new Error("Unknown device.");
+    let added = 0, dup = 0, unmapped = 0;
+    for (const r of rows) {
+      const emp = this.db.employees.find(e => e.bioId && e.bioId === String(r.bioId));
+      if (!emp) { unmapped++; continue; }
+      const ts = new Date(r.time).getTime(); if (!isFinite(ts)) { unmapped++; continue; }
+      const txId = `${deviceId}:${r.bioId}:${ts}`;
+      if (this.db.events.some(e => e.txId === txId)) { dup++; continue; }
+      const kind = /out/i.test(r.dir || "") ? "OUT" : "IN";
+      this.db.events.push({ id: uid(), empId: emp.id, day: dayKey(ts), kind, type: kind, ts, source: "biometric", device: dev.name, office: dev.office, txId, method: r.method || dev.kind });
+      added++;
+    }
+    this.db.syncLogs.push({ ts: Date.now(), device: dev.name, added, dup, unmapped });
+    dev.lastSync = Date.now();
+    LocalServer.audit(this.me().id, "bio-import", `${dev.name}: +${added}, dup ${dup}, unmapped ${unmapped}`); LocalServer.save();
+    return { added, dup, unmapped };
+  },
+  saveDevice(d) { this.requireAdmin(); if (!d.id) d.id = "BD" + uid().slice(-5).toUpperCase(); const i = this.db.devices.findIndex(x => x.id === d.id); if (i >= 0) this.db.devices[i] = d; else this.db.devices.push(d); LocalServer.save(); }
+};
