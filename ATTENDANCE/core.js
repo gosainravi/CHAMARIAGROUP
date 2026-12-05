@@ -98,7 +98,13 @@ function summarise(events, untilTs) {
   const lastKind = [...ev].reverse().find(e => e.kind === "IN" || e.kind === "OUT")?.kind;
   if (state && untilTs) add(untilTs);
   delete s._before;
-  s.span = s.firstIn ? ((s.lastOut && lastKind === "OUT" ? s.lastOut : untilTs) - s.firstIn) : 0;
+  // attendance machine rule: every punch is recorded; the day = first punch to last punch.
+  // While today's last punch is a check-in the person is still at work, so the day runs to now.
+  const punches = ev.filter(e => e.kind === "IN" || e.kind === "OUT"), lastP = punches[punches.length - 1];
+  const live = untilTs && Math.abs(untilTs - Date.now()) < 120000;
+  if (lastKind === "IN" && live) s.span = s.firstIn ? untilTs - s.firstIn : 0;
+  else { s.lastOut = punches.length > 1 && s.firstIn && lastP.ts > s.firstIn ? lastP.ts : null; s.span = s.lastOut ? s.lastOut - s.firstIn : 0; }
+  s.lastPunch = lastP?.ts || null;
   s.status = !s.firstIn ? "Absent" : lastKind === "IN" ? (state === "outside" ? "Checked in · outside" : state === "unknown" ? "Checked in · not tracked" : "Checked in · inside") : "Checked out";
   return s;
 }
