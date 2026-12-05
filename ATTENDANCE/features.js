@@ -239,7 +239,7 @@ function adAttendance(p, view = "daily", opt = {}) {
 function attDaily(p, { day = dayKey(Date.now()), dep = "", q = "" } = {}) {
   const rows = dayRows(day).filter(r => r.e.status === "Active");
   const depts = [...new Set(API.db.employees.map(e => e.dept).filter(Boolean))];
-  // Spintly-style: P / A with an automatic remark; late in-time and early out-time shown in red
+  // P / A with an automatic remark; late in-time and early out-time shown in red
   const isToday = day === dayKey(Date.now());
   const shOf = r => r.shift && r.shift !== "OFF" ? r.shift : null;
   const lateOf = r => { const sh = shOf(r); return !!(sh && r.s.firstIn && minOf(r.s.firstIn) > toMin(sh.start) + (sh.grace ?? CFG.lateGraceMin)); };

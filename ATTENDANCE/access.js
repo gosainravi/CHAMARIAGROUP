@@ -1,4 +1,4 @@
-/* Chamaria Group – Geo attendance: Access Management (Spintly-style).
+/* Chamaria Group – Geo attendance: Access Management.
    Access history, Access points, Door schedules, Card management, Analytics (headcount & footfall), Access groups, Access time logs.
    Access points: every site has a "GPS geo-fence" point; biometric machines / doors can be added as more points.
    Door schedules limit when a point accepts punches. Access groups give their members the sites of the group's points. */

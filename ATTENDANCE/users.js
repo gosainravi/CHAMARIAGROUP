@@ -1,4 +1,4 @@
-/* Chamaria Group – Geo attendance: Spintly-style user management.
+/* Chamaria Group – Geo attendance: user management.
    User list (active/deactivated, site + column filters, bulk actions, CSV), Add single user, Bulk upload,
    and a user profile with tabs: User details, Access logs, Credential management, Permissions, Leave & holidays.
    Each user's allowed methods (mobile, GPS, fingerprint, face, card, QR, Bluetooth) and sites are enforced on every punch. */

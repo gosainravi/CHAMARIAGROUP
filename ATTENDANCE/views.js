@@ -1,4 +1,4 @@
-/* Spintly-style Weekly | Monthly view and Calendar view (Dec 2026).
+/* Weekly | Monthly view and Calendar view (Dec 2026).
  * Weekly | Monthly: one summary row per user, "View" opens the day-by-day Detailed View.
  * Calendar: every user in one month grid with coloured P / AB / WO / CH / L cells and totals. */
 const CAL_COL = { P: "#cdeccf", AB: "#f6c3c0", "A:P": "#fde3b5", "P:A": "#fde3b5", WO: "#c9c8f5", CH: "#d6e4fb", "WO-P": "#cdeccf", "CH-P": "#cdeccf", L: "#eceff1" };

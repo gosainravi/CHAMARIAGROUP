@@ -1,4 +1,4 @@
-/* Spintly parity, Dec 2026:
+/* Attendance features, Dec 2026:
  *  1. Attendance regularisation: employee asks to correct a day, Admin approves -> punches added, day shown as R
  *  2. Daily view tiles: On Time / Late / Absentees / Leaves with yesterday
  *  3. Filter box on Weekly | Monthly: reporting manager, role, department, company

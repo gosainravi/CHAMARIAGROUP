@@ -1,4 +1,4 @@
-/* Chamaria Group – Geo attendance: "Detailed Attendance Report" Excel export (same layout as the Spintly weekly/monthly report).
+/* Chamaria Group – Geo attendance: "Detailed Attendance Report" Excel export.
    Writes a real .xlsx in the browser (no library): per user one summary line + Status / InTime / OutTime / Duration / Late By / Early By / OT / Shift rows,
    one column per date. Status codes: P, A, A:P / P:A (half day), WO, WO-P (worked on week off), CH (holiday), CH-P, L (leave). */
 
@@ -142,7 +142,7 @@ function detailedReport(from, to, emps) {
 const _adReportsX = adReports;
 adReports = function (p) {
   _adReportsX(p);
-  const b = document.createElement("button"); b.className = "btn red"; b.id = "xlsd"; b.textContent = "Detailed Excel (Spintly format)";
+  const b = document.createElement("button"); b.className = "btn red"; b.id = "xlsd"; b.textContent = "Detailed Excel report";
   $("#xls").after(b);
   b.onclick = () => {
     const from = $("#rf").value, to = $("#rto").value, dep = $("#rd").value, one = $("#re").value;
