@@ -4,6 +4,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const app = $("#app");
 API.init();
+const CLOUD = !new URLSearchParams(location.search).has("demo");
+if (CLOUD) API.session = null;   // cloud.js signs people in with Google
 
 /* ---------- Router ---------- */
 let cleanup = [];
@@ -22,6 +24,7 @@ addEventListener("hashchange", route);
 
 /* ---------- Login ---------- */
 function viewLogin() {
+  if (CLOUD) { app.innerHTML = `<div class="narrow"><div class="card"><h1>Sign in</h1><p class="muted">Loading…</p></div></div>`; return; }
   app.innerHTML = `<div class="narrow">
   <div class="card"><h1>Sign in</h1><p class="muted">Only registered Chamaria Group employees can mark attendance.</p>
     <form id="f1"><label for="mob">Mobile number</label><input id="mob" inputmode="numeric" autocomplete="tel" placeholder="10-digit mobile" maxlength="14" required>
@@ -219,7 +222,7 @@ async function doPunch(type) {
   try {
     const { photo, fix, face } = await capturePhoto(type === "IN" ? "CHECK IN" : "CHECK OUT");
     const device = `${navigator.userAgent.slice(0, 160)} | ${screen.width}x${screen.height}`;
-    API.punch(type, { fix, prevFix: G.prev, photo, device, face });
+    await API.punch(type, { fix, prevFix: G.prev, photo, device, face });
     window._redraw(); $("#pmsg").innerHTML = `<div class="okm">Checked ${type === "IN" ? "in" : "out"} at ${tm(Date.now())}.</div>`;
   } catch (e) { pm.innerHTML = `<div class="err">${esc(e.message)}</div>`; btn.disabled = false; }
 }

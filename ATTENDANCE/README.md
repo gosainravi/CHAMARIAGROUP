@@ -7,7 +7,15 @@ Browser app for GPS geo-fenced attendance: Phase 1 now, with Phase 2 (biometric 
 - `API` in `core.js` is backed by `LocalServer`. Data stays in the browser's localStorage, and the OTP shows on screen.
 - **It is not secure yet.** In demo mode the rules run in the browser, and a user can bypass them. Use it to try the workflow, not for real attendance.
 
-## Going live: the backend (Firebase, already used by HRMS)
+## Live backend (connected): Firebase free plan
+- `cloud.js` connects the app to project **chamariagroup-hrms** with **Google sign-in**. Data is stored in Firestore under `att/main/<collection>`, separate from the HRMS collections. Add `?demo=1` to the URL for the old browser-only demo.
+- Login: HR saves each employee's Gmail ID on their record, which creates `att/main/users/<gmail>`. Anyone not on the list is refused.
+- The **first person to sign in** before any admin exists can click "Set up the portal as Admin". After that, only admins add people.
+- `firestore.rules` is enforced by Google: punches are append-only, IN/OUT must be inside the office radius with GPS accuracy ±20 m or better, and employees read only their own data. **Paste its `match /att/main/...` block into the existing rules in the Firebase console.** Do not replace the HRMS rules.
+- These checks still run only on the phone, because the free plan has no Cloud Functions: face match and one-phone binding. A determined user with developer tools could get around them. Upgrading to the Blaze plan would move them to a server.
+- Managers' team view of other people's punches is not served yet.
+
+## Going further: the backend (Firebase, already used by HRMS)
 Keep the `API` method names (`requestOtp`, `verifyOtp`, `punch`, `track`, `saveEmployee`, …) and change their bodies so they call the backend:
 
 | Need | Firebase piece |

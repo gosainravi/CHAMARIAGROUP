@@ -1,0 +1,70 @@
+// Geo attendance rules: paste the "match /att/main/..." block INSIDE the existing
+// "match /databases/{database}/documents { ... }" of the chamariagroup-hrms rules.
+// Do not replace the whole ruleset, because HRMS rules live in the same file.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /att/main/{coll}/{id} {
+      function mail() { return request.auth.token.email.lower(); }
+      function link() { return get(/databases/$(database)/documents/att/main/users/$(mail())).data; }
+      function linked() { return request.auth != null && exists(/databases/$(database)/documents/att/main/users/$(mail())); }
+      function admin() { return linked() && link().role in ['admin', 'hr']; }
+      function mine(d) { return linked() && d.empId == link().empId; }
+      function meEmp() { return get(/databases/$(database)/documents/att/main/employees/$(link().empId)).data; }
+
+      // geo-fence: equirectangular distance in metres, using the office's stored cos(latitude)
+      function insideOffice(d) {
+        let o = get(/databases/$(database)/documents/att/main/offices/$(d.office)).data;
+        let dx = (d.lng - o.lng) * o.cosLat * 111320.0;
+        let dy = (d.lat - o.lat) * 110540.0;
+        return dx * dx + dy * dy <= o.radius * o.radius;
+      }
+      function goodPunch(d) {
+        return d.kind == d.type && d.kind in ['IN', 'OUT']
+          && d.office == meEmp().office
+          && d.accuracy is number && d.accuracy > 0 && d.accuracy <= 20
+          && d.ts is number && d.ts > request.time.toMillis() - 300000 && d.ts < request.time.toMillis() + 120000
+          && insideOffice(d);
+      }
+
+      // ---- read ----
+      allow read: if admin()
+        || (linked() && coll in ['offices', 'config', 'holidays', 'leaveTypes'])
+        || (coll == 'users' && request.auth != null && id == mail())
+        || (coll == 'config' && id == 'bootstrap' && request.auth != null)
+        || (coll == 'employees' && linked() && (resource.data.email == mail() || resource.data.manager == link().empId))
+        || (coll in ['events', 'samples', 'leaves'] && (mine(resource.data)
+              || (linked() && link().role == 'manager'
+                  && get(/databases/$(database)/documents/att/main/employees/$(resource.data.empId)).data.manager == link().empId)));
+
+      // ---- write ----
+      allow write: if admin();
+
+      // first-ever setup: the first signed-in person becomes Admin, once
+      allow create: if coll == 'users' && request.auth != null && id == mail()
+        && request.resource.data.role == 'admin'
+        && !exists(/databases/$(database)/documents/att/main/config/bootstrap)
+        && existsAfter(/databases/$(database)/documents/att/main/config/bootstrap);
+      allow create: if coll == 'config' && id == 'bootstrap' && request.auth != null
+        && !exists(/databases/$(database)/documents/att/main/config/bootstrap)
+        && getAfter(/databases/$(database)/documents/att/main/users/$(mail())).data.role == 'admin';
+
+      // employee: punches and tracking events, append-only; IN/OUT must be inside the office radius
+      allow create: if coll == 'events' && mine(request.resource.data) && request.resource.data.source == 'geo'
+        && (request.resource.data.kind in ['EXIT', 'ENTRY', 'GAP_START', 'GAP_END'] || goodPunch(request.resource.data));
+      // photo retention: an employee may only clear the photo on their own earlier check-out
+      allow update: if coll == 'events' && mine(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo', 'photoReplaced'])
+        && request.resource.data.photo == null;
+      allow create: if coll == 'samples' && mine(request.resource.data);
+      allow create: if coll == 'leaves' && mine(request.resource.data) && request.resource.data.status == 'Pending';
+      allow create: if coll in ['notes', 'audit'] && linked();
+      // own employee record: link the phone and enrol the face once; Admin resets them
+      allow update: if coll == 'employees' && linked() && id == link().empId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['device', 'deviceInfo', 'deviceAt', 'face', 'facePhoto', 'faceAt'])
+        && (!('device' in request.resource.data.diff(resource.data).affectedKeys()) || !('device' in resource.data))
+        && (!('face' in request.resource.data.diff(resource.data).affectedKeys()) || !('face' in resource.data));
+    }
+  }
+}
