@@ -149,6 +149,18 @@ function start() {
   }
 
   /* ---------- first Admin sign-in: put the built-in sites, users and settings on the server ---------- */
+  /* ---------- old records kept in this browser (before the shared server) go up once ---------- */
+  function importOld(onlyEmp) {
+    const db = D(), have = new Set(db.events.map(e => e.id));
+    const known = new Set(db.employees.map(e => e.id));
+    const old = (DEMO_DB.events || []).filter(e => e.id && !have.has(e.id) && known.has(e.empId) && (!onlyEmp || e.empId === onlyEmp)
+      && ["IN", "OUT", "EXIT", "ENTRY", "GAP_START", "GAP_END"].includes(e.kind) && e.ts < Date.now());
+    old.forEach(e => db.events.push({ ...clean(e), imported: true, importedAt: Date.now() }));
+    if (old.length) { db.events.sort((a, b) => a.ts - b.ts); LocalServer.audit(onlyEmp || S.empId, "import", `${old.length} old records from this phone`); }
+    return old.length;
+  }
+  const importSoon = id => setTimeout(() => { if (importOld(id)) flush().catch(e => console.warn("import", e.message)); }, 2500);
+
   function seedServer() {
     const db = D();
     for (const k of ["offices", "shifts", "accessPoints", "doorSchedules", "holidays", "leaveTypes"])
@@ -170,7 +182,7 @@ function start() {
     }
     if (e) S.empId = e.id;
     const r = _otp.call(API, m, c);
-    S.empId = r.id; empSubs(r.id); flush().catch(() => {});
+    S.empId = r.id; empSubs(r.id).then(() => importSoon(r.id)); flush().catch(() => {});
     return r;
   };
   API.adminSet = () => !!S.adminAuth;
@@ -189,7 +201,7 @@ function start() {
     if (String(user).trim().toLowerCase() !== a.user || sha256(h) !== a.check) throw new Error("Wrong user name or password.");
     await setDoc(ref(`adminSessions/${S.uid}`), { h, at: Date.now() });
     this._aTries = 0; S.admin = true;
-    await adminSubs(); seedServer();
+    await adminSubs(); seedServer(); importSoon(null);
     const cur = this.session && D().employees.find(e => e.id === this.session.id && isAdminRole(e.role));
     const emp = cur || D().employees.find(e => e.id === "123-CG") || D().employees.find(e => e.role === "admin" && e.status === "Active");
     if (!emp) throw new Error("No active admin employee found.");
@@ -243,8 +255,8 @@ function start() {
     if (me) {
       S.empId = me.id;
       const adm = await getDoc(ref(`adminSessions/${u.uid}`)).catch(() => null);
-      if (adm?.exists()) { S.admin = true; await adminSubs(); seedServer(); flush().catch(() => {}); }
-      else if (S.bindings[me.id]?.uid === u.uid || me.acc_single === "0") await empSubs(me.id);
+      if (adm?.exists()) { S.admin = true; await adminSubs(); seedServer(); importSoon(null); flush().catch(() => {}); }
+      else if (S.bindings[me.id]?.uid === u.uid || me.acc_single === "0") { await empSubs(me.id); importSoon(me.id); }
       else { API.session = null; sessionStorage.removeItem(KEY + "-s"); S.empId = null; }
     }
     if (typeof syncTeamTab === "function") syncTeamTab();

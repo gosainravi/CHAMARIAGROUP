@@ -81,7 +81,11 @@ service cloud.firestore {
       allow get, list: if mine(resource.data.empId);
       allow create: if mine(request.resource.data.empId)
         && (request.resource.data.kind in ['EXIT', 'ENTRY', 'GAP_START', 'GAP_END']
-            || (request.resource.data.kind in ['IN', 'OUT'] && goodPunch(request.resource.data)));
+            || (request.resource.data.kind in ['IN', 'OUT'] && goodPunch(request.resource.data))
+            // records the phone kept before the shared server existed: flagged, and only from the past
+            || (request.resource.data.imported == true && request.resource.data.ts is number
+                && request.resource.data.ts < request.time.toMillis()
+                && request.resource.data.kind in ['IN', 'OUT', 'EXIT', 'ENTRY', 'GAP_START', 'GAP_END']));
       allow update: if mine(resource.data.empId) && request.resource.data.empId == resource.data.empId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo', 'photoReplaced'])
         && request.resource.data.photo == null;
