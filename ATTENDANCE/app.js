@@ -10,13 +10,13 @@ let cleanup = [];
 function route() {
   cleanup.forEach(f => f()); cleanup = [];
   const me = API.me(), h = location.hash || "#/";
-  $("#who").innerHTML = me ? `${esc(me.name)}<br><a href="#/logout">Sign out</a>${me.role === "admin" ? ` · <a href="${h.startsWith("#/admin") ? "#/" : "#/admin"}">${h.startsWith("#/admin") ? "My attendance" : "Admin"}</a>` : ""}` : "";
+  $("#who").innerHTML = me ? `${esc(me.name)}<br><a href="#/logout">Sign out</a>${isAdminRole(me.role) ? ` · <a href="${h.startsWith("#/admin") ? "#/" : "#/admin"}">${h.startsWith("#/admin") ? "My attendance" : "Admin"}</a>` : ""}` : "";
   if (h === "#/logout") { API.logout(); location.hash = "#/"; return; }
   if (!me) return viewLogin();
   ensureGeo();
-  if (h.startsWith("#/admin")) { if (me.role !== "admin") { location.hash = "#/"; return; } return viewAdmin(h.split("/")[2] || "dash"); }
+  if (h.startsWith("#/admin")) { if (!isAdminRole(me.role)) { location.hash = "#/"; return; } return viewAdmin(h.split("/")[2] || "dash"); }
   const sub = h.split("/")[1] || "";
-  ({ att: () => viewMyAttendance(), hist: () => viewAccess(), leaves: viewLeaves, holidays: viewHolidays, profile: viewProfile }[sub] || viewEmployee)();
+  ({ att: () => viewMyAttendance(), hist: () => viewAccess(), leaves: viewLeaves, holidays: viewHolidays, profile: viewProfile, team: () => viewTeam() }[sub] || viewEmployee)();
 }
 addEventListener("hashchange", route);
 
@@ -314,7 +314,8 @@ function empForm(emp, isNew) {
     ${EF.map(([k, l]) => `<div><label>${l}</label><input name="${k}" value="${esc(emp[k] || "")}" ${k === "id" && !isNew ? "readonly" : ""}></div>`).join("")}
     <div><label>Assigned office</label><select name="office">${API.db.offices.map(o => `<option value="${o.id}" ${o.id === emp.office ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></div>
     <div><label>Employment status</label><select name="status">${["Active", "Inactive"].map(s => `<option ${s === emp.status ? "selected" : ""}>${s}</option>`).join("")}</select></div>
-    <div><label>Role</label><select name="role">${["employee", "admin"].map(s => `<option ${s === emp.role ? "selected" : ""}>${s}</option>`).join("")}</select></div></div>
+    <div><label>Role</label><select name="role">${ROLES.map(([k, l]) => `<option value="${k}" ${k === emp.role ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    ${(window.empExtraFields || (() => ""))(emp)}</div>
     <div id="em"></div><div class="row" style="margin-top:14px"><button class="btn red">Save</button><button type="button" class="btn ghost" data-close>Cancel</button></div></form>`);
   $("#ef", m).onsubmit = e => {
     e.preventDefault();

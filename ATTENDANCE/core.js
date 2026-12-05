@@ -18,6 +18,11 @@ const CFG = {
   faceMaxDistance: 0.5      // face descriptor distance: lower = stricter (0.6 is the library default)
 };
 
+/* ---------- Roles: admin = everything, hr = admin pages, manager = own team, employee = self ---------- */
+const ROLES = [["admin", "Admin"], ["hr", "HR"], ["manager", "Manager"], ["employee", "Employee"]];
+const isAdminRole = r => r === "admin" || r === "hr";
+const roleName = r => (ROLES.find(x => x[0] === r) || [r, r])[1];
+
 /* ---------- Geometry ---------- */
 function distanceM(a, b) {
   const R = 6371008.8, r = Math.PI / 180;
@@ -254,7 +259,7 @@ const API = {
   },
 
   /* ---------- Admin ---------- */
-  requireAdmin() { if (this.me()?.role !== "admin") throw new Error("Admins only."); },
+  requireAdmin() { if (!isAdminRole(this.me()?.role)) throw new Error("Admins only."); },
   saveEmployee(e, isNew) {
     this.requireAdmin();
     e.mobile = String(e.mobile || "").replace(/\D/g, "").slice(-10);

@@ -20,9 +20,11 @@ const NAV = [
   ["employees", "User management", "users"],
   ["offices", "Sites & geo-fences", "sites"],
   ["biometric", "Device management", "device"],
-  ["alerts", "Alerts & settings", "bell"]
+  ["alerts", "Alerts", "bell"]
 ];
-const TITLES = { dash: "Dashboard", logs: "Activity logs", today: "Daily attendance", reports: "Reports", leaves: "Leaves", holidays: "Holidays", employees: "User management", offices: "Sites & geo-fences", biometric: "Device management", alerts: "Alerts & settings" };
+const ADMIN_PAGES = {};
+const TITLES = { dash: "Dashboard", logs: "Activity logs", today: "Daily attendance", reports: "Reports", leaves: "Leaves", holidays: "Holidays", employees: "User management", offices: "Sites & geo-fences", biometric: "Device management", alerts: "Alerts" };
+const pageFns = () => ({ dash: adDash, logs: adLogs, today: adToday, employees: adEmployees, offices: adOffices, reports: adReports, alerts: adAlerts, biometric: adBio, leaves: adLeaves, holidays: adHolidays });
 
 viewAdmin = function (tab) {
   if (!TITLES[tab]) tab = "dash";
@@ -33,10 +35,10 @@ viewAdmin = function (tab) {
     <aside class="side">
       <div class="brand"><div class="logo">CG</div><div><b>CHAMARIA</b> GROUP<small>Geo Attendance</small></div></div>
       <nav>${NAV.map(n => Array.isArray(n[2]) ? `<details ${n[2].some(x => x[0] === tab) ? "open" : ""}><summary>${ic(ICONS[n[1]])}<span>${n[0]}</span></summary>${n[2].map(([k, l]) => link(k, l)).join("")}</details>` : link(...n)).join("")}</nav>
-      <div class="me">${ic(ICONS.user)}<div><b>${esc(me.name)}</b><small>Admin</small></div></div>
+      <div class="me">${ic(ICONS.user)}<div><b>${esc(me.name)}</b><small>${esc(roleName(me.role))}</small></div></div>
     </aside>
     <section class="main"><header class="mh"><h1>${TITLES[tab]}</h1><a class="btn ghost sm" href="#/">My attendance</a></header><div id="pane"></div></section></div>`;
-  ({ dash: adDash, logs: adLogs, today: adToday, employees: adEmployees, offices: adOffices, reports: adReports, alerts: adAlerts, biometric: adBio, leaves: adLeaves, holidays: adHolidays })[tab]($("#pane"));
+  (ADMIN_PAGES[tab] || pageFns()[tab])($("#pane"));
 };
 addEventListener("hashchange", () => { if (!location.hash.startsWith("#/admin")) document.body.classList.remove("admin-mode"); });
 
@@ -106,5 +108,3 @@ function adLogs(p, day = dayKey(Date.now()), q = "", kind = "") {
   const go = () => adLogs(p, $("#ld").value, $("#lq").value, $("#lk").value);
   $("#ld").onchange = go; $("#lk").onchange = go; $("#lq").onchange = go;
 }
-
-route();
