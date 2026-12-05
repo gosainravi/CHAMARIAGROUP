@@ -45,12 +45,25 @@ function detailView(row, from, to) {
   const stCol = s => s === "P" || s.endsWith("-P") ? "#1e7d32" : s === "WO" || s === "CH" ? "#6b6bd6" : s === "--" ? "#9aa0a6" : "#c62828";
   const m = modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Detailed View</h2><button class="btn ghost sm" data-close>✕</button></div>
     <p class="muted">User – ${esc(row.e.name)} · ${rptDate(from)} – ${rptDate(to)}</p>
-    <div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>First entry</th><th>Last exit</th><th>Shift</th><th>Hours in</th><th>Hours out</th><th>Overtime</th><th>Status</th><th>Remark</th></tr></thead><tbody>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>First entry</th><th>Last exit</th><th>Shift</th><th>Hours in</th><th>Hours out</th><th>Overtime</th><th>Status</th><th>Remark</th><th></th></tr></thead><tbody>
     ${row.per.map(({ d, x, r }) => { const sh = shiftFor(row.e, d), rem = !r?.s.firstIn ? "-" : !r.s.lastOut && d !== dayKey(Date.now()) ? "Not Checked-out" : x.status === "A:P" || x.status === "P:A" ? "Hours not met" : "-";
       return `<tr><td>${rptDate(d)}</td>${tdC(x.inT === "--" ? "-" : x.inT, x.lateM > 0)}${tdC(x.outT === "--" ? "-" : x.outT, x.earlyM > 0)}<td>${sh === "OFF" ? "Week off" : esc(sh?.name || "-")}</td>
         <td>${x.mins ? hrMin(x.mins) : "-"}</td><td>${r?.s.outDuty ? hrMin(r.s.outDuty / 60000) : "-"}</td><td>${r && otMinutes(r) ? hrMin(otMinutes(r)) : "-"}</td>
-        <td><b style="color:${stCol(x.status)}">${x.status === "--" ? "-" : calCode(x.status)}</b></td><td style="color:${rem === "-" ? "" : "#c62828"}">${rem}</td></tr>`; }).join("")}</tbody></table></div>`);
+        <td><b style="color:${stCol(x.status)}">${x.status === "--" ? "-" : calCode(x.status)}</b></td><td style="color:${rem === "-" ? "" : "#c62828"}">${rem}</td><td style="position:relative"><button class="btn ghost sm" data-dm="${d}" title="Actions">⋮</button></td></tr>`; }).join("")}</tbody></table></div>`);
   m.querySelector(".card, div")?.style.setProperty("max-width", "1100px");
+  // ⋮ on each day: Regularize Attendance / Mark Leave / View Report
+  m.querySelectorAll("[data-dm]").forEach(btn => btn.onclick = ev => {
+    ev.stopPropagation(); m.querySelector(".dmenu")?.remove(); const d = btn.dataset.dm;
+    btn.parentElement.insertAdjacentHTML("beforeend", `<div class="dmenu card" style="position:absolute;right:40px;top:0;z-index:5;padding:6px;min-width:190px;margin:0">
+      ${[["reg", "Regularize Attendance"], ["leave", "Mark Leave"], ["view", "View Report"]].map(([k, l]) => `<button class="btn ghost sm" data-k="${k}" style="display:block;width:100%;text-align:left;margin:2px 0">${l}</button>`).join("")}</div>`);
+    btn.parentElement.querySelectorAll(".dmenu [data-k]").forEach(b => b.onclick = () => {
+      m.querySelector(".dmenu")?.remove();
+      if (b.dataset.k === "reg") adminRegForm(row.e, d, () => { m.remove(); route(); });
+      else if (b.dataset.k === "leave") markLeaveForm(row.e, d, () => { m.remove(); route(); });
+      else { const r = dayRows(d).find(x => x.e.id === row.e.id); if (r) showDetail(r); }
+    });
+  });
+  m.addEventListener("click", () => m.querySelector(".dmenu")?.remove());
 }
 
 attCal = function (p, { month = dayKey(Date.now()).slice(0, 7), q = "" } = {}) {

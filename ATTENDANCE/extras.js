@@ -164,3 +164,35 @@ NAV.find(n => Array.isArray(n[2]) && n[2].some(x => x[0] === "reports"))[2].spli
 NAV.splice(NAV.findIndex(n => n[0] === "usergroups") + 1, 0, ["roles", "Role management", "users"], ["attrs", "Custom attributes", "users"]);
 Object.assign(TITLES, { regs: "Attendance regularisation", roles: "Role management", attrs: "Custom attributes" });
 Object.assign(ADMIN_PAGES, { regs: adRegs, roles: adRoles, attrs: adAttrs });
+
+/* ---------- Admin: regularize a day / mark leave straight from the Detailed View ---------- */
+function adminRegForm(e, d, done) {
+  const sh = shiftFor(e, d), s = sh && sh !== "OFF" ? sh : null, r = dayRows(d).find(x => x.e.id === e.id);
+  const hhmm = ts => ts ? `${pad(new Date(ts).getHours())}:${pad(new Date(ts).getMinutes())}` : "";
+  const m = modal(`<h2>Regularize Attendance</h2><p><b>Name:</b> <span style="color:#1a56db">${esc(e.name)}</span></p>
+    <p><b>${s ? `${esc(s.name)} [${s.start} – ${s.end}] (${esc(s.id)})` : "Week off"}</b></p><form id="arf">
+    <label>For date</label><input value="${rptDate(d)}" disabled>
+    <div class="grid2"><div><label>Start time</label><input type="time" name="inT" value="${hhmm(r?.s.firstIn) || s?.start || ""}"></div><div><label>End time</label><input type="time" name="outT" value="${hhmm(r?.s.lastOut)}"></div></div>
+    <label>Comment</label><textarea name="reason" rows="3" required></textarea><div id="are"></div>
+    <div class="row" style="margin-top:12px"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn red">Regularize</button></div></form>`);
+  $("#arf", m).onsubmit = ev => { ev.preventDefault(); try {
+    API.requireAdmin(); const f = Object.fromEntries(new FormData(ev.target));
+    if (!f.inT && !f.outT) throw new Error("Enter start time, end time, or both.");
+    const req = { id: uid(), empId: e.id, day: d, inT: f.inT, outT: f.outT, reason: f.reason.slice(0, 300), status: "Pending", ts: Date.now(), byAdmin: true };
+    regs().push(req); regDecide(req.id, true); m.remove(); done();
+  } catch (x) { $("#are", m).innerHTML = `<div class="err">${esc(x.message)}</div>`; } };
+}
+function markLeaveForm(e, d, done) {
+  const T = (API.db.leaveTypes || []).length ? API.db.leaveTypes.map(t => [t.code, t.name]) : LEAVE_TYPES.map(t => [t[0], t[1]]);
+  const m = modal(`<h2>Mark Leave</h2><p><b>Name:</b> ${esc(e.name)} · ${rptDate(d)}</p><form id="mlf">
+    <div class="grid2"><div><label>Leave type</label><select name="type">${T.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join("")}</select></div>
+    <div><label>Till date</label><input type="date" name="to" value="${d}" min="${d}"></div></div>
+    <label>Reason</label><input name="reason" required maxlength="300"><div id="mle"></div>
+    <div class="row" style="margin-top:12px"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn red">Mark leave</button></div></form>`);
+  $("#mlf", m).onsubmit = ev => { ev.preventDefault(); try {
+    API.requireAdmin(); const f = Object.fromEntries(new FormData(ev.target));
+    if (API.db.leaves.some(l => l.empId === e.id && !["Rejected", "Cancelled"].includes(l.status) && !(f.to < l.from || d > l.to))) throw new Error("A leave already covers these dates.");
+    API.db.leaves.push({ id: uid(), empId: e.id, type: f.type, from: d, to: f.to, days: daysBetween(d, f.to).length, reason: f.reason, status: "Approved", ts: Date.now(), by: API.me().id, byAdmin: true });
+    LocalServer.audit(API.me().id, "leave-mark", e.id + " " + d); LocalServer.save(); m.remove(); done();
+  } catch (x) { $("#mle", m).innerHTML = `<div class="err">${esc(x.message)}</div>`; } };
+}
