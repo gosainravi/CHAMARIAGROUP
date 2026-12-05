@@ -323,6 +323,7 @@ route();
 /* ---------- built-in users: work on every phone (demo mode keeps data per browser) ----------
    The mobile number is stored only as SHA-256("cg-att:" + mobile), so it isn't readable in this public file. */
 const SEED_USERS = [
+  { id: "123-CG", name: "Ravi Gosain", mobileHash: "c807199d5d0a3798d0a9158ddeba1c586546fed4e57b4071be42fae0f00902e4", office: "HO", otherSites: "EVP", role: "admin", empType: "Staff", designation: "Admin (all sites)", status: "Active" },
   { id: "EVP-Plant-0001", name: "SHASHIKANT SINHA", mobileHash: "0af268767ddd2ccdcd449d3a42da08947528a99a570a7021c78a237a40a2b835", office: "EVP", role: "employee", empType: "Permanent", status: "Active" },
   { id: "EVP-Plant-0002", name: "KIRAN PAL SINGH", mobileHash: "bf0f496c688f01fbca503ee180d59c183e460b9265aa14d818fd9392e8514f22", office: "EVP", role: "employee", empType: "Staff", dept: "EPL Chhata", status: "Active" },
   { id: "EVP-Plant-0003", name: "MAYANK RASTOGI", mobileHash: "d29ac97a27dc1db114cd549c51d0d1ae8cce98cf4a30cde0b73a909a1106bf66", office: "EVP", role: "employee", empType: "Staff", dept: "EPL Chhata", status: "Active" },
@@ -359,7 +360,7 @@ function sha256(str) {
     D.employees.forEach(e => { if (e.office === "EVP") e.shift = "EVPG"; });
     D.settings.evpShift = true; added = true;
   }
-  SEED_USERS.forEach(s => { const e = D.employees.find(x => x.id === s.id); if (e && !e.shift) { e.shift = "EVPG"; added = true; } });
+  SEED_USERS.forEach(s => { const e = D.employees.find(x => x.id === s.id); if (e && !e.shift && s.office === "EVP") { e.shift = "EVPG"; added = true; } });
   if (added) LocalServer.save();
 })();
 // a built-in user signs in with their number: match the hash, then remember the number in this browser
@@ -371,7 +372,7 @@ API.requestOtp = function (m) {
     if (e) { e.mobile = mob; LocalServer.save(); }
   }
   const emp = API.db.employees.find(x => x.mobile === mob);
-  if (emp && isAdminRole(emp.role)) throw new Error("Admins sign in with the admin user name and password.");
+  if (emp && isAdminRole(emp.role) && emp.id === "CG001") throw new Error("Admins sign in with the admin user name and password.");
   return _reqSeed.call(API, m);
 };
 
