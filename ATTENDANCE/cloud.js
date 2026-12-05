@@ -144,7 +144,7 @@ function start() {
     const since = Date.now() - 3 * 864e5;
     return Promise.all([
       listen(C("attEvents"), S.adminSubs), listen(query(C("attSamples"), where("ts", ">=", since)), S.adminSubs), listen(C("attLeaves"), S.adminSubs),
-      ...["notes", "devices", "syncLogs", "audit", "cards", "contacts"].map(c => listen(C(c), S.adminSubs))
+      ...["notes", "devices", "syncLogs", "audit", "cards", "contacts", "lateRules", "userGroups"].map(c => listen(C(c), S.adminSubs))
     ]);
   }
 

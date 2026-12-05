@@ -91,7 +91,6 @@ function detailedDay(e, d) {
   return out;
 }
 
-const LATE_ALLOW_MIN = 150, LATE_PENALTY_STEP = 5;   // free late-coming minutes per employee per calendar month
 function detailedReport(from, to, emps) {
   const days = daysBetween(from, to), n = days.length;
   const type = n <= 7 ? "Weekly Detailed Attendance Report" : "Monthly Detailed Attendance Report";
@@ -109,24 +108,28 @@ function detailedReport(from, to, emps) {
   for (const e of emps) {
     const per = days.map(d => detailedDay(e, d)), sum = k => per.reduce((s, x) => s + x[k], 0);
     const summary = `Total Work Duration: ${r1(sum("mins") / 60)}) (Present: ${r1(sum("P"))}) (Absent: ${r1(sum("A"))}) (Late By Hrs: ${r1(sum("lateM") / 60)}) (Early Exit By Hrs: ${r1(sum("earlyM") / 60)}) (Leaves Taken: ${r1(sum("L"))})`;
-    // late coming: LATE_ALLOW_MIN free minutes in each calendar month, the rest is chargeable
+    // late coming: only for users with a late coming rule (directly or through a user group)
+    const rule = typeof lateRuleOf === "function" ? lateRuleOf(e) : null;
     const byMonth = {}; per.forEach((x, i) => { const m = days[i].slice(0, 7); byMonth[m] = (byMonth[m] || 0) + x.lateM; });
-    const months = Object.keys(byMonth), lateTot = sum("lateM"), allow = LATE_ALLOW_MIN * months.length;
-    const lateNet = months.reduce((t, m) => t + Math.max(0, byMonth[m] - LATE_ALLOW_MIN), 0);
-    const hm = m => rptDur(m) === "--" ? "0 min" : rptDur(m);
-    // half-day penalty (per calendar month):
-    //  1) after the free 150 min are used up, every late coming = ½ day
-    //  2) within the 150 min, late by more than 5 min on 5 working days in a row = ½ day (streak then restarts)
-    //  days without attendance (week off, holiday, leave, absent) neither break nor extend a streak
-    const used = {}, streak = {}; let penalty = 0;
-    per.forEach((x, i) => {
-      const m = days[i].slice(0, 7); if (!x.P) return;
-      const late = x.lateM > 0 ? x.lateM : 0; used[m] = (used[m] || 0) + late;
-      if (late && used[m] > LATE_ALLOW_MIN) { penalty += 0.5; streak[m] = 0; return; }
-      if (late > LATE_PENALTY_STEP) { streak[m] = (streak[m] || 0) + 1; if (streak[m] === 5) { penalty += 0.5; streak[m] = 0; } }
-      else streak[m] = 0;
-    });
-    rows.push({ h: 30, cells: [C(e.name + (e.status !== "Active" ? " (Deactivated)" : "")), C(e.id), C(e.email || ""), C(emailOf(e.manager)), C(e.empType || e.dept || ""), C(summary), ...days.map(() => C("")), C(hm(lateTot)), C(hm(allow)), C(hm(lateNet)), C(r1(penalty))] });
+    const months = Object.keys(byMonth), lateTot = sum("lateM"), hm = m => rptDur(m) === "--" ? "0 min" : rptDur(m);
+    let lateCells = [C(hm(lateTot)), C("No rule"), C("--"), C("--")];
+    if (rule) {
+      const A = +rule.allowMin || 0, step = +rule.step || 0, run = +rule.streakDays || 5, pen = +rule.penalty || 0;
+      const lateNet = months.reduce((t, m) => t + Math.max(0, byMonth[m] - A), 0);
+      // penalty per calendar month: after the free minutes every late coming = pen days;
+      // within them, late by more than "step" min on "run" working days in a row = pen days (then the count restarts);
+      // days without attendance (week off, holiday, leave, absent) neither break nor extend a run
+      const used = {}, streak = {}; let penalty = 0;
+      per.forEach((x, i) => {
+        const m = days[i].slice(0, 7); if (!x.P) return;
+        const late = x.lateM > 0 ? x.lateM : 0; used[m] = (used[m] || 0) + late;
+        if (late && used[m] > A) { penalty += pen; streak[m] = 0; return; }
+        if (late > step) { streak[m] = (streak[m] || 0) + 1; if (streak[m] === run) { penalty += pen; streak[m] = 0; } }
+        else streak[m] = 0;
+      });
+      lateCells = [C(hm(lateTot)), C(hm(A * months.length)), C(hm(lateNet)), C(r1(penalty))];
+    }
+    rows.push({ h: 30, cells: [C(e.name + (e.status !== "Active" ? " (Deactivated)" : "")), C(e.id), C(e.email || ""), C(emailOf(e.manager)), C(e.empType || e.dept || ""), C(summary), ...days.map(() => C("")), ...lateCells] });
     LINES.forEach(([label, k]) => rows.push({ cells: [null, null, null, null, null, C(label), ...per.map(x => C(x[k]))] }));
     rows.push({}, {});
   }
