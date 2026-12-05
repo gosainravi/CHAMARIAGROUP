@@ -139,6 +139,8 @@ const LocalServer = {
     // Evolvepack Chhata plant (added 2026-12-05): every browser gets the site once
     if (!this.db.offices.some(o => o.id === "EVP")) { this.db.offices.push({ id: "EVP", name: "Evolvepack Chhata Plant", address: "27°43'51.4\"N 77°31'47.6\"E", lat: 27.730944, lng: 77.529889, radius: 50, start: "09:30", end: "18:30", active: true }); this.save(); }
     // Director Home (added 2026-12-05), 50 m
+    // Ravi's home (added 2026-12-05) for testing, 50 m, only for 123-CG
+    if (!this.db.offices.some(o => o.id === "RH")) { this.db.offices.push({ id: "RH", name: "My Home (Ravi)", address: "28°42'38.0\"N 77°04'09.6\"E", lat: 28.710556, lng: 77.069333, radius: 50, start: "09:30", end: "18:30", active: true, onlyFor: "123-CG" }); this.save(); }
     if (!this.db.offices.some(o => o.id === "DH")) { this.db.offices.push({ id: "DH", name: "Director Home", address: "28°40'07.3\"N 77°07'38.9\"E", lat: 28.668694, lng: 77.127472, radius: 50, start: "09:30", end: "18:30", active: true }); this.save(); }
     // plant radius 50 m (2026-12-05), once per browser so later admin edits stay
     const evp = this.db.offices.find(o => o.id === "EVP");
