@@ -176,5 +176,3 @@ function showInstall() {
 }
 addEventListener("appinstalled", () => $("#inst")?.remove());
 showInstall();
-
-route();

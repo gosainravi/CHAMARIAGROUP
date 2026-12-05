@@ -89,6 +89,38 @@ input:focus,select:focus{outline:2px solid var(--red);outline-offset:0;border-co
 .mhead{background:#E4F0FD;text-align:center;font-weight:700;padding:10px;margin:14px -4px 4px;border-radius:6px}
 .lbar{width:110px;height:8px;background:#E6E7EB;border-radius:9px;overflow:hidden}.lbar i{display:block;height:100%;background:var(--ok)}
 .tabs a{font-size:.95rem}
+/* admin console */
+body.admin-mode .wrap{max-width:none;padding:0}
+.adm{display:grid;grid-template-columns:270px 1fr;min-height:calc(100vh - 70px)}
+.side{background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 12px;position:sticky;top:0;height:calc(100vh - 70px);overflow:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px;border-bottom:1px solid var(--line);margin-bottom:10px;font-size:.85rem;letter-spacing:.04em}
+.brand small{display:block;color:var(--muted);letter-spacing:0;font-size:.78rem}
+.logo{width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,#FF4757,#C4101F);color:#fff;font-weight:900;display:grid;place-items:center;font-size:1.1rem;flex:none}
+.side nav{flex:1}
+.side nav a,.side summary{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:600;cursor:pointer;list-style:none;font-size:.95rem}
+.side summary::-webkit-details-marker{display:none}.side summary::after{content:"▾";margin-left:auto;color:var(--muted)}
+.side nav a:hover,.side summary:hover{background:#F3F4F7}
+.side nav a.on{background:var(--red-s);color:var(--red-d)}
+.side svg{width:21px;height:21px;flex:none}
+.side .sub{width:21px;flex:none}
+.side em{margin-left:auto;background:var(--red);color:#fff;font-style:normal;font-size:.75rem;border-radius:99px;padding:1px 8px}
+.side .me{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:14px 10px 0}.side .me small{display:block;color:var(--muted)}
+.main{padding:20px 24px;min-width:0}
+.mh{display:flex;align-items:center;justify-content:space-between;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 20px;margin-bottom:16px}
+.mh h1{margin:0;color:#2563EB;font-size:1.5rem}
+.dash{display:grid;grid-template-columns:1fr 330px;gap:16px;align-items:start}
+.cards{display:grid;gap:12px}
+.scard{display:flex;gap:14px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;text-decoration:none;color:var(--ink);box-shadow:var(--sh)}
+.scard:hover{border-color:#2563EB}
+.scard>svg{width:46px;height:46px;padding:10px;border-radius:12px;background:#EEF3FE;color:#2563EB;flex:none}
+.scard div{flex:1}.scard span{font-weight:700}.scard b{display:block;font-size:1.7rem}.scard small{color:#2563EB}.scard small b{display:inline;font-size:1rem;color:var(--ink);margin-left:6px}
+.scard i{font-style:normal;align-self:flex-end;color:var(--muted)}
+.bars{width:100%;height:auto;margin-top:6px}.bars text{font-size:12px;fill:#62646C}.bars .ax{font-size:14px}.gl{stroke:#E8E9ED}
+.b-in{fill:#A9C8F5;background:#A9C8F5}.b-out{fill:#2F6FE0;background:#2F6FE0}
+.lg{display:inline-flex;align-items:center;gap:6px;font-weight:600;margin-right:6px}.lg i{width:14px;height:14px;border-radius:50%;display:inline-block}
+@media(max-width:1100px){.dash{grid-template-columns:1fr}.cards{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}}
+@media(max-width:820px){.adm{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;padding:8px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}
+  .brand,.side .me{display:none}.side nav{display:flex;gap:4px}.side nav a,.side summary{white-space:nowrap;padding:8px 10px}.side details{display:contents}.side summary{display:none}.main{padding:12px}.bars text.odd{display:none}}
 @media(max-width:640px){.card{padding:16px}.cal button{font-size:.95rem}.wrap{padding:12px}.grid2{grid-template-columns:1fr 1fr}.hide-m{display:none}}
 @media print{.top,.tabs,.filters,.noprint{display:none!important}body{background:#fff}.scroll{max-height:none;overflow:visible;border:0}}
 </style>
@@ -101,9 +133,10 @@ input:focus,select:focus{outline:2px solid var(--red);outline-offset:0;border-co
 </header>
 <main id="app" class="wrap"></main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="core.js?v=20261205o"></script>
-<script src="app.js?v=20261205o"></script>
-<script src="console.js?v=20261205o"></script>
+<script src="core.js?v=20261205p"></script>
+<script src="app.js?v=20261205p"></script>
+<script src="console.js?v=20261205p"></script>
+<script src="admin.js?v=20261205p"></script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
 </html>

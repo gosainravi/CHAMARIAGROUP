@@ -14,7 +14,7 @@ function route() {
   if (h === "#/logout") { API.logout(); location.hash = "#/"; return; }
   if (!me) return viewLogin();
   ensureGeo();
-  if (h.startsWith("#/admin")) { if (me.role !== "admin") { location.hash = "#/"; return; } return viewAdmin(h.split("/")[2] || "today"); }
+  if (h.startsWith("#/admin")) { if (me.role !== "admin") { location.hash = "#/"; return; } return viewAdmin(h.split("/")[2] || "dash"); }
   const sub = h.split("/")[1] || "";
   ({ att: () => viewMyAttendance(), hist: () => viewAccess(), leaves: viewLeaves, holidays: viewHolidays, profile: viewProfile }[sub] || viewEmployee)();
 }
