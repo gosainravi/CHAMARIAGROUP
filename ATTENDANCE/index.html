@@ -151,13 +151,23 @@ textarea{width:100%;padding:11px 12px;border:1px solid #CFD1D8;border-radius:10p
 </header>
 <main id="app" class="wrap"></main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="core.js?v=20261205x"></script>
-<script src="app.js?v=20261205x"></script>
-<script src="console.js?v=20261205x"></script>
-<script src="admin.js?v=20261205x"></script>
-<script src="features.js?v=20261205x"></script>
-<script src="users.js?v=20261205x"></script>
-<script type="module" src="cloud.js?v=20261205x"></script>
+<script src="core.js?v=20261205y"></script>
+<script src="app.js?v=20261205y"></script>
+<script src="console.js?v=20261205y"></script>
+<script src="admin.js?v=20261205y"></script>
+<script src="features.js?v=20261205y"></script>
+<script src="users.js?v=20261205y"></script>
+<script type="module" src="cloud.js?v=20261205y"></script>
+<script>
+/* auto-update: if a newer version is published, reload once (old tabs and in-app browsers keep stale copies) */
+(function () {
+  const mine = (document.querySelector('script[src^="core.js"]').getAttribute("src").split("v=")[1] || "");
+  const check = () => fetch(location.pathname + "?nocache=" + Date.now(), { cache: "no-store" }).then(r => r.text()).then(t => {
+    const m = t.match(/core\.js\?v=([\w]+)/); if (m && m[1] !== mine && !document.querySelector(".modal, .cam")) location.reload();
+  }).catch(() => {});
+  addEventListener("load", check); document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+})();
+</script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
 </html>
