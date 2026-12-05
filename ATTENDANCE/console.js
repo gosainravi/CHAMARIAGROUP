@@ -78,9 +78,8 @@ function viewMyAttendance(month, sel) {
       <div class="row muted small" style="justify-content:space-between;margin:6px 0 12px"><span>${new Date(sel + "T12:00").toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" })}</span><span>${office ? `General shift [${office.start} – ${office.end}]` : ""}</span></div>
       ${API.holiday(sel) ? `<div class="note" style="margin-bottom:10px">Holiday: ${esc(API.holiday(sel).name)}</div>` : ""}
       <div class="grid2"><div class="kv"><span>First check-in</span><b>${tm(s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${tm(s.lastOut)}</b></div>
-        <div class="kv"><span>Hours inside</span><b>${dur(s.inside)}</b></div><div class="kv"><span>Hours outside</span><b>${dur(s.outside)}</b></div>
-        <div class="kv"><span>Total (in → out)</span><b>${dur(s.span)}</b></div><div class="kv"><span>Overtime</span><b>${dur(Math.max(0, s.inside - shiftMs))}</b></div></div>
-      <h3 style="margin-top:14px">Activity</h3>${timeline(shift.evs)}</div></div>`;
+        <div class="kv"><span>Total (in → out)</span><b>${dur(s.span)}</b></div><div class="kv"><span>Out of office (for information)</span><b>${dur(s.outside)}</b></div></div>
+      <h3 style="margin-top:14px">Activity</h3>${timeline(shift.evs, true)}</div></div>`;
   $("#pm").onclick = () => viewMyAttendance(mv(-1)); $("#nm").onclick = () => viewMyAttendance(mv(1));
   $(".cal").onclick = e => { const b = e.target.closest("[data-d]"); if (b && b.dataset.d <= today) viewMyAttendance(month, b.dataset.d); };
 }

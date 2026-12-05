@@ -82,18 +82,16 @@ function viewEmployee() {
       <div class="card" style="text-align:center">
         <div class="pill ${checkedIn ? "ok" : s.firstIn ? "grey" : "warn"}" style="margin-bottom:10px">${checkedIn ? "CHECKED IN" : s.firstIn ? "CHECKED OUT" : "NOT CHECKED IN"}</div>
         ${doneIn && !checkedIn ? `<div class="muted small">Last check-out ${tm(s.lastOut)}. You can check out again until the day ends — the last check-out counts.</div>` : ""}
-        ${checkedIn ? `<div class="stat" id="live">${dur(s.inside)}</div><div class="muted small">inside office today · checked in at ${tm(inEv.ts)}</div>` : ""}
+        ${checkedIn ? `<div class="stat" id="live">${dur(Date.now() - s.firstIn)}</div><div class="muted small">since check-in at ${tm(s.firstIn)}</div>` : ""}
         <button class="btn ${doneIn ? "" : "red"} block big" id="punch" style="margin-top:14px" ${office ? "" : "disabled"}>${doneIn ? "CHECK OUT" : "CHECK IN"}</button>
         <div id="pmsg"></div>
       </div>
       ${s.firstIn ? `<div class="card"><h2>Today</h2><div class="grid2">
         <div class="kv"><span>First check-in</span><b>${tm(s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${tm(s.lastOut)}</b></div>
-        <div class="kv"><span>Inside office</span><b>${dur(s.inside)}</b></div><div class="kv"><span>Outside office</span><b>${dur(s.outside)}</b></div>
-        <div class="kv"><span>Not tracked</span><b>${dur(s.unknown)}</b></div><div class="kv"><span>Times left office</span><b>${s.exits}</b></div></div>
+        <div class="kv"><span>Out of office (for information)</span><b>${dur(s.outside)}</b></div><div class="kv"><span>Times left office</span><b>${s.exits}</b></div></div>
         <div class="photos" style="margin-top:12px">${inEv?.photo ? `<figure><img src="${inEv.photo}" alt="Check-in photo"><figcaption>Check-in ${tm(inEv.ts)}</figcaption></figure>` : ""}${outEv?.photo ? `<figure><img src="${outEv.photo}" alt="Check-out photo"><figcaption>Check-out ${tm(outEv.ts)}</figcaption></figure>` : ""}</div>
-        <h3 style="margin-top:14px">Activity</h3>${timeline(evs)}</div>` : ""}
+        <h3 style="margin-top:14px">Activity</h3>${timeline(evs, true)}</div>` : ""}
       ${historyCard(me.id)}
-      <p class="muted small" style="text-align:center">Tracking: ${checkedIn ? (fresh ? "active" : "waiting for GPS") : "off"} · last update ${G.lastTs ? tm(G.lastTs) : "—"}.<br>Location is only recorded while this page is open. Time with the page closed shows as “Not tracked”, never as inside.</p>
     </div>`;
     $("#punch").onclick = () => doPunch(doneIn ? "OUT" : "IN");
   };
@@ -110,13 +108,14 @@ function historyCard(empId) {
   const rows = days.map(d => {
     const evs = API.events(empId, d), s = summarise(evs, d === dayKey(Date.now()) ? Date.now() : new Date(d + "T23:59:59").getTime());
     const p = evs.filter(e => e.kind === "IN" || e.kind === "OUT");
-    return `<tr><td><b>${new Date(d + "T12:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" })}</b></td><td>${tm(s.firstIn)}</td><td>${tm(s.lastOut)}</td><td>${dur(s.inside)}</td>
+    return `<tr><td><b>${new Date(d + "T12:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" })}</b></td><td>${tm(s.firstIn)}</td><td>${tm(s.lastOut)}</td><td>${dur(s.outside)}</td>
       <td class="small">${p.map(e => `<span class="pill ${e.kind === "IN" ? "ok" : "grey"}" style="margin:1px">${e.kind === "IN" ? "In" : "Out"} ${tm(e.ts)}</span>`).join(" ")}</td></tr>`;
   });
-  return `<div class="card"><h2>My attendance history</h2>${rows.length ? `<div class="scroll" style="max-height:60vh"><table class="tbl"><thead><tr><th>Date</th><th>First in</th><th>Last out</th><th>Inside</th><th>All check-ins / check-outs</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>` : `<p class="muted">No attendance yet.</p>`}</div>`;
+  return `<div class="card"><h2>My attendance history</h2>${rows.length ? `<div class="scroll" style="max-height:60vh"><table class="tbl"><thead><tr><th>Date</th><th>First in</th><th>Last out</th><th>Out of office*</th><th>All check-ins / check-outs</th></tr></thead><tbody>${rows.join("")}</tbody></table></div><p class="muted small">* Time spent outside the office during the day, for information only. It does not affect attendance or payroll.</p>` : `<p class="muted">No attendance yet.</p>`}</div>`;
 }
 
-function timeline(evs) {
+function timeline(evs, forEmp) {
+  if (forEmp) evs = evs.filter(e => e.kind !== "GAP_START" && e.kind !== "GAP_END");
   const L = { IN: "Checked in", OUT: "Checked out", EXIT: "Left office", ENTRY: "Re-entered office", GAP_START: "Tracking stopped (page closed / no GPS)", GAP_END: "Tracking resumed" };
   return `<ul class="timeline">${evs.map(e => `<li><time>${tm(e.ts)}</time><span>${L[e.kind] || e.kind}${e.source === "biometric" ? ` <span class="pill grey">Biometric · ${esc(e.device)}</span>` : ""}${e.dist != null ? ` <span class="muted small">${e.dist} m</span>` : ""}${e.flags?.length ? ` <span class="pill bad">${esc(e.flags.join("; "))}</span>` : ""}</span></li>`).join("") || "<li class='muted'>No activity</li>"}</ul>`;
 }
