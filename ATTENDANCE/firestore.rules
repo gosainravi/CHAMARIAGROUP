@@ -7,12 +7,12 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function attDoc(c, id) { return /databases/$(database)/documents/att/main/$(c)/$(id); }
-    function signedIn() { return request.auth != null; }
+    function attSigned() { return request.auth != null; }
     function attAdmin() {
-      return signedIn() && exists(attDoc('adminSessions', request.auth.uid));
+      return attSigned() && exists(attDoc('adminSessions', request.auth.uid));
     }
     function mine(empId) {
-      return signedIn() && exists(attDoc('bindings', empId))
+      return attSigned() && exists(attDoc('bindings', empId))
         && get(attDoc('bindings', empId)).data.uid == request.auth.uid;
     }
     function insideOffice(d) {
@@ -29,28 +29,28 @@ service cloud.firestore {
 
     // ---- shared lists: any phone of the app may read; only Admin writes ----
     match /att/main/{coll}/{id} {
-      allow read: if signedIn() && coll in ['employees', 'offices', 'config', 'holidays', 'leaveTypes', 'shifts',
+      allow read: if attSigned() && coll in ['employees', 'offices', 'config', 'holidays', 'leaveTypes', 'shifts',
                                               'accessPoints', 'doorSchedules', 'accessGroups', 'bindings'];
-      allow read, write: if attAdmin() && !(coll in ['adminSessions', 'bindings', 'config']);
+      allow read, write: if attAdmin() && !(coll in ['adminSessions', 'bindings', 'config']);   // includes attEvents/attSamples/attLeaves
       allow read: if attAdmin();
     }
 
     // admin password check: the stored "check" is sha256(h); a session is accepted only with the right h
     match /att/main/config/{id} {
       allow write: if attAdmin() && id != 'adminAuth';
-      allow write: if id == 'adminAuth' && signedIn() && (attAdmin() || !exists(attDoc('config', 'adminAuth')));
+      allow write: if id == 'adminAuth' && attSigned() && (attAdmin() || !exists(attDoc('config', 'adminAuth')));
     }
     match /att/main/adminSessions/{uid} {
-      allow get: if signedIn() && uid == request.auth.uid;
-      allow create, update: if signedIn() && uid == request.auth.uid
+      allow get: if attSigned() && uid == request.auth.uid;
+      allow create, update: if attSigned() && uid == request.auth.uid
         && request.resource.data.h is string
         && hashing.sha256(request.resource.data.h).toHexString().lower() == get(attDoc('config', 'adminAuth')).data.check;
-      allow delete: if signedIn() && uid == request.auth.uid;
+      allow delete: if attSigned() && uid == request.auth.uid;
     }
 
     // phone binding: an employee's first sign-in links the phone once; only Admin removes it
     match /att/main/bindings/{empId} {
-      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+      allow create: if attSigned() && request.resource.data.uid == request.auth.uid
         && exists(attDoc('employees', empId));
       allow update: if mine(empId) && request.resource.data.uid == request.auth.uid;
       allow delete, create, update: if attAdmin();
@@ -64,33 +64,27 @@ service cloud.firestore {
     }
 
     // anyone signed in may leave notes and audit lines (e.g. a blocked sign-in)
-    match /att/main/notes/{id} { allow create: if signedIn(); }
-    match /att/main/audit/{id} { allow create: if signedIn(); }
+    match /att/main/notes/{id} { allow create: if attSigned(); }
+    match /att/main/audit/{id} { allow create: if attSigned(); }
 
-    // per-employee records
-    match /att/main/emp/{empId}/attEvents/{id} {
-      allow read: if mine(empId) || attAdmin();
-      allow create: if attAdmin() || (mine(empId) && request.resource.data.empId == empId
+    // attendance records: att/main/attEvents|attSamples|attLeaves/{id}, each with empId
+    // (flat collections: this project's Firestore edition does not support collection-group queries)
+    match /att/main/attEvents/{id} {
+      allow get, list: if mine(resource.data.empId);
+      allow create: if mine(request.resource.data.empId)
         && (request.resource.data.kind in ['EXIT', 'ENTRY', 'GAP_START', 'GAP_END']
-            || (request.resource.data.kind in ['IN', 'OUT'] && goodPunch(request.resource.data))));
-      allow update: if attAdmin() || (mine(empId)
+            || (request.resource.data.kind in ['IN', 'OUT'] && goodPunch(request.resource.data)));
+      allow update: if mine(resource.data.empId) && request.resource.data.empId == resource.data.empId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo', 'photoReplaced'])
-        && request.resource.data.photo == null);
-      allow delete: if attAdmin();
+        && request.resource.data.photo == null;
     }
-    match /att/main/emp/{empId}/attSamples/{id} {
-      allow read: if mine(empId) || attAdmin();
-      allow create: if attAdmin() || (mine(empId) && request.resource.data.empId == empId);
-      allow delete: if attAdmin();
+    match /att/main/attSamples/{id} {
+      allow get, list: if mine(resource.data.empId);
+      allow create: if mine(request.resource.data.empId);
     }
-    match /att/main/emp/{empId}/attLeaves/{id} {
-      allow read: if mine(empId) || attAdmin();
-      allow create: if attAdmin() || (mine(empId) && request.resource.data.empId == empId && request.resource.data.status == 'Pending');
-      allow update, delete: if attAdmin();
+    match /att/main/attLeaves/{id} {
+      allow get, list: if mine(resource.data.empId);
+      allow create: if mine(request.resource.data.empId) && request.resource.data.status == 'Pending';
     }
-    // Admin reads all employees' records (collection-group queries)
-    match /{path=**}/attEvents/{id} { allow read: if attAdmin(); }
-    match /{path=**}/attSamples/{id} { allow read: if attAdmin(); }
-    match /{path=**}/attLeaves/{id} { allow read: if attAdmin(); }
   }
 }

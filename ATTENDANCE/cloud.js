@@ -8,7 +8,7 @@
    Turn on with ?cloud=1 (remembered on this phone); ?cloud=0 goes back to the browser-only demo. ?emu=1 uses local emulators. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
-import { getFirestore, collection, collectionGroup, doc, setDoc, deleteDoc, getDoc, onSnapshot, query, where, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, getDoc, onSnapshot, query, where, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
 
 if (typeof CLOUD !== "undefined" && CLOUD) start();
 
@@ -47,7 +47,7 @@ function start() {
   function docsOf(db) {
     const out = new Map();
     for (const [k, v] of Object.entries(db)) {
-      if (PER_EMP[k]) v.forEach(it => it.empId && out.set(`emp/${it.empId}/${PER_EMP[k]}/${keyOf(k, it)}`, it));
+      if (PER_EMP[k]) v.forEach(it => it.empId && out.set(`${PER_EMP[k]}/${keyOf(k, it)}`, it));
       else if (k === "employees") v.forEach(e => out.set(`employees/${e.id}`, serverEmployee(e)));
       else if (k === "offices") v.forEach(o => out.set(`offices/${o.id}`, { ...o, cosLat: Math.cos(o.lat * Math.PI / 180) }));
       else if (Array.isArray(v)) v.forEach(it => out.set(`${k}/${keyOf(k, it)}`, it));
@@ -56,27 +56,27 @@ function start() {
     db.employees.forEach(e => { if (e.device && e.acc_single !== "0") out.set(`bindings/${e.id}`, { uid: e.device, at: e.deviceAt || Date.now() }); });
     return out;
   }
-  const mayWrite = path => {
+  const mayWrite = (path, obj) => {
     if (S.admin) return true;
     const me = S.empId;
-    return !!me && (path === `employees/${me}` || path === `bindings/${me}` || path.startsWith(`emp/${me}/`) || /^(notes|audit)\//.test(path));
+    return !!me && (path === `employees/${me}` || path === `bindings/${me}` || (/^att(Events|Samples|Leaves)\//.test(path) && obj?.empId === me) || /^(notes|audit)\//.test(path));
   };
   async function flush() {
     if (!S.ready) return S.pending;
     const now = docsOf(D()), jobs = [];
     // the phone binding must exist on the server before anything that depends on it
-    for (const [path, obj] of now) if (path.startsWith("bindings/") && S.sent.get(path) !== stable(obj) && mayWrite(path)) {
+    for (const [path, obj] of now) if (path.startsWith("bindings/") && S.sent.get(path) !== stable(obj) && mayWrite(path, obj)) {
       await setDoc(ref(path), clean(obj)).then(() => S.sent.set(path, stable(obj))).catch(e => console.warn("binding", path, e.message));
     }
     for (const [path, obj] of now) {
       const j = stable(obj);
-      if (S.sent.get(path) === j || !mayWrite(path)) continue;
+      if (S.sent.get(path) === j || !mayWrite(path, obj)) continue;
       S.sent.set(path, j);
       jobs.push(setDoc(ref(path), clean(obj)).catch(e => { S.sent.delete(path); throw Object.assign(e, { path }); }));
     }
     for (const path of [...S.sent.keys()]) if (!now.has(path)) {
       S.sent.delete(path);
-      if (!S.admin || /^(emp\/[^/]+\/(attEvents|attSamples)|audit)\//.test(path)) continue;   // punches and audit are never deleted
+      if (!S.admin || /^(attEvents|attSamples|audit)\//.test(path)) continue;   // punches and audit are never deleted
       jobs.push(deleteDoc(ref(path)).catch(e => { throw Object.assign(e, { path }); }));
     }
     const p = Promise.allSettled(jobs).then(rs => { const bad = rs.find(r => r.status === "rejected"); if (bad) { console.warn("server refused", bad.reason.path, bad.reason.message); throw bad.reason; } });
@@ -101,7 +101,7 @@ function start() {
         db[id] = d; S.sent.set(path, stable(c.type === "removed" ? null : (() => { const x = clean(d); delete x.adminLogin; return x; })())); return;
       }
       if (coll === "bindings") { if (c.type === "removed") delete S.bindings[id]; else S.bindings[id] = c.doc.data(); S.sent.set(path, stable(c.doc.data())); if (c.type === "removed") S.sent.delete(path); return; }
-      if (coll === "emp") coll = LOCAL_OF[parts[2]];
+      if (LOCAL_OF[coll]) coll = LOCAL_OF[coll];
       const arr = db[coll] ||= [];
       const i = arr.findIndex(x => keyOf(coll, x) === id);
       if (c.type === "removed") { if (i >= 0) arr.splice(i, 1); S.sent.delete(path); return; }
@@ -125,17 +125,17 @@ function start() {
     // nothing on the server yet for a setting: use the app default locally (Admin's first sign-in writes them)
     for (const [k, v] of Object.entries(DEMO_DB)) if (!Array.isArray(v) && !S.sent.has(`config/${k}`)) db[k] = clean(v);
     for (const k of ["holidays", "leaveTypes", "shifts", "doorSchedules"]) if (!db[k].length) db[k] = clean(DEMO_DB[k] || []);
-    if (!S.admin) for (const [p, o] of docsOf(db)) if (!S.sent.has(p) && !/^(employees|bindings|emp|notes|audit)\//.test(p)) S.sent.set(p, stable(o));
+    if (!S.admin) for (const [p, o] of docsOf(db)) if (!S.sent.has(p) && !/^(employees|bindings|attEvents|attSamples|attLeaves|notes|audit)\//.test(p)) S.sent.set(p, stable(o));
   }
   function empSubs(id) {
     S.empSubs.forEach(u => u()); S.empSubs = [];
-    return Promise.all(Object.values(PER_EMP).map(n => listen(collection(fs, ...R, "emp", id, n), S.empSubs)));
+    return Promise.all(Object.values(PER_EMP).map(n => listen(query(C(n), where("empId", "==", id)), S.empSubs)));
   }
   function adminSubs() {
     S.adminSubs.forEach(u => u()); S.adminSubs = [];
     const since = Date.now() - 3 * 864e5;
     return Promise.all([
-      listen(collectionGroup(fs, "attEvents"), S.adminSubs), listen(query(collectionGroup(fs, "attSamples"), where("ts", ">=", since)), S.adminSubs), listen(collectionGroup(fs, "attLeaves"), S.adminSubs),
+      listen(C("attEvents"), S.adminSubs), listen(query(C("attSamples"), where("ts", ">=", since)), S.adminSubs), listen(C("attLeaves"), S.adminSubs),
       ...["notes", "devices", "syncLogs", "audit", "cards"].map(c => listen(C(c), S.adminSubs))
     ]);
   }
