@@ -84,6 +84,8 @@ function viewEmployee() {
         <button class="btn ${checkedIn ? "" : "red"} block big" id="punch" style="margin-top:14px" ${can ? "" : "disabled"}>${checkedIn ? "CHECK OUT" : "CHECK IN"}</button>
         <div id="pmsg"></div>
       </div>
+      <div class="card"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0">Camera</h2><div class="muted small" id="camst">${CAM.ok ? "Camera is on and working." : "A live photo is taken at every check-in and check-out."}</div></div>
+        <button class="btn ghost" id="camtest">${CAM.ok ? "Test again" : "Turn on camera"}</button></div>${CAM.shot ? `<img class="photo" style="margin-top:12px" src="${CAM.shot}" alt="Camera test photo">` : ""}<div id="cmsg"></div></div>
       ${s.firstIn ? `<div class="card"><h2>Today</h2><div class="grid2">
         <div class="kv"><span>First check-in</span><b>${tm(s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${tm(s.lastOut)}</b></div>
         <div class="kv"><span>Inside office</span><b>${dur(s.inside)}</b></div><div class="kv"><span>Outside office</span><b>${dur(s.outside)}</b></div>
@@ -93,6 +95,10 @@ function viewEmployee() {
       <p class="muted small" style="text-align:center">Tracking: ${checkedIn ? (fresh ? "active" : "waiting for GPS") : "off"} · last update ${G.lastTs ? tm(G.lastTs) : "—"}.<br>Location is only recorded while this page is open. Time with the page closed shows as “Not tracked”, never as inside.</p>
     </div>`;
     $("#punch").onclick = () => doPunch(checkedIn ? "OUT" : "IN");
+    $("#camtest").onclick = async () => {
+      try { CAM.shot = await capturePhoto("Camera test — this photo is not saved"); CAM.ok = true; draw(); }
+      catch (e) { $("#cmsg").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    };
   };
   startGeo(draw); draw();
   const iv = setInterval(() => { if (!$("#cam")) draw(); }, 15000); cleanup.push(() => clearInterval(iv));
@@ -108,12 +114,13 @@ function timeline(evs) {
 }
 
 /* ---------- Live camera capture (no gallery uploads) ---------- */
-async function capturePhoto() {
+const CAM = { ok: false, shot: null };
+async function capturePhoto(hint) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera.");
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
     .catch(e => { throw new Error(e.name === "NotAllowedError" ? "Camera permission denied. Allow camera for this site and try again." : "Camera unavailable: " + e.message); });
   const box = document.createElement("div"); box.className = "cam"; box.id = "cam";
-  box.innerHTML = `<video playsinline autoplay muted></video><div class="oval"></div><div class="hint">Look at the camera and keep your face inside the oval</div>
+  box.innerHTML = `<video playsinline autoplay muted></video><div class="oval"></div><div class="hint">${hint || "Look at the camera and keep your face inside the oval"}</div>
     <div class="bar"><button class="btn ghost" data-a="x">Cancel</button><button class="btn red" data-a="c">Capture</button></div>`;
   document.body.append(box);
   const v = $("video", box); v.srcObject = stream;
@@ -121,7 +128,7 @@ async function capturePhoto() {
   return new Promise((res, rej) => {
     box.onclick = e => {
       const a = e.target.dataset.a; if (!a) return;
-      if (a === "x") { stop(); rej(new Error("Photo is required — attendance not marked.")); return; }
+      if (a === "x") { stop(); rej(new Error(hint ? "Camera test cancelled." : "Photo is required — attendance not marked.")); return; }
       if (!v.videoWidth) return;
       const w = Math.min(720, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
       const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d");
