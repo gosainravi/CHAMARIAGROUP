@@ -48,7 +48,15 @@ input:focus,select:focus{outline:2px solid var(--red);outline-offset:0;border-co
 .cam .bar{padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:10px;background:#000}
 .cam .bar .btn{flex:1}
 .cam .hint{position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;color:#fff;text-align:center;font-weight:600;text-shadow:0 1px 3px #000}
-.oval{position:absolute;left:50%;top:44%;width:62vw;max-width:300px;aspect-ratio:3/4;transform:translate(-50%,-50%);border:3px dashed #ffffffaa;border-radius:50%;pointer-events:none}
+.oval{position:absolute;left:50%;top:44%;width:62vw;max-width:300px;aspect-ratio:3/4;transform:translate(-50%,-50%);border:4px dashed #ff5a66;border-radius:50%;pointer-events:none;transition:border-color .3s}
+.cam.in .oval{border:5px solid #22C55E;box-shadow:0 0 0 6px #22C55E44}
+.cam .hint{top:auto!important;bottom:110px}
+.geo{position:absolute;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.65);color:#fff;padding:10px 16px;border-radius:99px;font-weight:700;max-width:92vw}
+.gdot{width:22px;height:22px;border-radius:50%;background:#E5373F;flex:none;box-shadow:0 0 0 5px #E5373F44}
+.cam.in .gdot{background:#22C55E;box-shadow:0 0 0 6px #22C55E55;animation:pulse 1.4s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 11px #22C55E22}}
+.cam .bar .btn[data-a="c"]{font-size:1.3rem;padding:20px}
+.cam.in .bar .btn[data-a="c"]{background:#16A34A}
 /* admin */
 .tabs{display:flex;gap:6px;overflow:auto;margin-bottom:14px;padding-bottom:2px}
 .tabs a{padding:8px 14px;border-radius:99px;background:#fff;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;font-size:.9rem;white-space:nowrap}
@@ -79,7 +87,7 @@ input:focus,select:focus{outline:2px solid var(--red);outline-offset:0;border-co
 </header>
 <main id="app" class="wrap"></main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="core.js?v=20261205c"></script>
-<script src="app.js?v=20261205c"></script>
+<script src="core.js?v=20261205d"></script>
+<script src="app.js?v=20261205d"></script>
 </body>
 </html>

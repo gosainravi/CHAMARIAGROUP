@@ -81,11 +81,9 @@ function viewEmployee() {
       <div class="card" style="text-align:center">
         <div class="pill ${checkedIn ? "ok" : s.firstIn ? "grey" : "warn"}" style="margin-bottom:10px">${checkedIn ? "CHECKED IN" : s.firstIn ? "CHECKED OUT" : "NOT CHECKED IN"}</div>
         ${checkedIn ? `<div class="stat" id="live">${dur(s.inside)}</div><div class="muted small">inside office today · checked in at ${tm(inEv.ts)}</div>` : ""}
-        <button class="btn ${checkedIn ? "" : "red"} block big" id="punch" style="margin-top:14px" ${can ? "" : "disabled"}>${checkedIn ? "CHECK OUT" : "CHECK IN"}</button>
+        <button class="btn ${checkedIn ? "" : "red"} block big" id="punch" style="margin-top:14px" ${office ? "" : "disabled"}>${checkedIn ? "CHECK OUT" : "CHECK IN"}</button>
         <div id="pmsg"></div>
       </div>
-      <div class="card"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0">Camera</h2><div class="muted small" id="camst">${CAM.ok ? "Camera is on and working." : "A live photo is taken at every check-in and check-out."}</div></div>
-        <button class="btn ghost" id="camtest">${CAM.ok ? "Test again" : "Turn on camera"}</button></div>${CAM.shot ? `<img class="photo" style="margin-top:12px" src="${CAM.shot}" alt="Camera test photo">` : ""}<div id="cmsg"></div></div>
       ${s.firstIn ? `<div class="card"><h2>Today</h2><div class="grid2">
         <div class="kv"><span>First check-in</span><b>${tm(s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${tm(s.lastOut)}</b></div>
         <div class="kv"><span>Inside office</span><b>${dur(s.inside)}</b></div><div class="kv"><span>Outside office</span><b>${dur(s.outside)}</b></div>
@@ -95,10 +93,6 @@ function viewEmployee() {
       <p class="muted small" style="text-align:center">Tracking: ${checkedIn ? (fresh ? "active" : "waiting for GPS") : "off"} · last update ${G.lastTs ? tm(G.lastTs) : "—"}.<br>Location is only recorded while this page is open. Time with the page closed shows as “Not tracked”, never as inside.</p>
     </div>`;
     $("#punch").onclick = () => doPunch(checkedIn ? "OUT" : "IN");
-    $("#camtest").onclick = async () => {
-      try { CAM.shot = await capturePhoto("Camera test — this photo is not saved"); CAM.ok = true; draw(); }
-      catch (e) { $("#cmsg").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
-    };
   };
   startGeo(draw); draw();
   const iv = setInterval(() => { if (!$("#cam")) draw(); }, 15000); cleanup.push(() => clearInterval(iv));
@@ -114,22 +108,39 @@ function timeline(evs) {
 }
 
 /* ---------- Live camera capture (no gallery uploads) ---------- */
-const CAM = { ok: false, shot: null };
-async function capturePhoto(hint) {
+/* Geo gate shown inside the camera: same checks the server runs */
+function geoGate() {
+  const office = API.officeOf(API.me()), f = G.fix;
+  if (!office) return { ok: false, text: "No office assigned" };
+  if (G.err) return { ok: false, text: G.err };
+  if (!f || Date.now() - G.lastTs > CFG.maxFixAgeMs) return { ok: false, text: "Finding your location…" };
+  const d = distanceM(f, office);
+  if (f.accuracy > CFG.maxAccuracyM) return { ok: false, text: `GPS accuracy ±${Math.round(f.accuracy)} m — move near a window` };
+  if (d + f.accuracy * .5 > office.radius) return { ok: false, text: `Outside office · ${d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(2) + " km"} away` };
+  return { ok: true, text: `Inside office · ${Math.round(d)} m from centre` };
+}
+
+/* ---------- Live camera capture (no gallery uploads) ---------- */
+async function capturePhoto(label) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera.");
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
     .catch(e => { throw new Error(e.name === "NotAllowedError" ? "Camera permission denied. Allow camera for this site and try again." : "Camera unavailable: " + e.message); });
   const box = document.createElement("div"); box.className = "cam"; box.id = "cam";
-  box.innerHTML = `<video playsinline autoplay muted></video><div class="oval"></div><div class="hint">${hint || "Look at the camera and keep your face inside the oval"}</div>
-    <div class="bar"><button class="btn ghost" data-a="x">Cancel</button><button class="btn red" data-a="c">Capture</button></div>`;
+  box.innerHTML = `<video playsinline autoplay muted></video><div class="oval"></div>
+    <div class="geo"><span class="gdot"></span><span class="gtxt">Checking location…</span></div>
+    <div class="hint">Keep your face inside the oval</div>
+    <div class="bar"><button class="btn ghost" data-a="x">Cancel</button><button class="btn red" data-a="c" disabled>${label}</button></div>`;
   document.body.append(box);
   const v = $("video", box); v.srcObject = stream;
-  const stop = () => { stream.getTracks().forEach(t => t.stop()); box.remove(); };
+  const cap = $('[data-a="c"]', box);
+  const tick = () => { const g = geoGate(); box.classList.toggle("in", g.ok); $(".gtxt", box).textContent = g.text; cap.disabled = !g.ok; };
+  tick(); const iv = setInterval(tick, 500);
+  const stop = () => { clearInterval(iv); stream.getTracks().forEach(t => t.stop()); box.remove(); };
   return new Promise((res, rej) => {
     box.onclick = e => {
       const a = e.target.dataset.a; if (!a) return;
-      if (a === "x") { stop(); rej(new Error(hint ? "Camera test cancelled." : "Photo is required — attendance not marked.")); return; }
-      if (!v.videoWidth) return;
+      if (a === "x") { stop(); rej(new Error("Cancelled — attendance not marked.")); return; }
+      if (!v.videoWidth || !geoGate().ok) return;
       const w = Math.min(720, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
       const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d");
       x.translate(w, 0); x.scale(-1, 1); x.drawImage(v, 0, 0, w, h); x.setTransform(1, 0, 0, 1, 0, 0);
@@ -139,18 +150,16 @@ async function capturePhoto(hint) {
       if (Math.sqrt(sq / n - (sum / n) ** 2) < 12) { $(".hint", box).textContent = "Image too dark or blank — face the camera in good light"; return; }
       const stamp = new Date().toLocaleString("en-IN");
       x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(0, h - 34, w, 34); x.fillStyle = "#fff"; x.font = "bold 18px system-ui"; x.fillText(stamp, 12, h - 11);
-      stop(); res(c.toDataURL("image/jpeg", 0.72));
+      const fix = G.fix; stop(); res({ photo: c.toDataURL("image/jpeg", 0.72), fix });
     };
   });
 }
 
 async function doPunch(type) {
   const pm = $("#pmsg"), btn = $("#punch");
-  btn.disabled = true;
+  btn.disabled = true; pm.innerHTML = "";
   try {
-    const fixBefore = G.fix;
-    const photo = await capturePhoto();
-    const fix = Date.now() - G.lastTs < CFG.maxFixAgeMs ? G.fix : fixBefore;
+    const { photo, fix } = await capturePhoto(type === "IN" ? "CHECK IN" : "CHECK OUT");
     const device = `${navigator.userAgent.slice(0, 160)} | ${screen.width}x${screen.height}`;
     API.punch(type, { fix, prevFix: G.prev, photo, device });
     window._redraw(); $("#pmsg").innerHTML = `<div class="okm">Checked ${type === "IN" ? "in" : "out"} at ${tm(Date.now())}.</div>`;
