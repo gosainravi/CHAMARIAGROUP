@@ -114,9 +114,18 @@ function detailedReport(from, to, emps) {
     const months = Object.keys(byMonth), lateTot = sum("lateM"), allow = LATE_ALLOW_MIN * months.length;
     const lateNet = months.reduce((t, m) => t + Math.max(0, byMonth[m] - LATE_ALLOW_MIN), 0);
     const hm = m => rptDur(m) === "--" ? "0 min" : rptDur(m);
-    // half-day penalty: once a month's free 150 min are used up, every further day late by 5 min or more = ½ day
-    const used = {}; let penalty = 0;
-    per.forEach((x, i) => { if (!(x.lateM > 0)) return; const m = days[i].slice(0, 7); used[m] = (used[m] || 0) + x.lateM; if (used[m] > LATE_ALLOW_MIN && x.lateM >= LATE_PENALTY_STEP) penalty += 0.5; });
+    // half-day penalty (per calendar month):
+    //  1) after the free 150 min are used up, every late coming = ½ day
+    //  2) within the 150 min, late by more than 5 min on 5 working days in a row = ½ day (streak then restarts)
+    //  days without attendance (week off, holiday, leave, absent) neither break nor extend a streak
+    const used = {}, streak = {}; let penalty = 0;
+    per.forEach((x, i) => {
+      const m = days[i].slice(0, 7); if (!x.P) return;
+      const late = x.lateM > 0 ? x.lateM : 0; used[m] = (used[m] || 0) + late;
+      if (late && used[m] > LATE_ALLOW_MIN) { penalty += 0.5; streak[m] = 0; return; }
+      if (late > LATE_PENALTY_STEP) { streak[m] = (streak[m] || 0) + 1; if (streak[m] === 5) { penalty += 0.5; streak[m] = 0; } }
+      else streak[m] = 0;
+    });
     rows.push({ h: 30, cells: [C(e.name + (e.status !== "Active" ? " (Deactivated)" : "")), C(e.id), C(e.email || ""), C(emailOf(e.manager)), C(e.empType || e.dept || ""), C(summary), ...days.map(() => C("")), C(hm(lateTot)), C(hm(allow)), C(hm(lateNet)), C(r1(penalty))] });
     LINES.forEach(([label, k]) => rows.push({ cells: [null, null, null, null, null, C(label), ...per.map(x => C(x[k]))] }));
     rows.push({}, {});
