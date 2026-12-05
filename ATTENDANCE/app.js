@@ -4,7 +4,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const app = $("#app");
 API.init();
-const CLOUD = new URLSearchParams(location.search).has("cloud");   // Firebase is off for now
+const CLOUD = new URLSearchParams(location.search).get("cloud") !== "0";   // shared server (Firebase) by default; ?cloud=0 = old browser-only demo
 // with ?cloud=1, cloud.js checks the saved session against the server
 
 /* ---------- Router ---------- */
@@ -40,7 +40,7 @@ function viewLogin() {
     <div id="amsg"></div>
     <button class="btn red block" style="margin-top:12px">${API.adminSet() ? "Sign in as Admin" : "Create admin login"}</button></form>
   </div>
-  <div class="note"><b>Demo mode.</b> Data is kept in this browser and the OTP is shown on screen instead of being sent by SMS.</div></div>`;
+  <div class="note">${CLOUD ? "Testing: the OTP is shown on screen instead of being sent by SMS." : "<b>Demo mode.</b> Data is kept in this browser and the OTP is shown on screen instead of being sent by SMS."}</div></div>`;
   $("#fa").onsubmit = async e => {
     e.preventDefault(); const m = $("#amsg"); m.innerHTML = "";
     try {
