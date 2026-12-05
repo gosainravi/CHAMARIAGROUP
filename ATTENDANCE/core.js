@@ -227,23 +227,13 @@ const API = {
   punch(type, { fix, prevFix, photo, device, face }) {
     const emp = this.me(), office = this.officeOf(emp), now = Date.now();
     if (emp && emp.device && emp.device !== deviceId()) throw new Error("Attendance can only be marked from your registered phone.");
-    // face check: the first check-in photo becomes the employee's registered face; every later punch must match it
-    if (!face || face.length !== 128) throw new Error("No face found in the photo. Face the camera in good light and try again.");
-    if (emp?.face) {
-      const d = faceDistance(face, emp.face);
-      if (d > CFG.faceMaxDistance) {
-        LocalServer.audit(emp.id, "face-mismatch", d.toFixed(3)); LocalServer.notify("SPOOF", emp.id, `${emp.name}: face did not match at ${type === "IN" ? "check-in" : "check-out"} (score ${d.toFixed(2)}) — attendance refused`); LocalServer.save();
-        throw new Error("Face does not match the registered employee. Attendance not marked.");
-      }
-    }
+    // face recognition removed (Dec 2026): the live camera photo is kept with every punch for Admin to see
     const lastPunch = this.lastPunch(emp?.id);
     const inToday = !!emp && this.events(emp.id, dayKey(now)).some(e => e.kind === "IN");
     const v = validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, photo, now });
     LocalServer.audit(emp?.id, "punch-" + type, v.ok ? "accepted" : "rejected: " + v.reason);
     if (!v.ok) { if (v.flags?.length) LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${v.flags.join("; ")}`); LocalServer.save(); throw new Error(v.reason); }
-    const faceNew = !emp.face;
-    if (faceNew) { emp.face = Array.from(face, v => +v.toFixed(5)); emp.facePhoto = photo; emp.faceAt = now; LocalServer.audit(emp.id, "face-enrolled", type); }
-    const ev = { id: uid(), empId: emp.id, day: dayKey(now), kind: type, type, ts: now, source: "geo", faceScore: faceNew ? 0 : +faceDistance(face, emp.face).toFixed(3), faceEnrolled: faceNew, lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags };
+    const ev = { id: uid(), empId: emp.id, day: dayKey(now), kind: type, type, ts: now, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags };
     this.db.events.push(ev);
     // photo retention: keep only the day's first check-in and last check-out photo
     if (type === "OUT") this.db.events.forEach(e => { if (e !== ev && e.empId === emp.id && e.day === ev.day && e.kind === "OUT" && e.photo) { e.photo = null; e.photoReplaced = true; } });

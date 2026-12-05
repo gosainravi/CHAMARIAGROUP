@@ -208,7 +208,6 @@ async function capturePhoto(label) {
   tick(); const iv = setInterval(tick, 500);
   const stop = () => { clearInterval(iv); stream.getTracks().forEach(t => t.stop()); box.remove(); };
   return new Promise((res, rej) => {
-    loadFace().catch(() => {}); // start downloading the face model while the camera warms up
     let busy = false;
     box.onclick = async e => {
       const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
@@ -224,9 +223,7 @@ async function capturePhoto(label) {
       const stamp = new Date().toLocaleString("en-IN");
       x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(0, h - 34, w, 34); x.fillStyle = "#fff"; x.font = "bold 18px system-ui"; x.fillText(stamp, 12, h - 11);
       if (busy) return; busy = true;
-      const fix = G.fix, lbl = cap.firstChild.textContent; cap.firstChild.textContent = "Checking face… ";
-      try { const face = await faceOf(c); stop(); res({ photo: c.toDataURL("image/jpeg", 0.72), fix, face }); }
-      catch (err) { busy = false; cap.firstChild.textContent = lbl; const h = $(".hint", box); h.hidden = false; h.textContent = err.message; }
+      const fix = G.fix; stop(); res({ photo: c.toDataURL("image/jpeg", 0.72), fix, face: null });
     };
   });
 }
