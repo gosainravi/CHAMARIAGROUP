@@ -104,7 +104,7 @@ function viewLeaves() {
   const me = API.me(), cyc = cycleOf(dayKey(Date.now()));
   const mine = API.db.leaves.filter(l => l.empId === me.id).sort((a, b) => b.ts - a.ts);
   app.innerHTML = `<div class="narrow">${empNav("leaves")}
-    <div class="card"><h2>Leave cycle ${cyc.label}</h2>${LEAVE_TYPES.map(([t, name]) => { const q = API.quota(me, t), left = q - API.leaveUsed(me.id, t, cyc); return `<div class="kv" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center"><div><b>${name}</b><span>${left} / ${q} days left</span></div><div class="bar"><i style="width:${q ? left / q * 100 : 0}%"></i></div></div>`; }).join("")}</div>
+    <div class="card"><h2>Leave cycle ${cyc.label}</h2>${LEAVE_TYPES.map(([t, name]) => { const q = API.quota(me, t), left = q - API.leaveUsed(me.id, t, cyc); return `<div class="kv" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center"><div><b>${name}</b><span>${left} / ${q} days left</span></div><div class="lbar"><i style="width:${q ? left / q * 100 : 0}%"></i></div></div>`; }).join("")}</div>
     <div class="card"><h2>Apply for leave</h2><form id="lf"><div class="grid2">
       <div><label>Leave type</label><select name="type">${LEAVE_TYPES.map(([t, n]) => `<option value="${t}">${n}</option>`).join("")}</select></div><div></div>
       <div><label>From</label><input type="date" name="from" required></div><div><label>To</label><input type="date" name="to" required></div></div>

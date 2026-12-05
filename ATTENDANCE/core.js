@@ -105,8 +105,8 @@ const LocalServer = {
     // move the old placeholder head office to the real location (browsers that loaded the first version)
     const ho = this.db.offices.find(o => o.id === "HO" && o.lat === 28.6139 && o.lng === 77.2090);
     const ho10 = this.db.offices.find(o => o.id === "HO");
-    if (ho10 && !this.db.settings.radius10) { ho10.radius = 10; this.db.settings.radius10 = true; this.save(); }
-    if (ho) { Object.assign(ho, { lat: 28.665528, lng: 77.158778, radius: 10, address: "28°39'55.9\"N 77°09'31.6\"E" }); this.save(); }
+    if (ho10 && !this.db.settings.radius20) { ho10.radius = 20; this.db.settings.radius10 = this.db.settings.radius20 = true; this.save(); }
+    if (ho) { Object.assign(ho, { lat: 28.665528, lng: 77.158778, radius: 20, address: "28°39'55.9\"N 77°09'31.6\"E" }); this.save(); }
     return this.db;
   },
   save() {
@@ -119,7 +119,7 @@ const LocalServer = {
     }
   },
   seed() {
-    const offices = [{ id: "HO", name: "Head Office", address: "28°39'55.9\"N 77°09'31.6\"E", lat: 28.665528, lng: 77.158778, radius: 10, start: "09:30", end: "18:30", active: true }];
+    const offices = [{ id: "HO", name: "Head Office", address: "28°39'55.9\"N 77°09'31.6\"E", lat: 28.665528, lng: 77.158778, radius: 20, start: "09:30", end: "18:30", active: true }];
     const employees = [
       { id: "CG001", name: "Admin User", mobile: "9999900000", email: "", dept: "IT", designation: "IT Head", manager: "", office: "HO", status: "Active", role: "admin", bioId: "" },
       { id: "CG002", name: "Rahul Sharma", mobile: "9999900001", email: "", dept: "Accounts", designation: "Executive", manager: "CG001", office: "HO", status: "Active", role: "employee", bioId: "" }

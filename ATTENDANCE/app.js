@@ -13,6 +13,7 @@ function route() {
   $("#who").innerHTML = me ? `${esc(me.name)}<br><a href="#/logout">Sign out</a>${me.role === "admin" ? ` · <a href="${h.startsWith("#/admin") ? "#/" : "#/admin"}">${h.startsWith("#/admin") ? "My attendance" : "Admin"}</a>` : ""}` : "";
   if (h === "#/logout") { API.logout(); location.hash = "#/"; return; }
   if (!me) return viewLogin();
+  ensureGeo();
   if (h.startsWith("#/admin")) { if (me.role !== "admin") { location.hash = "#/"; return; } return viewAdmin(h.split("/")[2] || "today"); }
   const sub = h.split("/")[1] || "";
   ({ att: () => viewMyAttendance(), hist: () => viewAccess(), leaves: viewLeaves, holidays: viewHolidays, profile: viewProfile }[sub] || viewEmployee)();
@@ -41,19 +42,32 @@ function viewLogin() {
 }
 
 /* ---------- Employee dashboard ---------- */
-const G = { fix: null, prev: null, err: null, watch: null, lastTs: 0 };
-function startGeo(onFix) {
-  if (!("geolocation" in navigator)) { G.err = "This browser can't read location."; onFix(); return; }
+const G = { fix: null, prev: null, err: null, watch: null, lastTs: 0, onFix: null };
+/* One GPS watch for the whole session: started at sign-in, kept running across tabs, so the
+   location is already warm when the employee opens Check in. */
+function ensureGeo() {
+  if (G.watch != null) return;
+  if (!("geolocation" in navigator)) { G.err = "This browser can't read location."; return; }
+  const ping = () => G.onFix && G.onFix();
+  // quick approximate reading first (Wi-Fi / mobile network) so distance shows at once
+  navigator.geolocation.getCurrentPosition(p => {
+    if (G.fix) return;
+    G.fix = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, ts: p.timestamp || Date.now() };
+    G.lastTs = Date.now(); G.err = null; ping();
+  }, () => {}, { enableHighAccuracy: false, maximumAge: 60000, timeout: 4000 });
   G.watch = navigator.geolocation.watchPosition(p => {
     G.prev = G.fix;
     G.fix = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, ts: p.timestamp || Date.now(), speed: p.coords.speed };
     G.err = null; G.lastTs = Date.now();
     try { API.track(G.fix, G.prev); } catch (e) { console.warn(e); }
-    onFix();
-  }, e => { G.err = e.code === 1 ? "Location permission denied. Allow location for this site in your browser settings, then reload." : "Location unavailable: " + e.message; onFix(); },
-  { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
-  cleanup.push(() => navigator.geolocation.clearWatch(G.watch));
+    ping();
+  }, e => {
+    if (e.code === 1) { G.err = "Location permission denied. Allow location for this site in your browser settings, then reload."; navigator.geolocation.clearWatch(G.watch); G.watch = null; }
+    else if (!G.fix) G.err = "Still looking for GPS… make sure Location is turned on in your phone.";
+    ping();
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
 }
+function startGeo(onFix) { G.onFix = onFix; ensureGeo(); cleanup.push(() => { G.onFix = null; }); }
 
 function viewEmployee() {
   const me = API.me(), office = API.officeOf(me);
@@ -140,9 +154,8 @@ async function capturePhoto(label) {
     .catch(e => { throw new Error(e.name === "NotAllowedError" ? "Camera permission denied. Allow camera for this site and try again." : "Camera unavailable: " + e.message); });
   const box = document.createElement("div"); box.className = "cam"; box.id = "cam";
   box.innerHTML = `<video playsinline autoplay muted></video><div class="oval"></div>
-    <div class="geo"><span class="gdot"></span><span class="gtxt">Checking location…</span></div>
     <div class="hint">Keep your face inside the oval</div>
-    <div class="bar"><button class="btn ghost" data-a="x">Cancel</button><button class="btn red" data-a="c" disabled>${label}</button></div>`;
+    <div class="bar"><span class="gtxt">Checking location…</span><div class="btns"><button class="btn ghost" data-a="x">Cancel</button><button class="btn" data-a="c" disabled>${label}</button></div></div>`;
   document.body.append(box);
   const v = $("video", box); v.srcObject = stream;
   const cap = $('[data-a="c"]', box);
