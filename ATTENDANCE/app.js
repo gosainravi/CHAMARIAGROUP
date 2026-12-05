@@ -119,8 +119,8 @@ function viewEmployee() {
       </div>
       ${s.firstIn ? `<div class="card"><h2>Today</h2><div class="grid2">
         <div class="kv"><span>First check-in</span><b>${tm(s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${tm(s.lastOut)}</b></div>
-        <div class="kv"><span>Day (first in → last out)</span><b>${dur(s.span)}</b></div><div class="kv"><span>Actually worked (all IN→OUT)</span><b>${dur(s.worked)}</b></div>
-        <div class="kv"><span>Check-ins today</span><b>${s.pairs}</b></div><div class="kv"><span>Out of office (for information)</span><b>${dur(s.outside)}</b></div><div class="kv"><span>Times left office</span><b>${s.exits}</b></div></div>
+        <div class="kv"><span>Working hours (first in → last out)</span><b>${dur(s.span)}</b></div><div class="kv"><span>Out duty / out of office (OUT → IN)</span><b>${dur(s.outDuty)}</b></div>
+        ${s.outList.length ? `<div class="kv" style="grid-column:1/-1"><span>Out periods</span><b>${s.outList.map(([a, b]) => `${tm(a)} → ${tm(b)}`).join(", ")}</b></div>` : ""}<div class="kv"><span>Out of office (for information)</span><b>${dur(s.outside)}</b></div><div class="kv"><span>Times left office</span><b>${s.exits}</b></div></div>
         <div class="photos" style="margin-top:12px">${inEv?.photo ? `<figure><img src="${inEv.photo}" alt="Check-in photo"><figcaption>Check-in ${tm(inEv.ts)}</figcaption></figure>` : ""}${outEv?.photo ? `<figure><img src="${outEv.photo}" alt="Check-out photo"><figcaption>Check-out ${tm(outEv.ts)}</figcaption></figure>` : ""}</div>
         <h3 style="margin-top:14px">Activity</h3>${timeline(evs, true)}</div>` : ""}
       ${historyCard(me.id)}
@@ -140,10 +140,10 @@ function historyCard(empId) {
   const rows = days.map(d => {
     const evs = API.events(empId, d), s = summarise(evs, d === dayKey(Date.now()) ? Date.now() : new Date(d + "T23:59:59").getTime());
     const p = evs.filter(e => e.kind === "IN" || e.kind === "OUT");
-    return `<tr><td><b>${new Date(d + "T12:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" })}</b></td><td>${tm(s.firstIn)}</td><td>${tm(s.lastOut)}</td><td>${dur(s.outside)}</td>
+    return `<tr><td><b>${new Date(d + "T12:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" })}</b></td><td>${tm(s.firstIn)}</td><td>${tm(s.lastOut)}</td><td><b>${dur(s.span)}</b></td><td>${dur(s.outDuty)}${s.outList.length ? `<div class="muted small">${s.outList.map(([a, b]) => `${tm(a)}→${tm(b)}`).join(", ")}</div>` : ""}</td>
       <td class="small">${p.map(e => `<span class="pill ${e.kind === "IN" ? "ok" : "grey"}" style="margin:1px">${e.kind === "IN" ? "In" : "Out"} ${tm(e.ts)}</span>`).join(" ")}</td></tr>`;
   });
-  return `<div class="card"><h2>My attendance history</h2>${rows.length ? `<div class="scroll" style="max-height:60vh"><table class="tbl"><thead><tr><th>Date</th><th>First in</th><th>Last out</th><th>Out of office*</th><th>All check-ins / check-outs</th></tr></thead><tbody>${rows.join("")}</tbody></table></div><p class="muted small">* Time spent outside the office during the day, for information only. It does not affect attendance or payroll.</p>` : `<p class="muted">No attendance yet.</p>`}</div>`;
+  return `<div class="card"><h2>My attendance history</h2>${rows.length ? `<div class="scroll" style="max-height:60vh"><table class="tbl"><thead><tr><th>Date</th><th>First in</th><th>Last out</th><th>Working hours</th><th>Out duty*</th><th>All check-ins / check-outs</th></tr></thead><tbody>${rows.join("")}</tbody></table></div><p class="muted small">* Time between a check-out and the next check-in (out duty / out of office), for record only. Working hours = first check-in to last check-out.</p>` : `<p class="muted">No attendance yet.</p>`}</div>`;
 }
 
 function timeline(evs, forEmp) {

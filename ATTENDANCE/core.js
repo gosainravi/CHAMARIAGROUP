@@ -80,7 +80,8 @@ function summarise(events, untilTs) {
   s.worked = 0; let openIn = null;
   for (const e of ev) { if (e.kind === "IN" && openIn == null) openIn = e.ts; else if (e.kind === "OUT" && openIn != null) { s.worked += e.ts - openIn; openIn = null; } }
   if (openIn != null && untilTs) s.worked += untilTs - openIn;
-  s.pairs = ins.length;
+  s.pairs = ins.length; s.outDuty = 0; s.outList = []; let lastO = null;
+  for (const e of ev) { if (e.kind === "OUT") lastO = e.ts; else if (e.kind === "IN" && lastO != null) { s.outDuty += e.ts - lastO; s.outList.push([lastO, e.ts]); lastO = null; } }
   let state = null, t = null; // state: inside | outside | unknown | null (not checked in)
   const add = to => { if (state && t != null) s[state] += to - t; t = to; };
   for (const e of ev) {
