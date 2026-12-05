@@ -59,11 +59,11 @@ function viewEmployee() {
   if (!window.isSecureContext) { app.innerHTML = `<div class="narrow"><div class="err">Attendance needs a secure (https) page for GPS and camera.</div></div>`; return; }
   const draw = () => {
     const today = dayKey(Date.now()), evs = API.events(me.id, today), s = summarise(evs, Date.now());
-    const lp = API.lastPunch(me.id), checkedIn = lp?.type === "IN" && lp.day === today;
+    const lp = API.lastPunch(me.id), checkedIn = lp?.type === "IN" && lp.day === today, doneIn = !!evs.some(e => e.kind === "IN");
     const f = G.fix, fresh = f && Date.now() - G.lastTs < CFG.maxFixAgeMs;
     const dist = f && office ? distanceM(f, office) : null;
     const goodAcc = f && f.accuracy <= CFG.maxAccuracyM;
-    const inside = dist != null && dist + f.accuracy * .5 <= office.radius;
+    const inside = dist != null && dist <= office.radius;
     const can = fresh && goodAcc && inside;
     let st, dot, msg = "";
     if (!office) { st = "No office assigned"; dot = "bad"; msg = "Ask Admin to assign your office location."; }
@@ -80,8 +80,9 @@ function viewEmployee() {
       </div>
       <div class="card" style="text-align:center">
         <div class="pill ${checkedIn ? "ok" : s.firstIn ? "grey" : "warn"}" style="margin-bottom:10px">${checkedIn ? "CHECKED IN" : s.firstIn ? "CHECKED OUT" : "NOT CHECKED IN"}</div>
+        ${doneIn && !checkedIn ? `<div class="muted small">Last check-out ${tm(s.lastOut)}. You can check out again until the day ends — the last check-out counts.</div>` : ""}
         ${checkedIn ? `<div class="stat" id="live">${dur(s.inside)}</div><div class="muted small">inside office today · checked in at ${tm(inEv.ts)}</div>` : ""}
-        <button class="btn ${checkedIn ? "" : "red"} block big" id="punch" style="margin-top:14px" ${office ? "" : "disabled"}>${checkedIn ? "CHECK OUT" : "CHECK IN"}</button>
+        <button class="btn ${doneIn ? "" : "red"} block big" id="punch" style="margin-top:14px" ${office ? "" : "disabled"}>${doneIn ? "CHECK OUT" : "CHECK IN"}</button>
         <div id="pmsg"></div>
       </div>
       ${s.firstIn ? `<div class="card"><h2>Today</h2><div class="grid2">
@@ -90,9 +91,10 @@ function viewEmployee() {
         <div class="kv"><span>Not tracked</span><b>${dur(s.unknown)}</b></div><div class="kv"><span>Times left office</span><b>${s.exits}</b></div></div>
         <div class="photos" style="margin-top:12px">${inEv?.photo ? `<figure><img src="${inEv.photo}" alt="Check-in photo"><figcaption>Check-in ${tm(inEv.ts)}</figcaption></figure>` : ""}${outEv?.photo ? `<figure><img src="${outEv.photo}" alt="Check-out photo"><figcaption>Check-out ${tm(outEv.ts)}</figcaption></figure>` : ""}</div>
         <h3 style="margin-top:14px">Activity</h3>${timeline(evs)}</div>` : ""}
+      ${historyCard(me.id)}
       <p class="muted small" style="text-align:center">Tracking: ${checkedIn ? (fresh ? "active" : "waiting for GPS") : "off"} · last update ${G.lastTs ? tm(G.lastTs) : "—"}.<br>Location is only recorded while this page is open. Time with the page closed shows as “Not tracked”, never as inside.</p>
     </div>`;
-    $("#punch").onclick = () => doPunch(checkedIn ? "OUT" : "IN");
+    $("#punch").onclick = () => doPunch(doneIn ? "OUT" : "IN");
   };
   startGeo(draw); draw();
   const iv = setInterval(() => { if (!$("#cam")) draw(); }, 15000); cleanup.push(() => clearInterval(iv));
@@ -100,6 +102,17 @@ function viewEmployee() {
   document.addEventListener("visibilitychange", vis); addEventListener("pagehide", vis);
   cleanup.push(() => { document.removeEventListener("visibilitychange", vis); removeEventListener("pagehide", vis); });
   window._redraw = draw;
+}
+
+function historyCard(empId) {
+  const days = [...new Set(API.db.events.filter(e => e.empId === empId && (e.kind === "IN" || e.kind === "OUT")).map(e => e.day))].sort().reverse();
+  const rows = days.map(d => {
+    const evs = API.events(empId, d), s = summarise(evs, d === dayKey(Date.now()) ? Date.now() : new Date(d + "T23:59:59").getTime());
+    const p = evs.filter(e => e.kind === "IN" || e.kind === "OUT");
+    return `<tr><td><b>${new Date(d + "T12:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" })}</b></td><td>${tm(s.firstIn)}</td><td>${tm(s.lastOut)}</td><td>${dur(s.inside)}</td>
+      <td class="small">${p.map(e => `<span class="pill ${e.kind === "IN" ? "ok" : "grey"}" style="margin:1px">${e.kind === "IN" ? "In" : "Out"} ${tm(e.ts)}</span>`).join(" ")}</td></tr>`;
+  });
+  return `<div class="card"><h2>My attendance history</h2>${rows.length ? `<div class="scroll" style="max-height:60vh"><table class="tbl"><thead><tr><th>Date</th><th>First in</th><th>Last out</th><th>Inside</th><th>All check-ins / check-outs</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>` : `<p class="muted">No attendance yet.</p>`}</div>`;
 }
 
 function timeline(evs) {
@@ -116,7 +129,7 @@ function geoGate() {
   if (!f || Date.now() - G.lastTs > CFG.maxFixAgeMs) return { ok: false, text: "Finding your location…" };
   const d = distanceM(f, office);
   if (f.accuracy > CFG.maxAccuracyM) return { ok: false, text: `GPS accuracy ±${Math.round(f.accuracy)} m — move near a window` };
-  if (d + f.accuracy * .5 > office.radius) return { ok: false, text: `Outside office · ${d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(2) + " km"} away` };
+  if (d > office.radius) return { ok: false, text: `Outside office · ${d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(2) + " km"} away` };
   return { ok: true, text: `Inside office · ${Math.round(d)} m from centre` };
 }
 

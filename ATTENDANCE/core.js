@@ -9,7 +9,7 @@
 "use strict";
 
 const CFG = {
-  maxAccuracyM: 35,          // reject fixes whose reported accuracy is worse than this
+  maxAccuracyM: 20,          // reject fixes whose reported accuracy is worse than this
   maxFixAgeMs: 20000,        // reject stale fixes
   maxSpeedMps: 70,           // jump faster than ~250 km/h between fixes = suspicious
   gapMs: 5 * 60 * 1000,      // no location for 5 min = tracking gap
@@ -41,7 +41,7 @@ function spoofFlags(fix, prev) {
 }
 
 /* ---------- The server-side rule set (must run on the server in production) ---------- */
-function validatePunch({ emp, office, fix, prevFix, type, lastPunch, photo, now }) {
+function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, photo, now }) {
   if (!emp || emp.status !== "Active") return { ok: false, reason: "Employee account is not active." };
   if (!office || !office.active) return { ok: false, reason: "No active office is assigned to you." };
   if (!fix || typeof fix.lat !== "number") return { ok: false, reason: "Location could not be verified." };
@@ -49,13 +49,14 @@ function validatePunch({ emp, office, fix, prevFix, type, lastPunch, photo, now 
   if (!(fix.accuracy > 0) || fix.accuracy > CFG.maxAccuracyM)
     return { ok: false, reason: `GPS accuracy is too poor (±${Math.round(fix.accuracy || 0)} m, need ±${CFG.maxAccuracyM} m or better). Move near a window or step outside the building lobby and try again.` };
   const dist = distanceM(fix, office);
-  if (dist + fix.accuracy * 0.5 > office.radius)
+  if (dist > office.radius)
     return { ok: false, dist, reason: `You are ${Math.round(dist)} m from ${office.name}. You must be physically present inside the authorized office premises to mark attendance.` };
   const flags = spoofFlags(fix, prevFix);
   if (flags.some(x => x.startsWith("Impossible"))) return { ok: false, dist, flags, reason: "Location looks spoofed and was rejected: " + flags.join("; ") };
   if (!photo || !/^data:image\/jpeg;base64,/.test(photo) || photo.length < 4000) return { ok: false, dist, reason: "A live camera photo is required." };
-  if (type === "IN" && lastPunch && lastPunch.type === "IN") return { ok: false, dist, reason: "You are already checked in." };
-  if (type === "OUT" && (!lastPunch || lastPunch.type !== "IN")) return { ok: false, dist, reason: "You can't check out without a valid check-in." };
+  // one check-in per day; after it, only check-outs until the day ends (the last one counts)
+  if (type === "IN" && inToday) return { ok: false, dist, reason: "You have already checked in today. Only check-out is allowed until the day ends." };
+  if (type === "OUT" && !inToday) return { ok: false, dist, reason: "You can't check out without checking in today." };
   if (lastPunch && now - lastPunch.ts < 60000) return { ok: false, dist, reason: "Duplicate punch blocked — wait a minute." };
   return { ok: true, dist, flags };
 }
@@ -103,7 +104,9 @@ const LocalServer = {
     if (!this.db) this.db = this.seed();
     // move the old placeholder head office to the real location (browsers that loaded the first version)
     const ho = this.db.offices.find(o => o.id === "HO" && o.lat === 28.6139 && o.lng === 77.2090);
-    if (ho) { Object.assign(ho, { lat: 28.665528, lng: 77.158778, radius: 50, address: "28°39'55.9\"N 77°09'31.6\"E" }); this.save(); }
+    const ho10 = this.db.offices.find(o => o.id === "HO");
+    if (ho10 && !this.db.settings.radius10) { ho10.radius = 10; this.db.settings.radius10 = true; this.save(); }
+    if (ho) { Object.assign(ho, { lat: 28.665528, lng: 77.158778, radius: 10, address: "28°39'55.9\"N 77°09'31.6\"E" }); this.save(); }
     return this.db;
   },
   save() {
@@ -116,7 +119,7 @@ const LocalServer = {
     }
   },
   seed() {
-    const offices = [{ id: "HO", name: "Head Office", address: "28°39'55.9\"N 77°09'31.6\"E", lat: 28.665528, lng: 77.158778, radius: 50, start: "09:30", end: "18:30", active: true }];
+    const offices = [{ id: "HO", name: "Head Office", address: "28°39'55.9\"N 77°09'31.6\"E", lat: 28.665528, lng: 77.158778, radius: 10, start: "09:30", end: "18:30", active: true }];
     const employees = [
       { id: "CG001", name: "Admin User", mobile: "9999900000", email: "", dept: "IT", designation: "IT Head", manager: "", office: "HO", status: "Active", role: "admin", bioId: "" },
       { id: "CG002", name: "Rahul Sharma", mobile: "9999900001", email: "", dept: "Accounts", designation: "Executive", manager: "CG001", office: "HO", status: "Active", role: "employee", bioId: "" }
@@ -163,10 +166,9 @@ const API = {
 
   punch(type, { fix, prevFix, photo, device }) {
     const emp = this.me(), office = this.officeOf(emp), now = Date.now();
-    const lp = this.lastPunch(emp?.id);
-    // an open IN from an earlier day can't be checked out today — it becomes "missing check-out"
-    const lastPunch = lp && lp.day !== dayKey(now) && lp.type === "IN" ? null : lp;
-    const v = validatePunch({ emp, office, fix, prevFix, type, lastPunch, photo, now });
+    const lastPunch = this.lastPunch(emp?.id);
+    const inToday = !!emp && this.events(emp.id, dayKey(now)).some(e => e.kind === "IN");
+    const v = validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, photo, now });
     LocalServer.audit(emp?.id, "punch-" + type, v.ok ? "accepted" : "rejected: " + v.reason);
     if (!v.ok) { if (v.flags?.length) LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${v.flags.join("; ")}`); LocalServer.save(); throw new Error(v.reason); }
     const ev = { id: uid(), empId: emp.id, day: dayKey(now), kind: type, type, ts: now, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags };
