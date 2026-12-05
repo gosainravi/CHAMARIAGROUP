@@ -173,6 +173,8 @@ const API = {
     if (!v.ok) { if (v.flags?.length) LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${v.flags.join("; ")}`); LocalServer.save(); throw new Error(v.reason); }
     const ev = { id: uid(), empId: emp.id, day: dayKey(now), kind: type, type, ts: now, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags };
     this.db.events.push(ev);
+    // photo retention: keep only the day's first check-in and last check-out photo
+    if (type === "OUT") this.db.events.forEach(e => { if (e !== ev && e.empId === emp.id && e.day === ev.day && e.kind === "OUT" && e.photo) { e.photo = null; e.photoReplaced = true; } });
     LocalServer.notify(type, emp.id, `${emp.name} checked ${type === "IN" ? "in" : "out"} at ${tm(now)}`);
     if (v.flags?.length) LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${v.flags.join("; ")}`);
     LocalServer.save();

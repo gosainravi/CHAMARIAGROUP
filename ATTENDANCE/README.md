@@ -15,7 +15,7 @@ Keep the `API` method names (`requestOtp`, `verifyOtp`, `punch`, `track`, `saveE
 | Mobile OTP login, Google login | Firebase Auth (Phone + Google providers). Only pre-registered employees are allowed: a `beforeSignIn` blocking function checks `employees` |
 | Server-side validation | Cloud Function `punch` (HTTPS callable). It runs `validatePunch()` from `core.js` unchanged, using the office from Firestore, the employee's last fix from Firestore and the server clock, and records the caller's IP from the request |
 | Records | Firestore: `employees`, `offices`, `events` (append-only: rules deny update/delete), `samples`, `notes`, `devices`, `syncLogs`, `audit` |
-| Photos | Cloud Storage `attendance/{empId}/{eventId}.jpg`. Only the `punch` function can write. Admins read through signed URLs |
+| Photos | Kept only for each day's first check-in and last check-out: when a later check-out arrives, the server deletes the earlier check-out photo. Cloud Storage `attendance/{empId}/{eventId}.jpg`. Only the `punch` function can write. Admins read through signed URLs |
 | Location tracking | Callable `track`: the server recomputes inside/outside and the EXIT/ENTRY/GAP events |
 | Notifications | Firestore `notes` today; add email/WhatsApp with a trigger on `notes` |
 

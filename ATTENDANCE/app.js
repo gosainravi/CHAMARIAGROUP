@@ -242,7 +242,7 @@ function modal(html) {
   document.body.append(m); return m;
 }
 function showDetail(r) {
-  const ph = r.evs.filter(e => e.photo || e.photoPurged);
+  const ph = r.evs.filter(e => e.photo || e.photoPurged);  // earlier check-out photos are dropped (only first in + last out are kept)
   const samples = API.db.samples.filter(s => s.empId === r.e.id && s.day === r.day);
   modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(r.e.name)} · ${r.day}</h2><button class="btn ghost sm" data-close>Close</button></div>
     <p class="muted small">${esc(r.e.id)} · ${esc(r.e.dept)} · ${esc(r.e.designation)} · ${esc(r.office?.name || "")}</p>
