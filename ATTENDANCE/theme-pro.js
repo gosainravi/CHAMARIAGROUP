@@ -123,3 +123,57 @@ viewConsole = function () {
   const fix = () => document.querySelectorAll(".cx-tile .ki,.kpi .ki").forEach(k => { if (!k.firstElementChild) k.innerHTML = `<i style="font-style:normal">${k.innerHTML}</i>`; });
   new MutationObserver(fix).observe(document.getElementById("app") || document.body, { childList: true, subtree: true }); fix();
 })();
+
+/* Mobile: bottom bar always pinned (created as soon as someone is signed in), compact type and spacing */
+(function () {
+  document.head.insertAdjacentHTML("beforeend", `<style id="theme-mobile">
+@media (max-width:760px){
+ html,body{font-size:15.5px}body{line-height:1.45}
+ html,body{overflow-x:clip;max-width:100%}
+ .tbl{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}.scroll .tbl{display:table;max-width:none;overflow:visible}
+ img,video,canvas,iframe{max-width:100%}
+ body.mc-on{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+ .mc-bar{position:fixed!important;left:0;right:0;bottom:0;top:auto;transform:translateZ(0);-webkit-transform:translateZ(0);will-change:transform;
+   padding-bottom:env(safe-area-inset-bottom);background:#fff;z-index:1000;display:flex!important}
+ .mc-bar a{padding:9px 0 8px;font-size:11.5px}.mc-bar a b{font-size:19px}
+ .top{padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top))}.top b{font-size:1.15rem}.top .who{font-size:.8rem;line-height:1.35}
+ .wrap{padding:10px}.card{padding:16px;margin-bottom:10px;border-radius:14px}
+ h1{font-size:1.45rem}h2{font-size:1.15rem}
+ .big{font-size:1.25rem;padding:18px}.btn{padding:12px 16px}
+ .kv{padding:8px 10px}.kv b{font-size:.98rem;word-break:break-word}
+ .grid2{gap:8px}.stat{font-size:1.8rem}
+ input,select{padding:12px 13px}
+ .cx-hero{padding:16px}.cx-grid{gap:8px}.cx-tile{padding:13px}.kpis{grid-template-columns:1fr 1fr}
+ .tabs{display:flex;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+}</style>`);
+  const ensure = () => {
+    const me = API.me && API.me(); document.body.classList.toggle("mc-on", !!me);
+    let bar = document.querySelector(".mc-bar");
+    if (!me) { if (bar) bar.hidden = true; return; }
+    if (!bar) { bar = document.createElement("nav"); bar.className = "mc-bar"; document.body.append(bar); }
+    bar.hidden = false;
+    const h = location.hash || "#/", on = k => (k === "c" ? /^#\/(console|mc|admin)/.test(h) : k === "p" ? h === "#/profile" : !/^#\/(console|mc|admin|profile)/.test(h)) ? "on" : "";
+    const html = `<a href="#/" class="${on("h")}"><b>📍</b>Check in</a><a href="#/console" class="${on("c")}"><b>☰</b>Consoles</a><a href="#/profile" class="${on("p")}"><b>👤</b>Profile</a>`;
+    if (bar.innerHTML !== html) bar.innerHTML = html;
+  };
+  addEventListener("hashchange", ensure); addEventListener("load", ensure); addEventListener("pageshow", ensure);
+  setInterval(ensure, 1500); ensure();
+})();
+
+/* Mobile admin: sidebar replaced by one compact page picker */
+(function () {
+  document.head.insertAdjacentHTML("beforeend", `<style>@media (max-width:820px){.adm .side{display:none!important}.adm-pick{display:flex!important}}
+.adm-pick{display:none;gap:8px;align-items:center;padding:10px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30}
+.adm-pick select{flex:1;padding:10px 12px;font-weight:600}.adm-pick a{white-space:nowrap}</style>`);
+  const add = () => {
+    const adm = document.querySelector(".adm"), side = adm?.querySelector(".side"); if (!side || adm.previousElementSibling?.classList.contains("adm-pick")) return;
+    document.querySelectorAll(".adm-pick").forEach(x => x.remove());
+    const links = [...side.querySelectorAll('a[href^="#/admin"]')].filter(a => a.textContent.trim());
+    const cur = location.hash.split("?")[0];
+    const pick = document.createElement("div"); pick.className = "adm-pick";
+    pick.innerHTML = `<a class="btn ghost sm" href="#/console">☰</a><select>${links.map(a => `<option value="${a.getAttribute("href")}" ${a.getAttribute("href") === cur ? "selected" : ""}>${esc(a.textContent.trim())}</option>`).join("")}</select>`;
+    pick.querySelector("select").onchange = e => { location.hash = e.target.value; };
+    adm.before(pick);
+  };
+  new MutationObserver(add).observe(document.getElementById("app") || document.body, { childList: true, subtree: true }); add();
+})();
