@@ -131,6 +131,16 @@ textarea{width:100%;padding:11px 12px;border:1px solid #CFD1D8;border-radius:10p
   .brand,.side .me{display:none}.side nav{display:flex;gap:4px}.side nav a,.side summary{white-space:nowrap;padding:8px 10px}.side details{display:contents}.side summary{display:none}.main{padding:12px}.bars text.odd{display:none}}
 @media(max-width:640px){.card{padding:16px}.cal button{font-size:.95rem}.wrap{padding:12px}.grid2{grid-template-columns:1fr 1fr}.hide-m{display:none}}
 @media print{.top,.tabs,.filters,.noprint{display:none!important}body{background:#fff}.scroll{max-height:none;overflow:visible;border:0}}
+.av{display:inline-grid;place-items:center;border-radius:50%;background:#1F5F5B;color:#fff;font-weight:700;vertical-align:middle}
+.utbl td.nm a{display:inline-flex;align-items:center;gap:10px;font-weight:600;text-decoration:none;color:#2B3FA8;white-space:nowrap}
+.utbl .flt input{padding:6px 8px;font-size:.82rem;min-width:90px}
+.ugrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}@media(max-width:900px){.ugrid{grid-template-columns:1fr}}
+.ugrid h3{margin:16px 0 6px;font-size:1rem}
+.seg{display:flex;gap:18px}.seg label,.rad{display:inline-flex;align-items:center;gap:6px;font-weight:500;cursor:pointer}.seg input,.rad input{width:auto;margin:0}
+.avup{position:relative;cursor:pointer}.avup span{position:absolute;right:-2px;bottom:-2px;background:#2B6BE4;color:#fff;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font-weight:700}
+.crow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.sw{position:relative;width:46px;height:26px;flex:none}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;background:#CBD0D8;border-radius:99px;transition:.2s;cursor:pointer}
+.sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#2B6BE4}.sw input:checked+span:before{transform:translateX(20px)}
 </style>
 </head>
 <body>
@@ -141,12 +151,13 @@ textarea{width:100%;padding:11px 12px;border:1px solid #CFD1D8;border-radius:10p
 </header>
 <main id="app" class="wrap"></main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="core.js?v=20261205s"></script>
-<script src="app.js?v=20261205s"></script>
-<script src="console.js?v=20261205s"></script>
-<script src="admin.js?v=20261205s"></script>
-<script src="features.js?v=20261205s"></script>
-<script type="module" src="cloud.js?v=20261205s"></script>
+<script src="core.js?v=20261205u"></script>
+<script src="app.js?v=20261205u"></script>
+<script src="console.js?v=20261205u"></script>
+<script src="admin.js?v=20261205u"></script>
+<script src="features.js?v=20261205u"></script>
+<script src="users.js?v=20261205u"></script>
+<script type="module" src="cloud.js?v=20261205u"></script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
 </html>

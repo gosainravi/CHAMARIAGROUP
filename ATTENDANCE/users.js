@@ -1,0 +1,320 @@
+/* Chamaria Group – Geo attendance: Spintly-style user management.
+   User list (active/deactivated, site + column filters, bulk actions, CSV), Add single user, Bulk upload,
+   and a user profile with tabs: User details, Access logs, Credential management, Permissions, Leave & holidays.
+   Each user's allowed methods (mobile, GPS, fingerprint, face, card, QR, Bluetooth) and sites are enforced on every punch. */
+"use strict";
+
+/* ---------- per-user access switches (flat fields so they travel through forms and CSV) ---------- */
+const ACC = [
+  ["mobile", "Mobile access", "Sign in on the phone app. Off = only card / fingerprint / face at a machine", true],
+  ["gps", "GPS attendance", "Check in / out on the phone inside the geo-fence", true],
+  ["single", "Lock to a single phone", "Only the first phone used can sign in until Admin resets it", true],
+  ["finger", "Fingerprint", "Punches from fingerprint machines are accepted", true],
+  ["face", "Face recognition (machine)", "Punches from face terminals are accepted", true],
+  ["card", "Card access", "RFID / NFC card on a machine", false],
+  ["qr", "QR code", "Scan the site QR code", false],
+  ["ble", "Bluetooth (tap / click to access)", "Bluetooth reader near the door (needs a Bluetooth reader + its app)", false]
+];
+const acc = (e, k) => { const v = e?.["acc_" + k]; return v === undefined || v === "" ? ACC.find(a => a[0] === k)[3] : v === "1" || v === true; };
+const sitesOf = e => [e?.office, ...String(e?.otherSites || "").split(",").map(s => s.trim())].filter((s, i, a) => s && a.indexOf(s) === i);
+const signup = e => e.device || API.db.audit.some(a => a.actor === e.id && a.action === "login") ? "Complete" : "Pending";
+const nameOf = id => API.db.employees.find(e => e.id === id)?.name || "";
+
+/* ---------- enforcement ---------- */
+// the office used for the geo-fence: the nearest of the user's allowed sites (home + other sites)
+const _officeOf = API.officeOf.bind(API);
+API.officeOf = function (emp) {
+  const ids = sitesOf(emp); if (ids.length < 2 || !G?.fix) return _officeOf(emp);
+  const os = ids.map(id => this.db.offices.find(o => o.id === id && o.active !== false)).filter(Boolean);
+  return os.sort((a, b) => distanceM(G.fix, a) - distanceM(G.fix, b))[0] || _officeOf(emp);
+};
+const _me = API.me.bind(API);
+API.me = function () {
+  const r = _me(); if (r || !this.session) return r;
+  const e = this.db.employees.find(x => x.id === this.session.id);
+  return e && !acc(e, "single") ? e : null;     // single-phone lock switched off for this user
+};
+const _vOtp = API.verifyOtp;
+API.verifyOtp = function (m, c) {
+  const e = API.db.employees.find(x => x.mobile && x.mobile === String(m).replace(/\D/g, "").slice(-10));
+  if (e && !acc(e, "mobile")) throw new Error("Mobile access is switched off for you. Use your card / fingerprint / face at the office machine.");
+  if (e && !acc(e, "single")) { delete e.device; }
+  return _vOtp.call(API, m, c);
+};
+const _requestOtp = API.requestOtp.bind(API);
+API.requestOtp = function (m) {
+  const e = API.db.employees.find(x => x.mobile && x.mobile === String(m).replace(/\D/g, "").slice(-10));
+  if (e && !acc(e, "mobile")) throw new Error("Mobile access is switched off for you. Use your card / fingerprint / face at the office machine.");
+  return _requestOtp(m);
+};
+const _punchU = API.punch;
+API.punch = function (type, o) {
+  const e = API.me();
+  if (e && !acc(e, "gps")) throw new Error("GPS attendance is switched off for you. Mark attendance at the office machine.");
+  if (e && !acc(e, "single")) delete e.device;
+  return _punchU.call(API, type, o);
+};
+// biometric machines: map by machine user ID or card number, and respect the user's credentials and sites
+API.importBiometric = function (deviceId, rows) {
+  this.requireAdmin();
+  const dev = this.db.devices.find(d => d.id === deviceId); if (!dev) throw new Error("Unknown device.");
+  let added = 0, dup = 0, unmapped = 0, blocked = 0;
+  for (const r of rows) {
+    const key = String(r.bioId).trim();
+    const emp = this.db.employees.find(e => (e.bioId && e.bioId === key) || (e.cardNo && e.cardNo === key));
+    if (!emp) { unmapped++; continue; }
+    const ts = new Date(r.time).getTime(); if (!isFinite(ts)) { unmapped++; continue; }
+    const method = String(r.method || dev.kind || "").toLowerCase();
+    const cred = /card|rfid|nfc/.test(method) || (emp.cardNo === key && emp.bioId !== key) ? "card" : /face/.test(method) ? "face" : /qr/.test(method) ? "qr" : /ble|blue/.test(method) ? "ble" : "finger";
+    if (emp.status !== "Active" || !acc(emp, cred) || (dev.office && !sitesOf(emp).includes(dev.office))) { blocked++; continue; }
+    const txId = `${deviceId}:${key}:${ts}`;
+    if (this.db.events.some(e => e.txId === txId)) { dup++; continue; }
+    const kind = /out/i.test(r.dir || "") ? "OUT" : "IN";
+    this.db.events.push({ id: uid(), empId: emp.id, day: dayKey(ts), kind, type: kind, ts, source: "biometric", device: dev.name, office: dev.office, txId, method: cred });
+    added++;
+  }
+  this.db.syncLogs.push({ ts: Date.now(), device: dev.name, added, dup, unmapped, blocked });
+  dev.lastSync = Date.now();
+  LocalServer.audit(this.me().id, "bio-import", `${dev.name}: +${added}, dup ${dup}, unmapped ${unmapped}, not allowed ${blocked}`); LocalServer.save();
+  return { added, dup, unmapped, blocked };
+};
+
+/* ---------- User list ---------- */
+const UCOLS = [["name", "Name"], ["id", "ID"], ["email", "Email"], ["signup", "Signup status"], ["mobile", "Phone"], ["created", "Created"], ["accessExpiry", "Access expiry"], ["joinDate", "Joining date"], ["role", "Role"], ["manager", "Reporting manager"], ["empType", "Employee type"]];
+const UF = { tab: "Active", site: "", f: {}, sel: new Set() };
+const ucell = (e, k) => k === "signup" ? signup(e) : k === "created" ? (e.createdAt ? fmtDay(dayKey(e.createdAt)) : "") : k === "accessExpiry" || k === "joinDate" ? (e[k] ? fmtDay(e[k]) : "") : k === "role" ? roleName(e.role) : k === "manager" ? nameOf(e.manager) : k === "mobile" ? (e.mobile ? "+91 " + e.mobile : "") : String(e[k] || "");
+const avatar = (e, s = 34) => e.photo ? `<img src="${e.photo}" alt="" style="width:${s}px;height:${s}px;border-radius:50%;object-fit:cover;vertical-align:middle">` : `<span class="av" style="width:${s}px;height:${s}px;font-size:${s * .38}px">${esc(e.name.split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase())}</span>`;
+
+window.adEmployees = function (p) {
+  const D = API.db;
+  const list = () => D.employees.filter(e => (UF.tab === "Active" ? e.status === "Active" : e.status !== "Active") && (!UF.site || sitesOf(e).includes(UF.site))
+    && UCOLS.every(([k]) => !UF.f[k] || ucell(e, k).toLowerCase().includes(UF.f[k].toLowerCase())));
+  p.innerHTML = `<div class="row" style="justify-content:flex-end;gap:8px;margin-bottom:12px">
+      <select id="usite" style="width:auto"><option value="">All sites</option>${D.offices.map(o => `<option value="${o.id}" ${o.id === UF.site ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>
+      <button class="btn red" id="uadd">Add user</button></div>
+    <div class="card"><div class="row" style="justify-content:space-between">
+      <div class="row" style="gap:18px"><label class="rad"><input type="radio" name="ut" value="Active" ${UF.tab === "Active" ? "checked" : ""}> Active users</label><label class="rad"><input type="radio" name="ut" value="Inactive" ${UF.tab !== "Active" ? "checked" : ""}> Deactivated users</label></div>
+      <div class="row"><span id="ubulk"></span><button class="btn ghost sm" id="ucsv">Download</button></div></div>
+    <div class="scroll" style="margin-top:10px"><table class="tbl utbl"><thead><tr><th><input type="checkbox" id="uall"></th>${UCOLS.map(([, l]) => `<th>${l}</th>`).join("")}</tr>
+      <tr class="flt"><th></th>${UCOLS.map(([k, l]) => `<th><input data-f="${k}" placeholder="${l}" value="${esc(UF.f[k] || "")}"></th>`).join("")}</tr></thead><tbody id="ub"></tbody></table></div>
+    <p class="muted small" id="ucount"></p></div>`;
+  const draw = () => {
+    const L = list();
+    $("#ub").innerHTML = L.map(e => `<tr><td><input type="checkbox" data-s="${esc(e.id)}" ${UF.sel.has(e.id) ? "checked" : ""}></td>${UCOLS.map(([k]) => {
+      const v = ucell(e, k);
+      return k === "name" ? `<td class="nm"><a href="#/admin/user/${encodeURIComponent(e.id)}">${avatar(e)} ${esc(v)}</a></td>` : k === "signup" ? `<td><span style="color:var(--${v === "Complete" ? "ok" : "bad"});font-weight:600">${v}</span></td>` : `<td>${esc(v) || "-"}</td>`;
+    }).join("")}</tr>`).join("") || `<tr><td colspan="12" class="muted">No users.</td></tr>`;
+    $("#ucount").textContent = `${L.length} of ${D.employees.length} users`;
+    $("#ubulk").innerHTML = UF.sel.size ? `<b>${UF.sel.size} selected</b> <button class="btn ghost sm" id="uact">${UF.tab === "Active" ? "Deactivate" : "Activate"}</button>` : "";
+    $("#uact")?.addEventListener("click", () => {
+      API.requireAdmin(); const to = UF.tab === "Active" ? "Inactive" : "Active";
+      if (!confirm(`${to === "Active" ? "Activate" : "Deactivate"} ${UF.sel.size} user(s)?`)) return;
+      D.employees.forEach(e => { if (UF.sel.has(e.id) && e.id !== API.me().id) { e.status = to; LocalServer.audit(API.me().id, "user-" + to.toLowerCase(), e.id); } });
+      UF.sel.clear(); LocalServer.save(); draw();
+    });
+  };
+  draw();
+  p.querySelectorAll("[name=ut]").forEach(r => r.onchange = () => { UF.tab = r.value; UF.sel.clear(); draw(); });
+  $("#usite").onchange = e => { UF.site = e.target.value; draw(); };
+  p.querySelectorAll("[data-f]").forEach(i => i.oninput = () => { UF.f[i.dataset.f] = i.value; draw(); });
+  $("#ub").onchange = e => { const c = e.target.closest("[data-s]"); if (c) { c.checked ? UF.sel.add(c.dataset.s) : UF.sel.delete(c.dataset.s); draw(); } };
+  $("#uall").onchange = e => { list().forEach(u => e.target.checked ? UF.sel.add(u.id) : UF.sel.delete(u.id)); draw(); };
+  $("#ucsv").onclick = () => download(`Users ${dayKey(Date.now())}.csv`, "﻿" + [UCOLS.map(c => c[1]), ...list().map(e => UCOLS.map(([k]) => ucell(e, k)))].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n"), "text/csv");
+  $("#uadd").onclick = () => {
+    const m = modal(`<h2>Add user</h2><div class="row" style="gap:12px;margin-top:14px"><button class="btn red" id="one">Add single user</button><button class="btn red" id="many">Add multiple users</button></div>`);
+    $("#one", m).onclick = () => { m.remove(); location.hash = "#/admin/user/new"; };
+    $("#many", m).onclick = () => { m.remove(); bulkUpload(); };
+  };
+};
+
+/* ---------- Add single user / User details form ---------- */
+const nextId = () => { const n = API.db.employees.map(e => +String(e.id).replace(/\D/g, "")).filter(isFinite); return "CG" + pad3((n.length ? Math.max(...n) : 0) + 1); };
+const pad3 = n => String(n).padStart(3, "0");
+function userForm(e, isNew) {
+  const D = API.db, S = D.settings, onoff = k => `<div class="seg"><label><input type="radio" name="acc_${k}" value="1" ${acc(e, k) ? "checked" : ""}> Enable</label><label><input type="radio" name="acc_${k}" value="0" ${acc(e, k) ? "" : "checked"}> Disable</label></div>`;
+  return `<form id="uf"><div class="ugrid">
+    <div class="card"><div class="row" style="gap:14px;margin-bottom:10px"><label class="avup" title="Profile photo">${avatar(e.name ? e : { name: "?" }, 64)}<input type="file" accept="image/*" id="uph" hidden><span>+</span></label><h2 style="margin:0">Profile details</h2></div>
+      <h3>Default info</h3>
+      <div class="grid2">
+        <div><label>Full name*</label><input name="name" value="${esc(e.name || "")}" required></div>
+        <div><label>Email address (Gmail)</label><input name="email" type="email" value="${esc(e.email || "")}"></div>
+        <div><label>Phone (+91)</label><input name="mobile" inputmode="numeric" maxlength="10" value="${esc(e.mobile || "")}" placeholder="10-digit mobile"></div>
+        <div><label>Employee code*</label><input name="id" value="${esc(e.id || nextId())}" ${isNew ? "" : "readonly"} required></div>
+        <div><label>Home site*</label><select name="office">${D.offices.map(o => `<option value="${o.id}" ${o.id === e.office ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></div>
+        <div><label>Access expires on</label><input type="date" name="accessExpiry" value="${esc(e.accessExpiry || "")}"></div>
+        <div><label>Reporting manager</label><select name="manager"><option value="">—</option>${D.employees.filter(x => x.id !== e.id && x.status === "Active").map(x => `<option value="${x.id}" ${x.id === e.manager ? "selected" : ""}>${esc(x.name)} (${esc(x.id)})</option>`).join("")}</select></div>
+        <div><label>Joining date</label><input type="date" name="joinDate" value="${esc(e.joinDate || dayKey(Date.now()))}"></div>
+        <div><label>Department</label><input name="dept" value="${esc(e.dept || "")}"></div>
+        <div><label>Designation</label><input name="designation" value="${esc(e.designation || "")}"></div>
+        <div><label>Default shift</label><select name="shift">${D.shifts.map(s => `<option value="${s.id}" ${s.id === e.shift ? "selected" : ""}>${esc(s.name)} (${s.start}–${s.end})</option>`).join("")}</select></div>
+        <div><label>Status</label><select name="status">${["Active", "Inactive"].map(s => `<option ${s === (e.status || "Active") ? "selected" : ""}>${s}</option>`).join("")}</select></div>
+      </div>
+      <h3>Custom attributes</h3>
+      <div class="grid2"><div><label>Employee type</label><select name="empType">${S.empTypes.map(t => `<option ${t === e.empType ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>
+        ${S.customFields.map(f => `<div><label>${esc(f)}</label><input name="cf_${esc(f)}" value="${esc(e["cf_" + f] || "")}"></div>`).join("")}</div>
+    </div>
+    <div class="card">
+      <label>Choose user role</label><select name="role">${ROLES.map(([k, l]) => `<option value="${k}" ${k === (e.role || "employee") ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <h3>On probation</h3><div class="seg"><label><input type="radio" name="probation" value="0" ${e.probation === "1" ? "" : "checked"}> No</label><label><input type="radio" name="probation" value="1" ${e.probation === "1" ? "checked" : ""}> Yes</label></div>
+      <h3>Mobile based access</h3>${onoff("mobile")}<p class="muted small">Enable allows mobile access in addition to card / fingerprint / face. Disable allows only the office machines.</p>
+      <h3>GPS access</h3>${onoff("gps")}
+      <h3>Lock to a single phone</h3>${onoff("single")}
+      <h3>Allow to add / update own profile picture</h3><div class="seg"><label><input type="radio" name="photoEdit" value="1" ${e.photoEdit === "1" ? "checked" : ""}> Yes</label><label><input type="radio" name="photoEdit" value="0" ${e.photoEdit === "1" ? "" : "checked"}> No</label></div>
+      ${isNew ? `<h3>Welcome message</h3><label class="rad"><input type="checkbox" id="wwa" checked> Send welcome on WhatsApp</label> <label class="rad"><input type="checkbox" id="wem"> Send welcome email</label>` : ""}
+    </div></div>
+    <div id="um"></div><div class="row" style="margin-top:12px"><button class="btn red">${isNew ? "Save & next: permissions" : "Save changes"}</button><a class="btn ghost" href="#/admin/employees">Cancel</a></div></form>`;
+}
+function bindUserForm(p, e, isNew) {
+  let photo = e.photo;
+  $("#uph", p).onchange = ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    const img = new Image(); img.onload = () => { const c = document.createElement("canvas"), s = 160, k = Math.max(s / img.width, s / img.height); c.width = c.height = s; c.getContext("2d").drawImage(img, (s - img.width * k) / 2, (s - img.height * k) / 2, img.width * k, img.height * k); photo = c.toDataURL("image/jpeg", .8); $(".avup", p).firstElementChild.outerHTML = `<img src="${photo}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover">`; URL.revokeObjectURL(img.src); };
+    img.src = URL.createObjectURL(f);
+  };
+  $("#uf", p).onsubmit = ev => {
+    ev.preventDefault();
+    const d = Object.fromEntries(new FormData(ev.target)); d.photo = photo || "";
+    if (d.email) d.email = d.email.trim().toLowerCase();
+    if (isNew) { d.createdAt = Date.now(); d.otherSites = ""; ACC.forEach(([k, , , def]) => { if (!("acc_" + k in d)) d["acc_" + k] = def ? "1" : "0"; }); }
+    try {
+      API.saveEmployee(d, isNew);
+      if (isNew) {
+        const msg = `Welcome to Chamaria Group attendance, ${d.name}. Open ${location.origin + location.pathname} and sign in with your mobile number ${d.mobile}.`;
+        if ($("#wwa", p)?.checked && d.mobile) open(`https://wa.me/91${d.mobile}?text=${encodeURIComponent(msg)}`, "_blank");
+        if ($("#wem", p)?.checked && d.email) open(`mailto:${d.email}?subject=${encodeURIComponent("Chamaria Group attendance")}&body=${encodeURIComponent(msg)}`);
+        location.hash = `#/admin/user/${encodeURIComponent(d.id)}/permissions`;
+      } else route();
+    } catch (err) { $("#um", p).innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+  };
+}
+
+/* ---------- Bulk upload ---------- */
+const BULK = ["Employee code", "Full name", "Phone", "Email", "Home site ID", "Reporting manager code", "Joining date (YYYY-MM-DD)", "Access expiry (YYYY-MM-DD)", "Department", "Designation", "Employee type", "Role (admin/hr/manager/employee)", "Mobile access (Y/N)", "GPS access (Y/N)", "Biometric machine ID", "Card number"];
+const BKEY = ["id", "name", "mobile", "email", "office", "manager", "joinDate", "accessExpiry", "dept", "designation", "empType", "role", "acc_mobile", "acc_gps", "bioId", "cardNo"];
+function parseCsv(t) {
+  const rows = [], r = [""]; let q = false, row = [""];
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"' && t[i + 1] === '"') { row[row.length - 1] += '"'; i++; } else if (c === '"') q = false; else row[row.length - 1] += c; }
+    else if (c === '"') q = true; else if (c === ",") row.push(""); else if (c === "\n") { rows.push(row); row = [""]; } else if (c !== "\r") row[row.length - 1] += c;
+  }
+  if (row.some(x => x !== "")) rows.push(row);
+  return rows.filter(x => x.some(c => c.trim()));
+}
+function bulkUpload() {
+  const m = modal(`<h2>Add multiple users</h2>
+    <ol class="small"><li>Download the template and fill one user per row (Excel: save as <b>CSV UTF-8</b>).</li><li>Upload it. Rows with an existing employee code update that user; new codes add users.</li></ol>
+    <div class="row"><button class="btn ghost" id="tpl">Download template</button><label class="btn red">Upload CSV<input type="file" accept=".csv,text/csv" id="bf" hidden></label></div><div id="bm" style="margin-top:12px"></div>`);
+  $("#tpl", m).onclick = () => download("User upload template.csv", "﻿" + [BULK, ["CG101", "Sample Name", "9876543210", "sample@gmail.com", API.db.offices[0]?.id || "HO", "CG001", dayKey(Date.now()), "", "Accounts", "Executive", API.db.settings.empTypes[0] || "Staff", "employee", "Y", "Y", "101", ""]].map(r => r.map(c => `"${c}"`).join(",")).join("\r\n"), "text/csv");
+  $("#bf", m).onchange = async ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    const rows = parseCsv((await f.text()).replace(/^﻿/, "")); rows.shift();
+    let add = 0, upd = 0; const errs = [];
+    rows.forEach((r, i) => {
+      const d = {}; BKEY.forEach((k, j) => { const v = (r[j] || "").trim(); if (v !== "") d[k] = v; });
+      if (d.acc_mobile) d.acc_mobile = /^y/i.test(d.acc_mobile) ? "1" : "0";
+      if (d.acc_gps) d.acc_gps = /^y/i.test(d.acc_gps) ? "1" : "0";
+      if (d.email) d.email = d.email.toLowerCase();
+      if (d.role && !ROLES.some(x => x[0] === d.role)) d.role = "employee";
+      if (d.office && !API.db.offices.some(o => o.id === d.office)) { errs.push(`Row ${i + 2}: unknown site "${d.office}"`); return; }
+      const exists = API.db.employees.some(e => e.id === d.id);
+      if (!exists) Object.assign(d, { status: "Active", role: d.role || "employee", office: d.office || API.db.offices[0]?.id, createdAt: Date.now(), ...Object.fromEntries(ACC.filter(([k]) => !("acc_" + k in d)).map(([k, , , def]) => ["acc_" + k, def ? "1" : "0"])) });
+      else { const cur = API.db.employees.find(e => e.id === d.id); if (!d.mobile) d.mobile = cur.mobile; if (!("acc_mobile" in d)) d.acc_mobile = cur.acc_mobile; }
+      try { API.saveEmployee(d, !exists); exists ? upd++ : add++; } catch (e) { errs.push(`Row ${i + 2} (${d.id || "no code"}): ${e.message}`); }
+    });
+    $("#bm", m).innerHTML = `<div class="okm">Added ${add}, updated ${upd}.</div>${errs.length ? `<div class="err">${errs.map(esc).join("<br>")}</div>` : ""}`;
+    UF.tab = "Active";
+  };
+  m.addEventListener("click", e => { if (e.target.closest("[data-close]") || e.target === m) route(); });
+}
+
+/* ---------- User profile ---------- */
+const UTABS = [["details", "User details"], ["logs", "Access logs"], ["creds", "Credential management"], ["permissions", "Permissions"], ["leave", "Leave and holiday management"]];
+function adUser(p) {
+  const [, , , rawId, tab0] = location.hash.split("/"), id = decodeURIComponent(rawId || "");
+  if (id === "new") { $(".mh h1").textContent = "Add single user"; p.innerHTML = `<nav class="tabs"><a class="on">Basic info</a><a class="muted">Select permissions</a></nav>` + userForm({ status: "Active", role: "employee", office: API.db.offices[0]?.id }, true); return bindUserForm(p, {}, true); }
+  const e = API.db.employees.find(x => x.id === id); if (!e) { p.innerHTML = `<div class="card">User not found. <a href="#/admin/employees">Back to users</a></div>`; return; }
+  const tab = UTABS.some(t => t[0] === tab0) ? tab0 : "details";
+  $(".mh h1").textContent = "User profile";
+  p.innerHTML = `<div class="card row" style="gap:14px;align-items:center">${avatar(e, 56)}<div><h2 style="margin:0">${esc(e.name)}</h2><span class="muted">${esc(roleName(e.role))} · ${esc(API.db.offices.find(o => o.id === e.office)?.name || "")} · ${esc(e.id)}</span></div>
+      <span class="pill ${e.status === "Active" ? "ok" : "grey"}" style="margin-left:auto">${e.status}</span><a class="btn ghost sm" href="#/admin/employees">All users</a></div>
+    <nav class="tabs">${UTABS.map(([k, l]) => `<a href="#/admin/user/${encodeURIComponent(e.id)}/${k}" class="${k === tab ? "on" : ""}">${l}</a>`).join("")}</nav><div id="ut"></div>`;
+  const t = $("#ut");
+  ({ details: () => { t.innerHTML = userForm(e, false) + phoneFace(e); bindUserForm(t, e, false); bindPhoneFace(t, e); }, logs: () => userLogs(t, e), creds: () => userCreds(t, e), permissions: () => userPerms(t, e), leave: () => userLeave(t, e) })[tab]();
+}
+const phoneFace = e => `<div class="card"><h3 style="margin-top:0">Registered phone and face</h3><div class="row" style="gap:24px">
+  <div>Phone: ${e.device ? `<span class="pill ok" title="${esc(e.deviceInfo)}">Linked</span> <button class="btn ghost sm" id="rdv">Reset phone</button>` : '<span class="pill grey">None yet</span>'}</div>
+  <div>Face: ${e.face ? `${e.facePhoto ? `<img src="${e.facePhoto}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;vertical-align:middle">` : ""} <span class="pill ok">Registered</span> <button class="btn ghost sm" id="rfc">Reset face</button>` : '<span class="pill grey">Registered at first check-in</span>'}</div></div></div>`;
+function bindPhoneFace(t, e) {
+  $("#rdv", t)?.addEventListener("click", () => { if (confirm("Unlink this user's phone? Their next sign-in links the new phone.")) { API.resetDevice(e.id); route(); } });
+  $("#rfc", t)?.addEventListener("click", () => { if (confirm("Clear the registered face? Their next check-in photo becomes the new registered face.")) { API.resetFace(e.id); route(); } });
+}
+function userLogs(t, e) {
+  const L = { IN: "Check-in", OUT: "Check-out", ENTRY: "Re-entered office", EXIT: "Left office" };
+  const evs = API.db.events.filter(x => x.empId === e.id && L[x.kind]).sort((a, b) => b.ts - a.ts).slice(0, 300);
+  t.innerHTML = `<div class="card scroll"><table class="tbl"><thead><tr><th>Date</th><th>Time</th><th>Activity</th><th>Method</th><th>Site / device</th><th>Distance</th><th>Photo</th></tr></thead><tbody>
+    ${evs.map(x => `<tr><td>${fmtDay(x.day)}</td><td>${tm(x.ts)}</td><td>${L[x.kind]}</td><td>${x.source === "biometric" ? esc(x.method || "Biometric") : "Mobile GPS"}</td><td>${esc(x.device && x.source === "biometric" ? x.device : API.db.offices.find(o => o.id === x.office)?.name || "")}</td><td>${x.dist != null ? x.dist + " m" : "—"}</td><td>${x.photo ? `<img src="${x.photo}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover">` : "—"}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">No access logs yet.</td></tr>`}</tbody></table></div>`;
+}
+function userCreds(t, e) {
+  const sw = k => `<label class="sw"><input type="checkbox" data-acc="${k}" ${acc(e, k) ? "checked" : ""}><span></span></label>`;
+  t.innerHTML = `<div class="card"><h3 style="margin-top:0">Mobile access</h3>
+      ${["mobile", "gps", "single", "ble"].map(k => { const a = ACC.find(x => x[0] === k); return `<div class="crow"><div><b>${a[1]}</b><br><small class="muted">${a[2]}</small></div>${sw(k)}</div>`; }).join("")}
+      <div class="crow"><div><b>Bluetooth range</b><br><small class="muted">Click-to-access range for a Bluetooth reader</small></div><select id="blr" style="width:auto">${["Near (0.5 m)", "Medium (2 m)", "Far (5 m)"].map(x => `<option ${x === e.bleRange ? "selected" : ""}>${x}</option>`).join("")}</select></div></div>
+    <div class="card"><h3 style="margin-top:0">Machine credentials</h3>
+      <div class="crow"><div><b>Biometric machine user ID</b><br><small class="muted">The user number enrolled on the fingerprint / face machine</small></div><input id="bio" value="${esc(e.bioId || "")}" style="max-width:180px"></div>
+      ${["finger", "face", "qr"].map(k => { const a = ACC.find(x => x[0] === k); return `<div class="crow"><div><b>${a[1]}</b><br><small class="muted">${a[2]}</small></div>${sw(k)}</div>`; }).join("")}
+      <div class="crow"><div><b>Card access</b><br><small class="muted">${e.cardNo ? "Card <b>" + esc(e.cardNo) + "</b> assigned" : "No card is assigned to this user."}</small></div><div class="row">${sw("card")}<input id="card" placeholder="Card number" value="${esc(e.cardNo || "")}" style="max-width:160px"></div></div>
+      <div id="cm"></div><button class="btn red" id="csave">Save credentials</button></div>`;
+  $("#csave", t).onclick = () => {
+    const d = { id: e.id, mobile: e.mobile, bioId: $("#bio", t).value.trim(), cardNo: $("#card", t).value.trim(), bleRange: $("#blr", t).value };
+    t.querySelectorAll("[data-acc]").forEach(c => d["acc_" + c.dataset.acc] = c.checked ? "1" : "0");
+    const clash = API.db.employees.find(x => x.id !== e.id && ((d.bioId && x.bioId === d.bioId) || (d.cardNo && x.cardNo === d.cardNo)));
+    if (clash) { $("#cm", t).innerHTML = `<div class="err">That machine ID / card is already assigned to ${esc(clash.name)}.</div>`; return; }
+    try { API.saveEmployee(d, false); LocalServer.audit(API.me().id, "credentials", e.id); LocalServer.save(); $("#cm", t).innerHTML = `<div class="okm">Saved.</div>`; } catch (err) { $("#cm", t).innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+  };
+}
+function userPerms(t, e) {
+  const D = API.db, other = sitesOf(e).slice(1);
+  t.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Assigned sites</h3><button class="btn red sm" id="asg">Assign sites</button></div>
+    <p class="muted small">The user can punch by phone (GPS) inside any assigned site's geo-fence, and on machines installed at these sites.</p>
+    <table class="tbl"><thead><tr><th>Site</th><th>Permission type</th><th>Radius</th><th>Machines here</th><th>Action</th></tr></thead><tbody>
+    ${sitesOf(e).map((sid, i) => { const o = D.offices.find(x => x.id === sid); return `<tr><td>${esc(o?.name || sid)}</td><td>${i ? "Other site" : "Home site"}</td><td>${o ? o.radius + " m" : "—"}</td><td>${D.devices.filter(d => d.office === sid).map(d => esc(d.name)).join(", ") || "—"}</td><td>${i ? `<button class="btn ghost sm" data-rm="${esc(sid)}">Remove</button>` : "—"}</td></tr>`; }).join("")}</tbody></table></div>`;
+  const save = list => { API.saveEmployee({ id: e.id, mobile: e.mobile, acc_mobile: e.acc_mobile, otherSites: list.join(",") }, false); route(); };
+  t.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => save(other.filter(s => s !== b.dataset.rm)));
+  $("#asg", t).onclick = () => {
+    const m = modal(`<h2>Assign sites</h2>${D.offices.filter(o => o.id !== e.office).map(o => `<label class="rad" style="display:block;margin:8px 0"><input type="checkbox" value="${o.id}" ${other.includes(o.id) ? "checked" : ""}> ${esc(o.name)}</label>`).join("") || `<p class="muted">Only the home site exists. Add more sites in Sites & geo-fences.</p>`}
+      <div class="row" style="margin-top:12px"><button class="btn red" id="ok">Save</button><button class="btn ghost" data-close>Cancel</button></div>`);
+    $("#ok", m).onclick = () => { m.remove(); save([...m.querySelectorAll("input:checked")].map(i => i.value)); };
+  };
+}
+function userLeave(t, e) {
+  const cyc = cycleOf(Date.now()), types = API.db.leaveTypes || [];
+  const mine = (API.db.leaves || []).filter(l => l.empId === e.id).sort((a, b) => b.ts - a.ts);
+  t.innerHTML = `<div class="card"><h3 style="margin-top:0">Leaves overview <small class="muted">(${cyc.label})</small></h3><table class="tbl"><thead><tr><th>Type</th><th>Assigned</th><th>Used</th><th>Balance</th></tr></thead><tbody>
+    ${types.map(lt => { const q = API.quota(e, lt.code), u = API.leaveUsed(e.id, lt.code, cyc); return `<tr><td>${esc(lt.name)} (${esc(lt.code)})</td><td>${q}</td><td>${u}</td><td><b>${q - u}</b></td></tr>`; }).join("")}</tbody></table></div>
+    <div class="card"><h3 style="margin-top:0">Applied leaves</h3><table class="tbl"><thead><tr><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Status</th><th>Reason</th></tr></thead><tbody>
+    ${mine.map(l => `<tr><td>${esc(l.type)}</td><td>${fmtDay(l.from)}</td><td>${fmtDay(l.to)}</td><td>${l.days}</td><td>${esc(l.status)}</td><td>${esc(l.reason)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No leaves applied.</td></tr>`}</tbody></table>
+    <a href="#/admin/leaves">Approve or reject leaves</a></div>`;
+}
+
+/* ---------- employee: update own profile picture when allowed ---------- */
+const _viewProfile = viewProfile;
+window.viewProfile = function () {
+  _viewProfile();
+  const me = API.me(); if (!me || me.photoEdit !== "1") return;
+  const card = app.querySelector(".card"); if (!card) return;
+  card.insertAdjacentHTML("beforeend", `<label class="btn ghost" style="margin-top:12px">Update profile picture<input type="file" accept="image/*" capture="user" id="myph" hidden></label>`);
+  $("#myph").onchange = ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    const img = new Image(); img.onload = () => { const c = document.createElement("canvas"), s = 160, k = Math.max(s / img.width, s / img.height); c.width = c.height = s; c.getContext("2d").drawImage(img, (s - img.width * k) / 2, (s - img.height * k) / 2, img.width * k, img.height * k); me.photo = c.toDataURL("image/jpeg", .8); LocalServer.audit(me.id, "photo-update", ""); LocalServer.save(); route(); };
+    img.src = URL.createObjectURL(f);
+  };
+};
+
+/* ---------- wire into the admin console ---------- */
+Object.assign(TITLES, { user: "User profile" });
+Object.assign(ADMIN_PAGES, { employees: adEmployees, user: adUser });
+// the profile is part of User management in the sidebar
+const _viewAdmin = viewAdmin;
+viewAdmin = function (tab) { _viewAdmin(tab); if (tab === "user") $(`.side a[href="#/admin/employees"]`)?.classList.add("on"); };
+route();

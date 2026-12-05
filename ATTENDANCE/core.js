@@ -284,9 +284,11 @@ const API = {
   requireAdmin() { if (!isAdminRole(this.me()?.role)) throw new Error("Admins only."); },
   saveEmployee(e, isNew) {
     this.requireAdmin();
+    if (!isNew) { const cur = this.db.employees.find(x => x.id === e.id); if (cur) e = { ...cur, ...e }; }   // partial updates keep the other fields
     e.mobile = String(e.mobile || "").replace(/\D/g, "").slice(-10);
-    if (!e.id || !e.name || e.mobile.length !== 10) throw new Error("Employee ID, name and a 10-digit mobile are required.");
-    const dupe = this.db.employees.find(x => x.id !== e.id && (x.mobile === e.mobile || (e.email && x.email?.toLowerCase() === e.email.toLowerCase())));
+    if (!e.id || !e.name) throw new Error("Employee ID and full name are required.");
+    if (e.acc_mobile !== "0" && e.mobile.length !== 10) throw new Error("A 10-digit mobile number is required when mobile access is on.");
+    const dupe = this.db.employees.find(x => x.id !== e.id && ((e.mobile && x.mobile === e.mobile) || (e.email && x.email?.toLowerCase() === e.email.toLowerCase())));
     if (dupe) throw new Error(`Mobile/Gmail already used by ${dupe.name}.`);
     const i = this.db.employees.findIndex(x => x.id === e.id);
     if (isNew && i >= 0) throw new Error("Employee ID already exists.");
