@@ -93,8 +93,9 @@ function lrForm(r, isNew) {
 }
 
 /* company-wise groups are automatic: every company named on a user gets a group with all its users */
-window.companyOf = e => (e?.company || "").trim() || (e?.office === "EVP" ? "Evolvepack" : (API.db.settings.company || "Chamaria Group"));
-window.companyList = () => [...new Set([API.db.settings.company || "Chamaria Group", "Evolvepack", ...API.db.employees.map(e => e.company).filter(Boolean)])];
+window.companyOf = e => (e?.company || "").trim() || (e?.office === "EVP" ? "EVOLVEPACK PVT LTD - PLANT" : "CHAMARIAGROUP - HO");
+const COMPANIES = ["CHAMARIAGROUP - HO", "EVOLVEPACK PVT LTD-HO", "EVOLVEPACK PVT LTD - PLANT"];
+window.companyList = () => [...new Set([...COMPANIES, ...API.db.employees.map(e => e.company).filter(Boolean)])];
 const coGroupId = c => "UG-" + c.replace(/\W/g, "").toUpperCase();
 window.syncCompanyGroups = (db = API.db) => {
   const groups = (db.userGroups ||= []), cos = {};
@@ -113,12 +114,17 @@ window.syncCompanyGroups = (db = API.db) => {
 };
 /* one-time setup (Dec 2026): company on every user, company groups, and the standard late rule on all of them */
 window.seedLateRules = db => {
-  if (db.settings.lateSeed) return;
-  db.employees.forEach(e => { if (!e.company) e.company = companyOf(e); });
+  if (db.settings.lateSeed2) return;
+  const OLD = ["", "Chamaria Group", "Evolvepack"];
+  db.employees.forEach(e => { if (OLD.includes((e.company || "").trim())) e.company = e.office === "EVP" ? "EVOLVEPACK PVT LTD - PLANT" : "CHAMARIAGROUP - HO"; });
+  db.userGroups = (db.userGroups || []).filter(g => !["UG-CHAMARIAGROUP", "UG-EVOLVEPACK"].includes(g.id));
   syncCompanyGroups(db);
-  (db.lateRules ||= []).push({ id: "LR-STD", ...LATE_RULE_DEFAULT, name: "Standard late coming rule", groups: db.userGroups.filter(g => g.auto).map(g => g.id), users: [] });
-  db.settings.lateSeed = true;
+  const rules = (db.lateRules ||= []), ids = COMPANIES.map(coGroupId);
+  const std = rules.find(r => r.id === "LR-STD");
+  if (std) std.groups = [...new Set([...(std.groups || []).filter(g => !["UG-CHAMARIAGROUP", "UG-EVOLVEPACK"].includes(g)), ...ids])];
+  else rules.push({ id: "LR-STD", ...LATE_RULE_DEFAULT, name: "Standard late coming rule", groups: ids, users: [] });
+  db.settings.lateSeed = db.settings.lateSeed2 = true;
 };
-if (!API.db.settings.lateSeed && !CLOUD) { seedLateRules(API.db); LocalServer.save(); }
+if (!API.db.settings.lateSeed2 && !CLOUD) { seedLateRules(API.db); LocalServer.save(); }
 // a user saved with a company joins that company's group straight away
 { const _save = API.saveEmployee; API.saveEmployee = function (...a) { const r = _save.apply(this, a); if (syncCompanyGroups()) LocalServer.save(); return r; }; }
