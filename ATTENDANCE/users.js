@@ -153,6 +153,7 @@ function userForm(e, isNew) {
         <div><label>Status</label><select name="status">${["Active", "Inactive"].map(s => `<option ${s === (e.status || "Active") ? "selected" : ""}>${s}</option>`).join("")}</select></div>
       </div>
       <h3>Custom attributes</h3>
+      <div class="grid2"><div><label>Overtime (OT)</label><select name="otAllowed"><option value="0" ${e.otAllowed !== "1" ? "selected" : ""}>OT not allowed</option><option value="1" ${e.otAllowed === "1" ? "selected" : ""}>OT allowed (calculate OT)</option></select></div></div>
       <div class="grid2"><div><label>Employee type</label><select name="empType">${S.empTypes.map(t => `<option ${t === e.empType ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>
         ${S.customFields.map(f => `<div><label>${esc(f)}</label><input name="cf_${esc(f)}" value="${esc(e["cf_" + f] || "")}"></div>`).join("")}</div>
     </div>

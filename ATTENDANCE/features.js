@@ -51,7 +51,7 @@ function shiftFor(emp, day) {
 }
 const shiftMs = sh => sh && sh !== "OFF" ? ((toMin(sh.end) - toMin(sh.start) + 1440) % 1440) * 60000 : 0;
 function otMinutes(r) {
-  const o = API.db.ot; if (!o.active || !r.s.firstIn) return 0;
+  const o = API.db.ot; if (!o.active || !r.s.firstIn || r.e?.otAllowed !== "1") return 0;   // OT only for users marked "OT allowed"
   const sh = r.shift; const extra = (r.s.span - (sh === "OFF" ? 0 : shiftMs(sh))) / 60000;
   return extra >= o.minMinutes ? Math.round(extra) : 0;
 }
