@@ -56,9 +56,10 @@ input:focus,select:focus{outline:2px solid var(--red);outline-offset:0;border-co
 .cam .bar .btn{flex:1}
 .cam .hint{position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;color:#fff;text-align:center;font-weight:600;text-shadow:0 1px 3px #000;z-index:2}
 .oval{position:absolute;left:50%;top:42%;width:62vw;max-width:300px;aspect-ratio:3/4;transform:translate(-50%,-50%);border:3px dashed #ffffffb0;border-radius:50%;pointer-events:none}
-.gtxt{display:block;color:#fff;text-align:center;font-weight:600;margin-bottom:10px;text-shadow:0 1px 3px #000}
+.gtxt{display:block;font-size:.8rem;font-weight:600;opacity:.95;margin-top:4px;letter-spacing:0}
+.cam .bar .btn[data-a="c"]{flex-direction:column;gap:0}
 .cam .bar .btn[data-a="c"]{flex:2;font-size:1.3rem;padding:20px;background:#C62828;opacity:1;color:#fff}
-.cam .bar .btn[data-a="c"]:disabled{background:#C62828;opacity:.75}
+.cam .bar .btn[data-a="c"]:disabled{background:#D32F2F;opacity:1;cursor:not-allowed}
 .cam.in .bar .btn[data-a="c"]{background:#16A34A;opacity:1}
 /* admin */
 .tabs{display:flex;gap:6px;overflow:auto;margin-bottom:14px;padding-bottom:2px}
@@ -100,9 +101,9 @@ input:focus,select:focus{outline:2px solid var(--red);outline-offset:0;border-co
 </header>
 <main id="app" class="wrap"></main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="core.js?v=20261205k"></script>
-<script src="app.js?v=20261205k"></script>
-<script src="console.js?v=20261205k"></script>
+<script src="core.js?v=20261205m"></script>
+<script src="app.js?v=20261205m"></script>
+<script src="console.js?v=20261205m"></script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
 </html>

@@ -153,9 +153,9 @@ async function capturePhoto(label) {
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
     .catch(e => { throw new Error(e.name === "NotAllowedError" ? "Camera permission denied. Allow camera for this site and try again." : "Camera unavailable: " + e.message); });
   const box = document.createElement("div"); box.className = "cam"; box.id = "cam";
-  box.innerHTML = `<video playsinline autoplay muted></video><div class="oval"></div>
-    <div class="hint">Keep your face inside the oval</div>
-    <div class="bar"><span class="gtxt">Checking location…</span><div class="btns"><button class="btn ghost" data-a="x">Cancel</button><button class="btn" data-a="c" disabled>${label}</button></div></div>`;
+  box.innerHTML = `<video playsinline autoplay muted></video>
+    <div class="hint" hidden></div>
+    <div class="bar"><div class="btns"><button class="btn ghost" data-a="x">Cancel</button><button class="btn" data-a="c" disabled>${label}<small class="gtxt">Checking location…</small></button></div></div>`;
   document.body.append(box);
   const v = $("video", box); v.srcObject = stream;
   const cap = $('[data-a="c"]', box);
@@ -164,7 +164,7 @@ async function capturePhoto(label) {
   const stop = () => { clearInterval(iv); stream.getTracks().forEach(t => t.stop()); box.remove(); };
   return new Promise((res, rej) => {
     box.onclick = e => {
-      const a = e.target.dataset.a; if (!a) return;
+      const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
       if (a === "x") { stop(); rej(new Error("Cancelled — attendance not marked.")); return; }
       if (!v.videoWidth || !geoGate().ok) return;
       const w = Math.min(720, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
@@ -173,7 +173,7 @@ async function capturePhoto(label) {
       // simple liveness hint: reject an almost uniform frame (covered lens / black screen)
       const d = x.getImageData(0, 0, w, h).data; let sum = 0, sq = 0, n = 0;
       for (let i = 0; i < d.length; i += 400) { const g = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += g; sq += g * g; n++; }
-      if (Math.sqrt(sq / n - (sum / n) ** 2) < 12) { $(".hint", box).textContent = "Image too dark or blank — face the camera in good light"; return; }
+      if (Math.sqrt(sq / n - (sum / n) ** 2) < 12) { $(".hint", box).hidden = false; $(".hint", box).textContent = "Image too dark or blank — face the camera in good light"; return; }
       const stamp = new Date().toLocaleString("en-IN");
       x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(0, h - 34, w, 34); x.fillStyle = "#fff"; x.font = "bold 18px system-ui"; x.fillText(stamp, 12, h - 11);
       const fix = G.fix; stop(); res({ photo: c.toDataURL("image/jpeg", 0.72), fix });
