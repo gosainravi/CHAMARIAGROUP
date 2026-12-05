@@ -40,7 +40,7 @@ function viewLogin() {
     <div id="amsg"></div>
     <button class="btn red block" style="margin-top:12px">${API.adminSet() ? "Sign in as Admin" : "Create admin login"}</button></form>
   </div>
-  <div class="note"><b>Demo mode.</b> Data is kept in this browser and the OTP is shown on screen instead of being sent by SMS. Try mobile <b>9999900000</b> (admin) or <b>9999900001</b> (employee).</div></div>`;
+  <div class="note"><b>Demo mode.</b> Data is kept in this browser and the OTP is shown on screen instead of being sent by SMS.</div></div>`;
   $("#fa").onsubmit = async e => {
     e.preventDefault(); const m = $("#amsg"); m.innerHTML = "";
     try {

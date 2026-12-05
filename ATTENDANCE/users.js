@@ -318,3 +318,53 @@ Object.assign(ADMIN_PAGES, { employees: adEmployees, user: adUser });
 const _viewAdmin = viewAdmin;
 viewAdmin = function (tab) { _viewAdmin(tab); if (tab === "user") $(`.side a[href="#/admin/employees"]`)?.classList.add("on"); };
 route();
+
+/* ---------- built-in users: work on every phone (demo mode keeps data per browser) ----------
+   The mobile number is stored only as SHA-256("cg-att:" + mobile), so it isn't readable in this public file. */
+const SEED_USERS = [
+  { id: "EVP-Plant-0001", name: "SHASHIKANT SINHA", mobileHash: "0af268767ddd2ccdcd449d3a42da08947528a99a570a7021c78a237a40a2b835", office: "EVP", role: "employee", empType: "Permanent", status: "Active" }
+];
+function sha256(str) {
+  const K = [], H = [], isP = n => { for (let f = 2; f * f <= n; f++) if (n % f === 0) return false; return true; }, fr = x => ((x - Math.floor(x)) * 4294967296) | 0;
+  for (let n = 2, i = 0; i < 64; n++) if (isP(n)) { if (i < 8) H[i] = fr(Math.pow(n, 1 / 2)); K[i++] = fr(Math.pow(n, 1 / 3)); }
+  const b = [...new TextEncoder().encode(str)], l = b.length * 8; b.push(0x80); while (b.length % 64 !== 56) b.push(0);
+  for (let i = 7; i >= 0; i--) b.push(i > 3 ? 0 : (l >>> (i * 8)) & 255);
+  const r = (x, n) => (x >>> n) | (x << (32 - n)), h = H.slice();
+  for (let o = 0; o < b.length; o += 64) {
+    const w = [];
+    for (let i = 0; i < 64; i++) w[i] = i < 16 ? (b[o + i * 4] << 24) | (b[o + i * 4 + 1] << 16) | (b[o + i * 4 + 2] << 8) | b[o + i * 4 + 3]
+      : (((r(w[i - 2], 17) ^ r(w[i - 2], 19) ^ (w[i - 2] >>> 10)) + w[i - 7] + (r(w[i - 15], 7) ^ r(w[i - 15], 18) ^ (w[i - 15] >>> 3)) + w[i - 16]) | 0);
+    let [a, bb, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (hh + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0, t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & bb) ^ (a & c) ^ (bb & c))) | 0;
+      hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+    }
+    [a, bb, c, d, e, f, g, hh].forEach((v, i) => h[i] = (h[i] + v) | 0);
+  }
+  return h.map(v => (v >>> 0).toString(16).padStart(8, "0")).join("");
+}
+(function seedUsers() {
+  let added = false;
+  SEED_USERS.forEach(s => { if (!API.db.employees.some(e => e.id === s.id)) { API.db.employees.push({ ...s, mobile: "", createdAt: Date.now() }); added = true; } });
+  if (added) LocalServer.save();
+})();
+// a built-in user signs in with their number: match the hash, then remember the number in this browser
+const _reqSeed = API.requestOtp;
+API.requestOtp = function (m) {
+  const mob = String(m).replace(/\D/g, "").slice(-10);
+  if (mob.length === 10 && !API.db.employees.some(e => e.mobile === mob)) {
+    const h = sha256("cg-att:" + mob), e = API.db.employees.find(x => x.mobileHash === h && !x.mobile);
+    if (e) { e.mobile = mob; LocalServer.save(); }
+  }
+  const emp = API.db.employees.find(x => x.mobile === mob);
+  if (emp && isAdminRole(emp.role)) throw new Error("Admins sign in with the admin user name and password.");
+  return _reqSeed.call(API, m);
+};
+
+/* ---------- admin box: only where an admin login exists, or with ?admin=1 for first-time setup ---------- */
+const _viewLoginU = viewLogin;
+window.viewLogin = function () {
+  _viewLoginU();
+  if (!API.adminSet() && !new URLSearchParams(location.search).has("admin")) $("#fa")?.closest(".card")?.remove();
+};
+route();
