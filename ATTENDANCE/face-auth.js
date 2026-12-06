@@ -25,8 +25,8 @@ const DEFAULT_PWD_HASH = "89a7ffedd0fd3bf8d94187993a0ce1f3397fa24ba535f878fbce4c
 const sha = async s => { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); };
 const pwdBook = () => { try { return JSON.parse(localStorage.getItem(PWD_KEY)) || {}; } catch (e) { return {}; } };
 async function checkPwd(emp, pw) {
-  const own = pwdBook()[emp.id];
-  if (own) return await sha(own.salt + ":" + pw + ":" + deviceId()) === own.hash;
+  // a password set by Admin for this person comes first; otherwise the company default
+  if (emp.pwd?.hash) return await sha(emp.pwd.salt + ":" + pw) === emp.pwd.hash;
   const d = API.db.settings.defaultPwd;
   return d ? await sha(d.salt + ":" + pw) === d.hash : await sha("cg-att-default:" + pw) === DEFAULT_PWD_HASH;
 }
@@ -66,7 +66,7 @@ function askOwnPwd(emp, forced) {
       const mob = $("#pmob").value.replace(/\D/g, "").slice(-10), mh = mob.length === 10 ? sha256("cg-att:" + mob) : "", emp = API.db.employees.find(x => x.mobile === mob || (mh && x.mobileHash === mh));
       if (!emp || emp.status !== "Active" || !(await checkPwd(emp, $("#ppw").value))) { tries++; sessionStorage.setItem("cg-pw-tries", tries); msg.innerHTML = `<div class="err">Wrong mobile number or password (${5 - tries} tries left).</div>`; return; }
       try {
-        const own = !!pwdBook()[emp.id];
+        const own = !!emp.pwd?.hash;
         const code = API.requestOtp(mob); const r = API.verifyOtp(mob, code); if (r && r.then) await r;   // same phone-binding checks as the OTP sign-in
         sessionStorage.removeItem("cg-pw-tries"); LocalServer.audit(emp.id, "login", own ? "password" : "default password");
         location.hash = "#/"; route();
@@ -146,3 +146,20 @@ const FACE = {
   if (API.me() && FACE.mode() !== "off") setTimeout(() => loadFace().catch(() => {}), 1500);
 })();
 if (!API.me()) try { route(); } catch (e) {}
+
+/* Admin only: set or reset a person's password (User management > user > details) */
+(function () {
+  const base = bindPhoneFace;
+  bindPhoneFace = function (t, e) {
+    base(t, e);
+    if (!isAdminRole(API.me()?.role)) return;
+    const c = document.createElement("div"); c.className = "card";
+    c.innerHTML = `<h3 style="margin-top:0">Sign-in password</h3><p class="muted small">${e.pwd?.hash ? "This user has a personal password set by Admin (" + new Date(e.pwd.at).toLocaleDateString("en-IN") + ")." : "This user signs in with the company default password."} Only Admin can change it.</p>
+      <div class="row"><input id="upw" type="password" placeholder="New password (min 6)" autocomplete="new-password" style="flex:1;min-width:180px"><button type="button" class="btn red sm" id="upws">Set password</button>
+      ${e.pwd?.hash ? '<button type="button" class="btn ghost sm" id="upwd">Back to company default</button>' : ""}</div><div id="upwm"></div>`;
+    t.append(c);
+    const done = msg => { LocalServer.audit(API.me().id, "password-reset", e.id); LocalServer.save(); $("#upwm", c).innerHTML = `<div class="okm">${msg}</div>`; };
+    $("#upws", c).onclick = async () => { API.requireAdmin(); const v = $("#upw", c).value; if (v.length < 6) { $("#upwm", c).innerHTML = '<div class="err">At least 6 characters.</div>'; return; } const salt = uid(); e.pwd = { salt, hash: await sha(salt + ":" + v), at: Date.now(), by: API.me().id }; $("#upw", c).value = ""; done("Password set. Tell the user their new password."); };
+    const d = $("#upwd", c); if (d) d.onclick = () => { API.requireAdmin(); if (!confirm("Remove this user's personal password? They will sign in with the company default password.")) return; delete e.pwd; done("Back to the company default password."); };
+  };
+})();
