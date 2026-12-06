@@ -153,7 +153,7 @@ viewConsole = function () {
     if (!bar) { bar = document.createElement("nav"); bar.className = "mc-bar"; document.body.append(bar); }
     bar.hidden = false;
     const h = location.hash || "#/", on = k => (k === "c" ? /^#\/(console|mc|admin)/.test(h) : k === "p" ? h === "#/profile" : !/^#\/(console|mc|admin|profile)/.test(h)) ? "on" : "";
-    const html = `<a href="#/" class="${on("h")}"><b>📍</b>Check in</a><a href="#/console" class="${on("c")}"><b>☰</b>Consoles</a><a href="#/profile" class="${on("p")}"><b>👤</b>Profile</a>`;
+    const html = `<a href="#/" class="${on("h")}"><b>📍</b>Check in</a><a href="#/console" class="${on("c")}"><b>☰</b>Consoles</a><a href="#/profile" class="${on("p")}"><b>👤</b>Profile</a>${typeof appIconLink === "function" ? appIconLink() : ""}`;
     if (bar.innerHTML !== html) bar.innerHTML = html;
   };
   addEventListener("hashchange", ensure); addEventListener("load", ensure); addEventListener("pageshow", ensure);

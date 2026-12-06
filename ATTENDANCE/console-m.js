@@ -96,7 +96,7 @@ function viewMc(page) {
     let bar = $(".mc-bar");
     if (me && !bar) { document.body.insertAdjacentHTML("beforeend", `<nav class="mc-bar"></nav>`); bar = $(".mc-bar"); }
     if (bar) { bar.hidden = !me; if (me) { const on = k => (k === "c" ? /^#\/(console|mc|admin)/.test(h) : k === "p" ? h === "#/profile" : !/^#\/(console|mc|admin|profile)/.test(h)) ? "on" : "";
-      bar.innerHTML = `<a href="#/" class="${on("h")}"><b>📍</b>Check in</a><a href="#/console" class="${on("c")}"><b>☰</b>Consoles</a><a href="#/profile" class="${on("p")}"><b>👤</b>Profile</a>`; } }
+      bar.innerHTML = `<a href="#/" class="${on("h")}"><b>📍</b>Check in</a><a href="#/console" class="${on("c")}"><b>☰</b>Consoles</a><a href="#/profile" class="${on("p")}"><b>👤</b>Profile</a>${typeof appIconLink === "function" ? appIconLink() : ""}`; } }
     if (me && h === "#/console") { cleanup.forEach(f => f()); cleanup = []; ensureGeo(); return viewConsole(); }
     if (me && h.startsWith("#/mc/")) { cleanup.forEach(f => f()); cleanup = []; ensureGeo(); return viewMc(h.split("/")[2] || "dash"); }
     return base();

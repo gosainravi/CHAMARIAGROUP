@@ -293,6 +293,7 @@ async function faceCalibrate() {
   };
 })();
 
+function appIconLink() { return (matchMedia("(display-mode: standalone)").matches || navigator.standalone) ? "" : `<a href="javascript:installHelp()" id="icb"><b>📲</b>App icon</a>`; }
 /* ---------- Add the app icon to the phone's home screen ---------- */
 function installHelp() {
   const ua = navigator.userAgent, inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|wv\)/i.test(ua), ios = /iphone|ipad|ipod/i.test(ua), sam = /samsungbrowser/i.test(ua);
@@ -307,7 +308,7 @@ function installHelp() {
 (function () {
   const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   const card = () => {
-    if (standalone() || !API.me() || !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) return;
+    if (standalone() || !API.me()) return;
     if (+localStorage.getItem("cg-inst-later") > Date.now()) return;
     if (!/^#\/(console)?$/.test(location.hash || "#/") ) return;
     const host = app.querySelector(".narrow") || app; if (host.querySelector("#instcard")) return;
@@ -327,9 +328,6 @@ function installHelp() {
   const put = () => {
     if (matchMedia("(display-mode: standalone)").matches || navigator.standalone || !API.me()) return;
     document.querySelector("#icl")?.remove(); document.querySelector("#inst")?.remove();
-    const bar = document.querySelector(".mc-bar"); if (!bar || bar.querySelector("#icb")) return;
-    bar.insertAdjacentHTML("beforeend", `<a href="javascript:void 0" id="icb"><b>📲</b>App icon</a>`);
-    bar.querySelector("#icb").onclick = installHelp;
   };
   setInterval(put, 1500); setTimeout(put, 300);
 })();
