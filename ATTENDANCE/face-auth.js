@@ -163,3 +163,17 @@ if (!API.me()) try { route(); } catch (e) {}
     const d = $("#upwd", c); if (d) d.onclick = () => { API.requireAdmin(); if (!confirm("Remove this user's personal password? They will sign in with the company default password.")) return; delete e.pwd; done("Back to the company default password."); };
   };
 })();
+
+/* Face not matched -> CHECK IN / CHECK OUT button turns orange (with a hint) until a punch succeeds */
+(function () {
+  document.head.insertAdjacentHTML("beforeend", `<style>body.face-bad #punch{flex-direction:column;gap:2px;background:#F59E0B!important;border-color:#F59E0B!important;color:#fff!important}
+  body.face-bad #punch::after{content:"Face not matched · try again";display:block;font-size:.72rem;font-weight:600;letter-spacing:0;opacity:.95;margin-top:2px}</style>`);
+  const base = doPunch;
+  doPunch = async function (type) {
+    await base(type);
+    const err = $("#pmsg")?.innerText || "";
+    if (/face does not match|no face found|more than one face|face is too far/i.test(err)) document.body.classList.add("face-bad");
+    else if (/checked (in|out) at/i.test(err)) document.body.classList.remove("face-bad");
+  };
+  addEventListener("hashchange", () => { if (!API.me()) document.body.classList.remove("face-bad"); });
+})();
