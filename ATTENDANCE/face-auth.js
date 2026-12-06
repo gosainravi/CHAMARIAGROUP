@@ -88,12 +88,25 @@ function askOwnPwd(emp, forced) {
 /* ---------- face match on punch ---------- */
 const FACE = {
   mode: () => API.db.settings.faceMode || "block",           // block | flag | off
-  MATCH: 0.55, LEARN_MAX: 0.45, NEW_MIN: 0.28, KEEP: 6,
-  refs(emp) { const reset = +emp.faceResetAt || 0; return API.db.events.filter(x => x.empId === emp.id && Array.isArray(x.faceRef) && x.ts > reset).sort((a, b) => b.ts - a.ts).slice(0, this.KEEP).map(x => x.faceRef); },
+  MATCH: 0.55, LEARN_MAX: 0.45, NEW_MIN: 0.25, KEEP: 16,
+  // reference faces live on the employee record ("face": flat list of 128-number descriptors) — the only
+  // face field an employee may write on the server
+  refs(emp) {
+    const f = emp.face; if (!Array.isArray(f) || !f.length || f.length % 128) return [];
+    const out = []; for (let i = 0; i < f.length; i += 128) out.push(f.slice(i, i + 128)); return out;
+  },
+  setRefs(emp, list, photo) { emp.face = list.slice(-this.KEEP).flat().map(v => +(+v).toFixed(5)); if (photo) emp.facePhoto = photo; emp.faceAt = Date.now(); LocalServer.save(); },
+  // draws the image and lifts brightness / contrast when the picture is dark (low light)
+  canvasOf(src, w, h) {
+    const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.drawImage(src, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data; let sum = 0, n = 0; for (let i = 0; i < px.length; i += 160) { sum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; n++; }
+    const mean = sum / n;
+    if (mean < 95) { const k = Math.min(2.6, 115 / Math.max(mean, 20)); g.filter = `brightness(${k}) contrast(1.15)`; g.drawImage(src, 0, 0, w, h); g.filter = "none"; }
+    return c;
+  },
   async descr(dataUrl) {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Photo could not be read.")); i.src = dataUrl; });
-    const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext("2d").drawImage(img, 0, 0);
-    return faceOf(c);
+    return faceOf(this.canvasOf(img, img.naturalWidth, img.naturalHeight));
   }
 };
 (function () {
@@ -117,14 +130,9 @@ const FACE = {
       }
     }
     const r = await _punch.call(API, type, opts);
-    const ev = API.db.events.filter(x => x.empId === emp.id && x.kind === type).sort((a, b) => b.ts - a.ts)[0];
-    if (ev && Date.now() - ev.ts < 60000) {
-      if (best != null) ev.faceScore = +best.toFixed(3);
-      if (enrol || learn) ev.faceRef = d.map(v => +v.toFixed(5));
-      if (enrol) ev.faceEnrolled = true;
-      if (note) { ev.flags = [...(ev.flags || []), note]; }
-      LocalServer.save();
-    }
+    if (enrol) FACE.setRefs(emp, [d], opts.photo);
+    else if (learn) FACE.setRefs(emp, [...FACE.refs(emp), d]);
+    if (note) LocalServer.audit(emp.id, "face-note", note);
     return r;
   };
   if (API.resetFace) { const _rf = API.resetFace; API.resetFace = function (id) { const e = API.db.employees.find(x => x.id === id); if (e) e.faceResetAt = Date.now(); return _rf.call(API, id); }; }
@@ -177,3 +185,83 @@ if (!API.me()) try { route(); } catch (e) {}
   };
   addEventListener("hashchange", () => { if (!API.me()) document.body.classList.remove("face-bad"); });
 })();
+
+/* ---------- Face calibration (My profile): reads the face in several looks once, so check-in / check-out
+   recognise the person with or without spectacles, with untidy hair, at an angle or in low light ---------- */
+const CAL_STEPS = [
+  ["Look straight at the camera", false], ["Turn your head a little to the LEFT", false], ["Turn your head a little to the RIGHT", false],
+  ["Lift your chin a little", false], ["Lower your chin a little", false],
+  ["Now WITH spectacles (skip if you never wear them)", true], ["Now WITHOUT spectacles (skip if you always wear them)", true],
+  ["Move to a dimmer spot or turn away from the light", true]
+];
+async function faceCalibrate() {
+  const me = API.me(); if (!me) return;
+  if (!navigator.mediaDevices?.getUserMedia) return alert("This browser can't open the camera.");
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false }); }
+  catch (e) { return alert(e.name === "NotAllowedError" ? "Camera permission denied. Allow the camera for this site and try again." : "Camera unavailable: " + e.message); }
+  const box = document.createElement("div"); box.className = "cam"; box.id = "fcal";
+  box.innerHTML = `<video playsinline muted autoplay></video><div class="oval"></div>
+    <div class="hint" style="font-size:1.05rem"><div id="fcs">Loading face reader…</div><div id="fcp" style="font-size:.85rem;opacity:.85;margin-top:6px"></div></div>
+    <div class="bar"><div style="height:6px;background:#ffffff33;border-radius:9px;overflow:hidden;margin-bottom:12px"><i id="fcb" style="display:block;height:100%;width:0;background:#E2382B;transition:width .3s"></i></div>
+    <div class="btns"><button class="btn ghost" id="fcx">Cancel</button><button class="btn ghost" id="fck" hidden>Skip this step</button></div></div>`;
+  document.body.append(box);
+  const v = $("video", box); v.srcObject = stream;
+  let stop = false; const end = () => { stop = true; stream.getTracks().forEach(t => t.stop()); box.remove(); };
+  $("#fcx", box).onclick = end;
+  try { await loadFace(); } catch (e) { end(); return alert(e.message); }
+  await new Promise(r => v.readyState >= 2 ? r() : (v.onloadeddata = r));
+  const got = [], per = 2, snap = () => FACE.canvasOf(v, v.videoWidth, v.videoHeight);
+  let photo = null;
+  for (let i = 0; i < CAL_STEPS.length && !stop; i++) {
+    const [txt, optional] = CAL_STEPS[i]; let skip = false, n = 0;
+    $("#fcs", box).textContent = `Step ${i + 1} of ${CAL_STEPS.length}: ${txt}`; $("#fck", box).hidden = !optional; $("#fck", box).onclick = () => { skip = true; };
+    const t0 = Date.now();
+    while (!stop && !skip && n < per) {
+      await new Promise(r => setTimeout(r, 450));
+      try {
+        const c = snap(), d = await faceOf(c);
+        if (got.length && Math.min(...got.map(x => faceDistance(x, d))) > 0.62) { $("#fcp", box).textContent = "That looks like a different person. Only you should be in front of the camera."; continue; }
+        if (got.some(x => faceDistance(x, d) < 0.12)) { $("#fcp", box).textContent = "Hold this pose…"; if (Date.now() - t0 > 6000) n++; continue; }
+        got.push(d); n++; if (!photo) photo = c.toDataURL("image/jpeg", 0.7);
+        $("#fcp", box).textContent = `✓ captured (${got.length})`;
+      } catch (e) { $("#fcp", box).textContent = e.message; if (optional && Date.now() - t0 > 15000) skip = true; }
+      $("#fcb", box).style.width = Math.round(((i + n / per) / CAL_STEPS.length) * 100) + "%";
+    }
+  }
+  if (stop) return;
+  end();
+  if (got.length < 4) return alert("Not enough clear face pictures. Try again in front of the camera.");
+  // re-calibration must be the same person as the registered face (stops someone else registering on this phone)
+  const old = FACE.refs(me);
+  if (old.length) { const best = Math.min(...got.map(d => Math.min(...old.map(r => faceDistance(r, d))))); if (best > FACE.MATCH) { LocalServer.notify("SPOOF", me.id, `${me.name}: face calibration by a different face was refused`); LocalServer.save(); return alert("This face does not match the registered face, so it was not saved. Ask Admin to reset your face first if needed."); } }
+  FACE.setRefs(me, got, photo); LocalServer.audit(me.id, "face-calibrated", got.length + " samples");
+  alert(`Face calibrated with ${got.length} pictures. Check-in and check-out will now recognise you more reliably.`);
+  route();
+}
+(function () {
+  const base = viewProfile;
+  viewProfile = function () {
+    base();
+    const me = API.me(), n = FACE.refs(me).length;
+    const card = document.createElement("div"); card.className = "card";
+    card.innerHTML = `<div class="row" style="justify-content:space-between"><div><h2 style="margin:0">Face calibration</h2>
+      <div class="muted small">${n ? `${n} face pictures saved${me.faceAt ? " · " + new Date(me.faceAt).toLocaleDateString("en-IN") : ""}` : "Not done yet"}</div></div>
+      <span class="pill ${n >= 6 ? "ok" : n ? "warn" : "grey"}">${n >= 6 ? "Calibrated" : n ? "Basic" : "Not set"}</span></div>
+      <p class="muted small" style="margin:10px 0">Read your face once in a few looks (straight, left, right, with and without spectacles, low light). After this, check-in and check-out recognise you even if your look changes a little. Takes about 30 seconds.</p>
+      <button class="btn red block" id="fcgo">${n ? "Calibrate again" : "Start face calibration"}</button>`;
+    const nar = app.querySelector(".narrow"); (nar || app).append(card);
+    $("#fcgo").onclick = faceCalibrate;
+  };
+})();
+(function () {
+  const base = viewEmployee;
+  viewEmployee = function (...a) {
+    const r = base.apply(this, a);
+    const me = API.me(); if (!me || FACE.mode() === "off" || FACE.refs(me).length >= 6) return r;
+    const n = app.querySelector(".narrow") || app; if (n.querySelector("#fcnote")) return r;
+    n.insertAdjacentHTML("afterbegin", `<div class="note" id="fcnote" style="margin-bottom:10px">Do your <b>face calibration</b> once so check-in recognises you with or without spectacles and in low light. <a href="#/profile">Open My profile →</a></div>`);
+    return r;
+  };
+})();
+try { route(); } catch (e) {}
