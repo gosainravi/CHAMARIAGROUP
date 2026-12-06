@@ -285,12 +285,21 @@ async function faceCalibrate() {
 (function () {
   const base = viewEmployee;
   viewEmployee = function (...a) {
-    const r = base.apply(this, a);
-    const me = API.me(); if (!me || FACE.mode() === "off" || FACE.refs(me).length >= 6) return r;
-    const n = app.querySelector(".narrow") || app; if (n.querySelector("#fcnote")) return r;
-    n.insertAdjacentHTML("afterbegin", `<div class="note" id="fcnote" style="margin-bottom:10px">Do your <b>face calibration</b> once so check-in recognises you with or without spectacles and in low light. <a href="#/profile">Open My profile →</a></div>`);
-    return r;
+    const r = base.apply(this, a); fcBanner(); return r;
   };
+  function fcBanner() {
+    const me = API.me(); if (!me || FACE.mode() === "off" || FACE.refs(me).length >= 6 || !/^#\/?$/.test(location.hash || "#/")) return;
+    const n = app.querySelector(".narrow") || app; if (n.querySelector("#fcnote")) return;
+    const none = FACE.refs(me).length < 6;
+    n.insertAdjacentHTML("afterbegin", none
+      ? `<div class="card" id="fcnote" style="border:2px solid #E2382B;background:#fff5f4;display:flex;gap:12px;align-items:center;padding:14px">
+          <div style="font-size:34px">🙂</div><div style="flex:1"><b style="color:#B3261E">Calibrate your face reading for attendance</b>
+          <div class="muted small">One time, about 30 seconds. After this, check-in recognises you with or without spectacles and in low light.</div></div>
+          <button class="btn red sm" id="fcnow">Calibrate now</button></div>`
+      : `<div class="note" id="fcnote" style="margin-bottom:10px">Finish your <b>face calibration</b> for better recognition. <a href="#/profile">Open My profile →</a></div>`);
+    const b = n.querySelector("#fcnow"); if (b) b.onclick = faceCalibrate;
+  }
+  setInterval(fcBanner, 1000);
 })();
 
 function appIconLink() { return (matchMedia("(display-mode: standalone)").matches || navigator.standalone) ? "" : `<a href="javascript:installHelp()" id="icb"><b>📲</b>App icon</a>`; }
