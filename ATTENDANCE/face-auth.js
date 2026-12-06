@@ -189,11 +189,32 @@ if (!API.me()) try { route(); } catch (e) {}
 /* ---------- Face calibration (My profile): reads the face in several looks once, so check-in / check-out
    recognise the person with or without spectacles, with untidy hair, at an angle or in low light ---------- */
 const CAL_STEPS = [
-  ["Look straight at the camera", false], ["Turn your head a little to the LEFT", false], ["Turn your head a little to the RIGHT", false],
-  ["Lift your chin a little", false], ["Lower your chin a little", false],
-  ["Now WITH spectacles (skip if you never wear them)", true], ["Now WITHOUT spectacles (skip if you always wear them)", true],
-  ["Move to a dimmer spot or turn away from the light", true]
+  ["Look straight at the camera", false, "•"], ["Slowly turn your head to the LEFT", false, "←"], ["Slowly turn your head to the RIGHT", false, "→"],
+  ["Tilt your head UP", false, "↑"], ["Tilt your head DOWN", false, "↓"],
+  ["Turn to the UPPER-LEFT", false, "↖"], ["Turn to the UPPER-RIGHT", false, "↗"],
+  ["Turn to the LOWER-LEFT", false, "↙"], ["Turn to the LOWER-RIGHT", false, "↘"],
+  ["Look straight again (move your head in a slow circle)", false, "⟳"],
+  ["Now WITH spectacles (skip if you never wear them)", true, "👓"], ["Now WITHOUT spectacles (skip if you always wear them)", true, "🙂"],
+  ["Move to a dimmer spot or turn away from the light", true, "🌙"]
 ];
+(function () {
+  const st = document.createElement("style");
+  st.textContent = `#fcal .oval{display:none}
+  #fcal .fring{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);width:min(78vw,52vh,360px);aspect-ratio:1;border-radius:50%;
+    box-shadow:0 0 0 200vmax rgba(0,0,0,.55);pointer-events:none}
+  #fcal .fring svg{position:absolute;inset:-14px;width:calc(100% + 28px);height:calc(100% + 28px)}
+  #fcal .fring .arw{position:absolute;inset:0;display:grid;place-items:center;font-size:64px;color:#fff;opacity:.9;text-shadow:0 2px 8px #000;transition:transform .3s}
+  #fcal .fring.go .arw{animation:fcp 1.2s ease-in-out infinite}
+  @keyframes fcp{50%{opacity:.35}}
+  #fcal .hint{top:calc(42% + min(39vw,26vh,180px) + 26px)!important;bottom:auto!important}`;
+  document.head.append(st);
+})();
+function ringSvg(done, cur) {
+  let t = ""; const N = 60;
+  for (let k = 0; k < N; k++) { const a = k / N * 2 * Math.PI - Math.PI / 2, x1 = 50 + 46 * Math.cos(a), y1 = 50 + 46 * Math.sin(a), x2 = 50 + 50 * Math.cos(a), y2 = 50 + 50 * Math.sin(a);
+    const on = k / N < done; t += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${on ? "#2ecc71" : "#ffffff66"}" stroke-width="${on ? 1.6 : 1}" stroke-linecap="round"/>`; }
+  return `<svg viewBox="0 0 100 100">${t}</svg>`;
+}
 async function faceCalibrate() {
   const me = API.me(); if (!me) return;
   if (!navigator.mediaDevices?.getUserMedia) return alert("This browser can't open the camera.");
@@ -201,7 +222,7 @@ async function faceCalibrate() {
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false }); }
   catch (e) { return alert(e.name === "NotAllowedError" ? "Camera permission denied. Allow the camera for this site and try again." : "Camera unavailable: " + e.message); }
   const box = document.createElement("div"); box.className = "cam"; box.id = "fcal";
-  box.innerHTML = `<video playsinline muted autoplay></video><div class="oval"></div>
+  box.innerHTML = `<video playsinline muted autoplay></video><div class="oval"></div><div class="fring go" id="fring"><div id="fsv"></div><div class="arw" id="farw">•</div></div>
     <div class="hint" style="font-size:1.05rem"><div id="fcs">Loading face reader…</div><div id="fcp" style="font-size:.85rem;opacity:.85;margin-top:6px"></div></div>
     <div class="bar"><div style="height:6px;background:#ffffff33;border-radius:9px;overflow:hidden;margin-bottom:12px"><i id="fcb" style="display:block;height:100%;width:0;background:#E2382B;transition:width .3s"></i></div>
     <div class="btns"><button class="btn ghost" id="fcx">Cancel</button><button class="btn ghost" id="fck" hidden>Skip this step</button></div></div>`;
@@ -214,9 +235,9 @@ async function faceCalibrate() {
   const got = [], per = 2, snap = () => FACE.canvasOf(v, v.videoWidth, v.videoHeight);
   let photo = null;
   for (let i = 0; i < CAL_STEPS.length && !stop; i++) {
-    const [txt, optional] = CAL_STEPS[i]; let skip = false, n = 0;
-    $("#fcs", box).textContent = `Step ${i + 1} of ${CAL_STEPS.length}: ${txt}`; $("#fck", box).hidden = !optional; $("#fck", box).onclick = () => { skip = true; };
-    const t0 = Date.now();
+    const [txt, optional, arw] = CAL_STEPS[i]; $("#farw", box).textContent = arw; let skip = false, n = 0;
+    $("#fcs", box).textContent = `Step ${i + 1} of ${CAL_STEPS.length}: ${txt}`; $("#fck", box).style.display = optional ? "" : "none"; $("#fck", box).onclick = () => { skip = true; };
+    $("#fsv", box).innerHTML = ringSvg(i / CAL_STEPS.length); const t0 = Date.now();
     while (!stop && !skip && n < per) {
       await new Promise(r => setTimeout(r, 450));
       try {
@@ -226,7 +247,7 @@ async function faceCalibrate() {
         got.push(d); n++; if (!photo) photo = c.toDataURL("image/jpeg", 0.7);
         $("#fcp", box).textContent = `✓ captured (${got.length})`;
       } catch (e) { $("#fcp", box).textContent = e.message; if (optional && Date.now() - t0 > 15000) skip = true; }
-      $("#fcb", box).style.width = Math.round(((i + n / per) / CAL_STEPS.length) * 100) + "%";
+      $("#fcb", box).style.width = Math.round(((i + n / per) / CAL_STEPS.length) * 100) + "%"; $("#fsv", box).innerHTML = ringSvg((i + n / per) / CAL_STEPS.length);
     }
   }
   if (stop) return;
