@@ -76,14 +76,14 @@ function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, ph
 function summarise(events, untilTs) {
   const ev = [...events].sort((a, b) => a.ts - b.ts);
   const ins = ev.filter(e => e.kind === "IN"), outs = ev.filter(e => e.kind === "OUT");
-  const s = { firstIn: ins[0]?.ts || null, lastOut: null, inside: 0, outside: 0, unknown: 0, exits: 0, exitTimes: [], entryTimes: [], gaps: 0, flags: 0 };
+  const s = { firstIn: ins[0]?.ts || null, lastOut: null, inside: 0, outside: 0, unknown: 0, gpsOff: 0, gpsOffList: [], exits: 0, exitTimes: [], entryTimes: [], gaps: 0, flags: 0 };
   s.worked = 0; let openIn = null;
   for (const e of ev) { if (e.kind === "IN" && openIn == null) openIn = e.ts; else if (e.kind === "OUT" && openIn != null) { s.worked += e.ts - openIn; openIn = null; } }
   if (openIn != null && untilTs) s.worked += untilTs - openIn;
   s.pairs = ins.length; s.outDuty = 0; s.outList = []; let lastO = null;
   for (const e of ev) { if (e.kind === "OUT") lastO = e.ts; else if (e.kind === "IN" && lastO != null) { s.outDuty += e.ts - lastO; s.outList.push([lastO, e.ts]); lastO = null; } }
   let state = null, t = null; // state: inside | outside | unknown | null (not checked in)
-  const add = to => { if (state && t != null) s[state] += to - t; t = to; };
+  const add = to => { if (state && t != null) { s[state] += to - t; if (state === "unknown" && s._gps) { s.gpsOff += to - t; } } t = to; };
   for (const e of ev) {
     if (e.flags?.length) s.flags++;
     switch (e.kind) {
@@ -91,13 +91,13 @@ function summarise(events, untilTs) {
       case "OUT": add(e.ts); state = null; s.lastOut = e.ts; break;
       case "EXIT": if (state) { add(e.ts); state = "outside"; } s.exits++; s.exitTimes.push(e.ts); break;
       case "ENTRY": if (state) { add(e.ts); state = "inside"; } s.entryTimes.push(e.ts); break;
-      case "GAP_START": if (state) { add(e.ts); s._before = state; state = "unknown"; } s.gaps++; break;
-      case "GAP_END": if (state === "unknown") { add(e.ts); state = e.state || s._before || "inside"; } break;
+      case "GAP_START": if (state) { add(e.ts); s._before = state; state = "unknown"; s._gps = e.cause === "gps"; if (s._gps) s.gpsOffList.push([e.ts, null]); } s.gaps++; break;
+      case "GAP_END": if (state === "unknown") { add(e.ts); if (s._gps && s.gpsOffList.length) s.gpsOffList.at(-1)[1] = e.ts; s._gps = false; state = e.state || s._before || "inside"; } break;
     }
   }
   const lastKind = [...ev].reverse().find(e => e.kind === "IN" || e.kind === "OUT")?.kind;
   if (state && untilTs) add(untilTs);
-  delete s._before;
+  delete s._before; delete s._gps;
   // attendance machine rule: every punch is recorded; the day = first punch to last punch.
   // While today's last punch is a check-in the person is still at work, so the day runs to now.
   const punches = ev.filter(e => e.kind === "IN" || e.kind === "OUT"), lastP = punches[punches.length - 1];
@@ -292,6 +292,17 @@ const API = {
     const evs = this.events(emp.id, lp.day), last = evs.at(-1);
     if (last?.kind === "GAP_START") return;
     this.db.events.push({ id: uid(), empId: emp.id, day: lp.day, kind: "GAP_START", ts: Date.now(), source: "geo", reason: "App closed or in background" });
+    LocalServer.save();
+  },
+
+  /* GPS / location switched off on the phone while checked in: recorded for information only, never changes attendance */
+  markGpsOff(reason) {
+    const emp = this.me(); if (!emp) return;
+    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || lp.day !== dayKey(Date.now())) return;
+    const evs = this.events(emp.id, lp.day), last = [...evs].reverse().find(e => ["IN", "ENTRY", "EXIT", "GAP_START", "GAP_END"].includes(e.kind));
+    if (last?.kind === "GAP_START") return;
+    this.db.events.push({ id: uid(), empId: emp.id, day: lp.day, kind: "GAP_START", ts: Date.now(), source: "geo", cause: "gps", reason });
+    LocalServer.notify("GAP", emp.id, `${emp.name}: ${reason} at ${tm(Date.now())}`);
     LocalServer.save();
   },
 

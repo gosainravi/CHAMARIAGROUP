@@ -65,13 +65,14 @@ const r1 = n => (Math.round(n * 10) / 10).toFixed(1);
 function detailedDay(e, d) {
   const today = dayKey(Date.now()), st = API.dayStatus(e, d);
   const r = dayRows(d).find(x => x.e.id === e.id), sh = shiftFor(e, d), off = sh === "OFF", hol = !!API.holiday(d);
-  const out = { status: "--", inT: "--", outT: "--", dur: "--", late: "--", early: "--", ot: "--", shift: off ? (e.shift || API.db.shifts[0]?.id || "WO") : sh?.id || "--", P: 0, A: 0, L: 0, mins: 0, lateM: 0, earlyM: 0, outside: "--", outM: 0 };
+  const out = { status: "--", inT: "--", outT: "--", dur: "--", late: "--", early: "--", ot: "--", shift: off ? (e.shift || API.db.shifts[0]?.id || "WO") : sh?.id || "--", P: 0, A: 0, L: 0, mins: 0, lateM: 0, earlyM: 0, outside: "--", outM: 0, gps: "--", gpsM: 0 };
   if (!st || d > today) return out;
   const present = st === "Present" && r?.s.firstIn;
   if (present) {
     const s = r.s, lastOut = s.lastOut && s.lastOut >= s.firstIn ? s.lastOut : null, span = lastOut ? (lastOut - s.firstIn) / 60000 : 0;
     out.inT = rptTime(s.firstIn); out.outT = rptTime(lastOut); out.dur = rptDur(span); out.mins = span;
     const om = Math.round((s.outside || 0) / 60000); if (om > 0) { out.outM = om; out.outside = rptDur(om); }
+    const gm = Math.round((s.gpsOff || 0) / 60000); if (gm > 0) { out.gpsM = gm; out.gps = rptDur(gm); }
     if (!off && !hol && sh) {
       const lateM = minOf(s.firstIn) - toMin(sh.start), earlyM = lastOut ? toMin(sh.end) - minOf(lastOut) : 0;
       if (lateM > 0) { out.late = rptDur(lateM); out.lateM = lateM; }
@@ -108,10 +109,10 @@ function detailedReport(from, to, emps) {
     {}, {},
     { cells: ["User", "Employee Code", "User Email", "Reporting Manager Email", "Employee Type", "Days", ...days.map(rptDate), "Total Late Coming (Month)", "Allowed Late Coming (Month)", "Final Late Coming (Month)", "Half Day Penalty (Days)"].map(B) }
   ];
-  const LINES = [["Status", "status"], ["InTime", "inT"], ["OutTime", "outT"], ["Duration", "dur"], ["Late By", "late"], ["Early By", "early"], ["OT", "ot"], ["Outside Office", "outside"], ["Shift", "shift"]];
+  const LINES = [["Status", "status"], ["InTime", "inT"], ["OutTime", "outT"], ["Duration", "dur"], ["Late By", "late"], ["Early By", "early"], ["OT", "ot"], ["Outside Office", "outside"], ["GPS Off", "gps"], ["Shift", "shift"]];
   for (const e of emps) {
     const per = days.map(d => detailedDay(e, d)), sum = k => per.reduce((s, x) => s + x[k], 0);
-    const summary = `Total Work Duration: ${r1(sum("mins") / 60)}) (Present: ${r1(sum("P"))}) (Absent: ${r1(sum("A"))}) (Late By Hrs: ${r1(sum("lateM") / 60)}) (Early Exit By Hrs: ${r1(sum("earlyM") / 60)}) (Leaves Taken: ${r1(sum("L"))}) (Outside Office Hrs: ${r1(sum("outM") / 60)})`;
+    const summary = `Total Work Duration: ${r1(sum("mins") / 60)}) (Present: ${r1(sum("P"))}) (Absent: ${r1(sum("A"))}) (Late By Hrs: ${r1(sum("lateM") / 60)}) (Early Exit By Hrs: ${r1(sum("earlyM") / 60)}) (Leaves Taken: ${r1(sum("L"))}) (Outside Office Hrs: ${r1(sum("outM") / 60)}) (GPS Off Hrs: ${r1(sum("gpsM") / 60)})`;
     // late coming: only for users with a late coming rule (directly or through a user group)
     const rule = typeof lateRuleOf === "function" ? lateRuleOf(e) : null;
     const byMonth = {}; per.forEach((x, i) => { const m = days[i].slice(0, 7); byMonth[m] = (byMonth[m] || 0) + x.lateM; });

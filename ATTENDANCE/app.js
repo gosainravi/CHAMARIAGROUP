@@ -79,6 +79,7 @@ function ensureGeo() {
     try { API.track(G.fix, G.prev); } catch (e) { console.warn(e); }
     ping();
   }, e => {
+    try { if (!document.hidden && (e.code === 1 || e.code === 2 || (e.code === 3 && (!G.lastTs || Date.now() - G.lastTs > 120000)))) API.markGpsOff(e.code === 1 ? "Location permission turned off" : e.code === 2 ? "GPS / location turned off" : "No GPS signal"); } catch (x) { console.warn(x); }
     if (e.code === 1) { G.err = "Location permission denied. Allow location for this site in your browser settings, then reload."; navigator.geolocation.clearWatch(G.watch); G.watch = null; }
     else if (!G.fix) G.err = "Still looking for GPS… make sure Location is turned on in your phone.";
     ping();
@@ -271,11 +272,11 @@ function adToday(p, day = dayKey(Date.now())) {
   <div class="filters"><div><label>Date</label><input type="date" id="fd" value="${day}"></div>
     <div><label>Department</label><select id="fdep"><option value="">All</option>${depts.map(d => `<option>${esc(d)}</option>`).join("")}</select></div>
     <div><label>Employee</label><input id="fq" placeholder="Name or ID"></div></div>
-  <div class="scroll"><table class="tbl"><thead><tr><th>Employee</th><th>Department</th><th>First check-in</th><th>Last check-out</th><th>Inside</th><th>Outside</th><th class="hide-m">Not tracked</th><th>Status</th></tr></thead><tbody id="tb"></tbody></table></div>`;
+  <div class="scroll"><table class="tbl"><thead><tr><th>Employee</th><th>Department</th><th>First check-in</th><th>Last check-out</th><th>Inside</th><th>Outside</th><th class="hide-m">Not tracked</th><th>GPS off</th><th>Status</th></tr></thead><tbody id="tb"></tbody></table></div>`;
   const fill = () => {
     const dep = $("#fdep").value, q = $("#fq").value.toLowerCase();
     const list = rows.filter(r => (!dep || r.e.dept === dep) && (!q || (r.e.name + r.e.id).toLowerCase().includes(q)));
-    $("#tb").innerHTML = list.map((r, i) => `<tr class="click" data-i="${rows.indexOf(r)}"><td><b>${esc(r.e.name)}</b> <span class="muted small">${esc(r.e.id)}</span></td><td>${esc(r.e.dept)}</td><td>${tm(r.s.firstIn)}</td><td>${tm(r.s.lastOut)}</td><td>${dur(r.s.inside)}</td><td>${dur(r.s.outside)}</td><td class="hide-m">${dur(r.s.unknown)}</td><td>${statusPill(r.s)}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">No employees match.</td></tr>`;
+    $("#tb").innerHTML = list.map((r, i) => `<tr class="click" data-i="${rows.indexOf(r)}"><td><b>${esc(r.e.name)}</b> <span class="muted small">${esc(r.e.id)}</span></td><td>${esc(r.e.dept)}</td><td>${tm(r.s.firstIn)}</td><td>${tm(r.s.lastOut)}</td><td>${dur(r.s.inside)}</td><td>${dur(r.s.outside)}</td><td class="hide-m">${dur(r.s.unknown)}</td><td>${r.s.gpsOff ? `<b style="color:#B3261E">${dur(r.s.gpsOff)}</b>` : "—"}</td><td>${statusPill(r.s)}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">No employees match.</td></tr>`;
   };
   fill(); $("#fdep").onchange = fill; $("#fq").oninput = fill;
   $("#fd").onchange = e => adToday(p, e.target.value);
@@ -296,7 +297,7 @@ function showDetail(r) {
     <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
       <div class="kv"><span>First in</span><b>${tm(r.s.firstIn)}</b></div><div class="kv"><span>Last out</span><b>${tm(r.s.lastOut)}</b></div>
       <div class="kv"><span>Inside</span><b>${dur(r.s.inside)}</b></div><div class="kv"><span>Outside</span><b>${dur(r.s.outside)}</b></div>
-      <div class="kv"><span>Not tracked</span><b>${dur(r.s.unknown)}</b></div><div class="kv"><span>In → out span</span><b>${dur(r.s.span)}</b></div><div class="kv"><span>Exits</span><b>${r.s.exits}</b></div></div>
+      <div class="kv"><span>Not tracked</span><b>${dur(r.s.unknown)}</b></div><div class="kv"><span>GPS off (info only)</span><b>${dur(r.s.gpsOff)}${r.s.gpsOffList.length ? ` · ${r.s.gpsOffList.map(([a, b]) => `${tm(a)}→${b ? tm(b) : "now"}`).join(", ")}` : ""}</b></div><div class="kv"><span>In → out span</span><b>${dur(r.s.span)}</b></div><div class="kv"><span>Exits</span><b>${r.s.exits}</b></div></div>
     <h3 style="margin-top:16px">Photos</h3><div class="photos">${ph.map(e => e.photo ? `<figure><img src="${e.photo}" alt=""><figcaption>${e.kind} ${tm(e.ts)} · ${e.dist} m · ±${e.accuracy} m</figcaption></figure>` : `<figure><figcaption>${e.kind} ${tm(e.ts)}: photo purged (demo storage full)</figcaption></figure>`).join("") || '<span class="muted">None</span>'}</div>
     <h3 style="margin-top:16px">Exit / re-entry history</h3>${timeline(r.evs)}
     <h3 style="margin-top:16px">Location history (${samples.length} samples)</h3>
@@ -408,7 +409,7 @@ function buildReport(type, from, to, dep, emp) {
   const isLate = r => r.s.firstIn && r.office && minOf(r.s.firstIn) > toMin(r.office.start) + CFG.lateGraceMin;
   const isEarly = r => r.s.lastOut && r.office && minOf(r.s.lastOut) < toMin(r.office.end) - CFG.earlyGraceMin;
   switch (type) {
-    case "daily": case "employee": return { title, head: [...H, "First in", "Last out", "Inside", "Outside", "Not tracked", "Exits", "Status", "Sources"], rows: all.map(r => [...base(r), tm(r.s.firstIn), tm(r.s.lastOut), dur(r.s.inside), dur(r.s.outside), dur(r.s.unknown), r.s.exits, r.s.status, [...new Set(r.evs.map(e => e.source))].join("+")]) };
+    case "daily": case "employee": return { title, head: [...H, "First in", "Last out", "Inside", "Outside", "Not tracked", "GPS off", "Exits", "Status", "Sources"], rows: all.map(r => [...base(r), tm(r.s.firstIn), tm(r.s.lastOut), dur(r.s.inside), dur(r.s.outside), dur(r.s.unknown), dur(r.s.gpsOff), r.s.exits, r.s.status, [...new Set(r.evs.map(e => e.source))].join("+")]) };
     case "monthly": return { title, head: ["Emp ID", "Name", "Department", "Days", "Present", "Absent", "Late", "Inside total", "Outside total"], rows: sumBy(r => r.e.id, all).map(x => { const e = API.db.employees.find(y => y.id === x.k); return [e.id, e.name, e.dept, x.days, x.present, x.days - x.present, x.late, dur(x.inside), dur(x.outside)]; }) };
     case "department": return { title, head: ["Department", "Employee-days", "Present", "Absent", "Late", "Inside total", "Outside total"], rows: sumBy(r => r.e.dept || "—", all).map(x => [x.k, x.days, x.present, x.days - x.present, x.late, dur(x.inside), dur(x.outside)]) };
     case "late": return { title, head: [...H, "Office start", "First in", "Late by"], rows: all.filter(isLate).map(r => [...base(r), r.office.start, tm(r.s.firstIn), dur((minOf(r.s.firstIn) - toMin(r.office.start)) * 60000)]) };
@@ -416,7 +417,7 @@ function buildReport(type, from, to, dep, emp) {
     case "presence": return { title, head: [...H, "Inside office", "In → out span"], rows: all.filter(r => r.s.firstIn).map(r => [...base(r), dur(r.s.inside), dur(r.s.span)]) };
     case "outside": return { title, head: [...H, "Outside time", "Exits", "Exit times", "Re-entry times"], rows: all.filter(r => r.s.exits).map(r => [...base(r), dur(r.s.outside), r.s.exits, r.s.exitTimes.map(tm).join(" "), r.s.entryTimes.map(tm).join(" ")]) };
     case "missing": { const today = dayKey(Date.now()); return { title, head: [...H, "Problem"], rows: all.filter(r => !r.s.firstIn || (r.day < today && r.s.status.startsWith("Checked in"))).map(r => [...base(r), r.s.firstIn ? "No check-out" : "No check-in"]) }; }
-    case "gps": return { title, head: [...H, "Time", "Exception"], rows: all.flatMap(r => [...r.evs.filter(e => e.flags?.length).map(e => [...base(r), tm(e.ts), e.flags.join("; ")]), ...r.evs.filter(e => e.kind === "GAP_START").map(e => [...base(r), tm(e.ts), "Tracking gap: " + (e.reason || "no location received")]), ...API.db.samples.filter(s => s.empId === r.e.id && s.day === r.day && s.flags?.length).map(s => [...base(r), tm(s.ts), s.flags.join("; ")])]) };
+    case "gps": return { title, head: [...H, "Time", "Exception"], rows: all.flatMap(r => [...r.evs.filter(e => e.flags?.length).map(e => [...base(r), tm(e.ts), e.flags.join("; ")]), ...r.evs.filter(e => e.kind === "GAP_START").map(e => [...base(r), tm(e.ts), (e.cause === "gps" ? "GPS off: " : "Tracking gap: ") + (e.reason || "no location received")]), ...API.db.samples.filter(s => s.empId === r.e.id && s.day === r.day && s.flags?.length).map(s => [...base(r), tm(s.ts), s.flags.join("; ")])]) };
   }
 }
 
