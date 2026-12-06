@@ -295,10 +295,10 @@ async function faceCalibrate() {
 
 /* ---------- Add the app icon to the phone's home screen ---------- */
 function installHelp() {
-  const ua = navigator.userAgent, ios = /iphone|ipad|ipod/i.test(ua), sam = /samsungbrowser/i.test(ua);
+  const ua = navigator.userAgent, inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|wv\)/i.test(ua), ios = /iphone|ipad|ipod/i.test(ua), sam = /samsungbrowser/i.test(ua);
   if (typeof installEvt !== "undefined" && installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; route(); }); return; }
   modal(`<h2>Add CG Attendance to your home screen</h2>
-    ${ios ? `<ol><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (square with an arrow ↑) at the bottom.</li><li>Scroll and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>`
+    ${inApp ? `<p><b>You opened this inside another app (WhatsApp etc.).</b> The icon can't be added from here.</p><ol><li>Tap ⋮ (or the share button) at the top.</li><li>Choose <b>Open in Chrome</b> / <b>Open in browser</b>${ios ? " (Safari)" : ""}.</li><li>There, tap <b>📲 App icon</b> again.</li></ol>` : ios ? `<ol><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (square with an arrow ↑) at the bottom.</li><li>Scroll and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>`
       : sam ? `<ol><li>Tap the menu <b>≡</b> at the bottom right.</li><li>Tap <b>Add page to</b> → <b>Home screen</b>.</li><li>Tap <b>Add</b>.</li></ol>`
       : `<ol><li>Tap the menu <b>⋮</b> at the top right of Chrome.</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Tap <b>Install</b> / <b>Add</b>.</li></ol>`}
     <p class="muted small">The red CG icon appears on your phone. Open attendance from that icon; you stay signed in.</p>
@@ -326,10 +326,10 @@ function installHelp() {
 (function () {
   const put = () => {
     if (matchMedia("(display-mode: standalone)").matches || navigator.standalone || !API.me()) return;
-    const sp = document.querySelector(".top .sp"); if (!sp || document.querySelector("#icl")) return;
-    document.querySelector("#inst")?.remove();
-    sp.insertAdjacentHTML("afterend", `<a href="javascript:void 0" id="icl" style="color:#fff;font-size:.82rem;font-weight:600;margin-right:10px;white-space:nowrap;text-decoration:underline">📲 App icon</a>`);
-    $("#icl").onclick = installHelp;
+    document.querySelector("#icl")?.remove(); document.querySelector("#inst")?.remove();
+    const bar = document.querySelector(".mc-bar"); if (!bar || bar.querySelector("#icb")) return;
+    bar.insertAdjacentHTML("beforeend", `<a href="javascript:void 0" id="icb"><b>📲</b>App icon</a>`);
+    bar.querySelector("#icb").onclick = installHelp;
   };
   setInterval(put, 1500); setTimeout(put, 300);
 })();
