@@ -264,6 +264,37 @@ async function faceCalibrate() {
     return r;
   };
 })();
+
+/* ---------- Add the app icon to the phone's home screen ---------- */
+function installHelp() {
+  const ua = navigator.userAgent, ios = /iphone|ipad|ipod/i.test(ua), sam = /samsungbrowser/i.test(ua);
+  if (typeof installEvt !== "undefined" && installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; route(); }); return; }
+  modal(`<h2>Add CG Attendance to your home screen</h2>
+    ${ios ? `<ol><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (square with an arrow ↑) at the bottom.</li><li>Scroll and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>`
+      : sam ? `<ol><li>Tap the menu <b>≡</b> at the bottom right.</li><li>Tap <b>Add page to</b> → <b>Home screen</b>.</li><li>Tap <b>Add</b>.</li></ol>`
+      : `<ol><li>Tap the menu <b>⋮</b> at the top right of Chrome.</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Tap <b>Install</b> / <b>Add</b>.</li></ol>`}
+    <p class="muted small">The red CG icon appears on your phone. Open attendance from that icon; you stay signed in.</p>
+    <div class="row" style="margin-top:12px"><button class="btn red" data-close>OK</button></div>`);
+}
+(function () {
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const card = () => {
+    if (standalone() || !API.me() || !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) return;
+    if (+localStorage.getItem("cg-inst-later") > Date.now()) return;
+    if (!/^#\/(console)?$/.test(location.hash || "#/") ) return;
+    const host = app.querySelector(".narrow") || app; if (host.querySelector("#instcard")) return;
+    host.insertAdjacentHTML("afterbegin", `<div class="card" id="instcard" style="display:flex;gap:12px;align-items:center;padding:14px">
+      <img src="icon-192.png" alt="" style="width:46px;height:46px;border-radius:12px;flex:none">
+      <div style="flex:1;min-width:0"><b>Add app icon to your phone</b><div class="muted small">Open attendance in one tap from your home screen.</div></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><button class="btn red sm" id="instgo">Add</button><button class="btn ghost sm" id="instno">Later</button></div></div>`);
+    $("#instgo").onclick = installHelp;
+    $("#instno").onclick = () => { localStorage.setItem("cg-inst-later", Date.now() + 7 * 864e5); $("#instcard")?.remove(); };
+  };
+  new MutationObserver(() => card()).observe(app, { childList: true });
+  addEventListener("beforeinstallprompt", () => setTimeout(card, 50));
+  addEventListener("appinstalled", () => $("#instcard")?.remove());
+  setTimeout(card, 500);
+})();
 try { route(); } catch (e) {}
 
 /* Camera screen: buttons lifted clear of the phone's bottom edge / app bar, and a live face check —
