@@ -331,6 +331,21 @@ function installHelp() {
   };
   setInterval(put, 1500); setTimeout(put, 300);
 })();
+/* auto popup: as soon as the link opens on a phone, offer to install the app icon (once per visit) */
+(function () {
+  const ask = () => {
+    if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) return;
+    if (!API.me() || sessionStorage.getItem("cg-inst-asked") || document.querySelector(".modal, .cam")) return;
+    sessionStorage.setItem("cg-inst-asked", "1");
+    const m = modal(`<div style="text-align:center"><img src="icon-192.png" alt="" style="width:72px;height:72px;border-radius:18px">
+      <h2 style="margin:10px 0 4px">Install CG Attendance on this phone</h2>
+      <p class="muted small">Add the app icon to your home screen once. After that, open attendance directly from the icon — no link needed.</p>
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:14px"><button class="btn ghost" data-close>Not now</button><button class="btn red" id="autoinst">📲 Install</button></div></div>`);
+    const b = document.querySelector("#autoinst"); if (b) b.onclick = () => { m.remove(); installHelp(); };
+  };
+  setTimeout(ask, 2500);
+  addEventListener("hashchange", () => setTimeout(ask, 800));
+})();
 try { route(); } catch (e) {}
 
 /* Camera screen: buttons lifted clear of the phone's bottom edge / app bar, and a live face check —

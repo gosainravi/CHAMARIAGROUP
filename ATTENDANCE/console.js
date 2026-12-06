@@ -161,7 +161,7 @@ EF.push(["SLQ", "Sick leave / year"], ["CLQ", "Casual leave / year"], ["ELQ", "E
 
 /* ---------- Install as an app (PWA) ---------- */
 let installEvt = null;
-addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; showInstall(); });
+addEventListener("beforeinstallprompt", e => { installEvt = e; showInstall(); });
 function showInstall() {
   if (matchMedia("(display-mode: standalone)").matches || navigator.standalone || $("#inst")) return;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
