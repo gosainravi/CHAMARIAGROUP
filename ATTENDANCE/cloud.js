@@ -55,7 +55,7 @@ function start() {
     }
     // full mobile numbers live in admin-only contacts/{empId}; the public employee record has only hash + last 4
     db.employees.forEach(e => { if (/^\d{10}$/.test(e.mobile || "")) out.set(`contacts/${e.id}`, { empId: e.id, mobile: e.mobile }); });
-    db.employees.forEach(e => { if (e.device && e.acc_single !== "0") out.set(`bindings/${e.id}`, { uid: e.device, at: e.deviceAt || Date.now() }); });
+    db.employees.forEach(e => { if (e.device) out.set(`bindings/${e.id}`, multiPhone(e) ? { uid: e.device, multi: true, uids: [...new Set([e.device, ...(e.devices || [])])], at: e.deviceAt || Date.now() } : { uid: e.device, at: e.deviceAt || Date.now() }); });
     return out;
   }
   const mayWrite = (path, obj) => {
@@ -182,7 +182,8 @@ function start() {
   API.verifyOtp = function (m, c) {
     const mob = String(m).replace(/\D/g, "").slice(-10), e = D().employees.find(x => x.mobile === mob);
     const b = e && S.bindings[e.id];
-    if (e && b && b.uid !== S.uid && e.acc_single !== "0") {
+    if (e && b && b.uid !== S.uid && multiPhone(e) && !(b.uids || []).includes(S.uid)) { e.devices = [...new Set([...(e.devices || []), S.uid])].slice(-5); }   // multi-phone user: add this phone
+    if (e && b && b.uid !== S.uid && !multiPhone(e)) {
       LocalServer.audit(e.id, "login-blocked", "other phone"); LocalServer.notify("SPOOF", e.id, `${e.name}: sign-in attempt from a different phone was blocked`);
       S.empId = e.id; flush().catch(() => {}); S.empId = null;
       throw new Error("This account is linked to another phone. Only the registered phone can sign in. Ask Admin to reset your phone if you changed it.");
@@ -263,7 +264,7 @@ function start() {
       S.empId = me.id;
       const adm = await getDoc(ref(`adminSessions/${u.uid}`)).catch(() => null);
       if (adm?.exists()) { S.admin = true; await adminSubs(); seedServer(); importSoon(null); flush().catch(() => {}); }
-      else if (S.bindings[me.id]?.uid === u.uid || me.acc_single === "0") { await empSubs(me.id); importSoon(me.id); }
+      else if (S.bindings[me.id]?.uid === u.uid || (S.bindings[me.id]?.uids || []).includes(u.uid)) { await empSubs(me.id); importSoon(me.id); }
       else { API.session = null; sessionStorage.removeItem(KEY + "-s"); S.empId = null; }
     }
     if (typeof syncTeamTab === "function") syncTeamTab();

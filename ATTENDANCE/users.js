@@ -261,10 +261,12 @@ function adUser(p) {
   ({ details: () => { t.innerHTML = userForm(e, false) + phoneFace(e); bindUserForm(t, e, false); bindPhoneFace(t, e); }, logs: () => userLogs(t, e), creds: () => userCreds(t, e), permissions: () => userPerms(t, e), leave: () => userLeave(t, e) })[tab]();
 }
 const phoneFace = e => `<div class="card"><h3 style="margin-top:0">Registered phone and face</h3><div class="row" style="gap:24px">
-  <div>Phone: ${e.device ? `<span class="pill ok" title="${esc(e.deviceInfo)}">Linked</span> <button class="btn ghost sm" id="rdv">Reset phone</button>` : '<span class="pill grey">None yet</span>'}</div>
+  <div>Phone: ${e.device ? `<span class="pill ok" title="${esc(e.deviceInfo)}">Linked</span> <button class="btn ghost sm" id="rdv">Refresh binding</button>` : '<span class="pill grey">None yet</span>'}${(e.devices || []).length && multiPhone(e) ? ` <span class="muted small">+${e.devices.length} more phone(s)</span>` : ""}</div>
+  <div>Phone login: <select id="pmode" style="width:auto;display:inline-block;padding:6px 8px"><option value="1">One phone only</option><option value="0" ${multiPhone(e) ? "selected" : ""}>Multiple phones (up to 5)</option></select></div>
   <div>Face: ${e.face ? `${e.facePhoto ? `<img src="${e.facePhoto}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;vertical-align:middle">` : ""} <span class="pill ok">Registered</span> <button class="btn ghost sm" id="rfc">Reset face</button>` : '<span class="pill grey">Registered at first check-in</span>'}</div></div></div>`;
 function bindPhoneFace(t, e) {
-  $("#rdv", t)?.addEventListener("click", () => { if (confirm("Unlink this user's phone? Their next sign-in links the new phone.")) { API.resetDevice(e.id); route(); } });
+  $("#rdv", t)?.addEventListener("click", () => { if (confirm("Unlink this user's phone(s)? Their next sign-in links the new phone.")) { API.resetDevice(e.id); route(); } });
+  $("#pmode", t)?.addEventListener("change", ev => { API.requireAdmin(); const x = API.db.employees.find(y => y.id === e.id); x.acc_single = ev.target.value; if (!multiPhone(x)) delete x.devices; LocalServer.audit(API.me().id, "phone-mode", x.id + ":" + (multiPhone(x) ? "multi" : "single")); LocalServer.save(); alert(multiPhone(x) ? "This user can now sign in on up to 5 phones." : "This user can sign in only on the linked phone."); });
   $("#rfc", t)?.addEventListener("click", () => { if (confirm("Clear the registered face? Their next check-in photo becomes the new registered face.")) { API.resetFace(e.id); route(); } });
 }
 function userLogs(t, e) {

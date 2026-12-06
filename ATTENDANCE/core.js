@@ -73,6 +73,8 @@ function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, ph
 
 /* ---------- Day summary from the event stream ---------- */
 // events: [{kind:"IN"|"OUT"|"EXIT"|"ENTRY"|"GAP_START"|"GAP_END", ts}]
+/* phone login: multiple phones unless Admin set this user to one phone (company default: multiple) */
+function multiPhone(e) { return !!e && (e.acc_single === "0" || (e.acc_single !== "1" && API?.db?.settings?.multiPhone !== false)); }
 function summarise(events, untilTs) {
   const ev = [...events].sort((a, b) => a.ts - b.ts);
   const ins = ev.filter(e => e.kind === "IN"), outs = ev.filter(e => e.kind === "OUT");
@@ -196,7 +198,8 @@ const API = {
     const emp = this.db.employees.find(e => e.mobile === m);
     // one phone per employee: bind on first sign-in, refuse any other phone until Admin resets it
     const dev = deviceId();
-    if (emp.device && emp.device !== dev) {
+    if (emp.device && emp.device !== dev && multiPhone(emp)) emp.devices = [...new Set([...(emp.devices || []), dev])].slice(-5);
+    if (emp.device && emp.device !== dev && !multiPhone(emp)) {
       LocalServer.audit(emp.id, "login-blocked", "other phone"); LocalServer.notify("SPOOF", emp.id, `${emp.name}: sign-in attempt from a different phone was blocked`); LocalServer.save();
       throw new Error("This account is linked to another phone. Only the registered phone can sign in. Ask Admin to reset your phone if you changed it.");
     }
@@ -329,7 +332,7 @@ const API = {
     if (i >= 0) this.db.offices[i] = o; else this.db.offices.push(o);
     LocalServer.audit(this.me().id, "office-save", o.id); LocalServer.save();
   },
-  resetDevice(id) { this.requireAdmin(); const e = this.db.employees.find(x => x.id === id); delete e.device; delete e.deviceInfo; LocalServer.audit(this.me().id, "device-reset", id); LocalServer.save(); },
+  resetDevice(id) { this.requireAdmin(); const e = this.db.employees.find(x => x.id === id); delete e.device; delete e.deviceInfo; delete e.devices; LocalServer.audit(this.me().id, "device-reset", id); LocalServer.save(); },
   resetFace(id) { this.requireAdmin(); const e = this.db.employees.find(x => x.id === id); delete e.face; delete e.facePhoto; LocalServer.audit(this.me().id, "face-reset", id); LocalServer.save(); },
   saveSettings(s) { this.requireAdmin(); this.db.settings = s; LocalServer.save(); },
 
