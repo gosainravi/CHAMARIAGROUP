@@ -44,7 +44,7 @@ function accessRows() {
 }
 function adAccessHistory(p) {
   const cols = [["name", "Name"], ["date", "Date"], ["empId", "ID"], ["access", "Access type"], ["event", "Event type"], ["dir", "Direction"], ["door", "Door"], ["photo", "Photos"], ["type", "Employee type"]];
-  p.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:12px"><div class="row"><select id="ahs" style="width:auto"><option value="">All sites</option>${API.db.offices.map(o => `<option value="${o.id}" ${o.id === AH.site ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select><span class="pill ok">● Live</span></div><button class="btn ghost sm" id="ahcsv">Download</button></div>
+  p.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:12px"><div class="row"><select id="ahs" style="width:auto"><option value="">All sites</option>${API.db.offices.map(o => `<option value="${o.id}" ${o.id === AH.site ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select><span class="pill ok">● Live</span></div><button class="btn ghost sm" id="ahref" title="Reload the latest entries">⟳ Refresh</button> <button class="btn ghost sm" id="ahcsv">Download</button></div>
     <div class="card scroll"><table class="tbl utbl"><thead><tr>${cols.map(c => `<th>${c[1]}</th>`).join("")}</tr><tr class="flt">${cols.map(([k, l]) => k === "photo" ? "<th></th>" : `<th><input data-f="${k}" placeholder="${l}" value="${esc(AH.f[k] || "")}"></th>`).join("")}</tr></thead><tbody id="ahb"></tbody></table><p class="muted small" id="ahn"></p></div>`;
   const list = () => accessRows().map(r => ({ ...r, date: new Date(r.ts).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "medium" }) }))
     .filter(r => (!AH.site || r.site === AH.site) && cols.every(([k]) => !AH.f[k] || String(r[k] || "").toLowerCase().includes(AH.f[k].toLowerCase())));
@@ -56,6 +56,7 @@ function adAccessHistory(p) {
   draw(); live(() => document.activeElement?.dataset?.f || draw());
   $("#ahs").onchange = e => { AH.site = e.target.value; draw(); };
   p.querySelectorAll("[data-f]").forEach(i => i.oninput = () => { AH.f[i.dataset.f] = i.value; draw(); });
+  $("#ahref").onclick = () => { const b = $("#ahref"); b.disabled = true; b.textContent = "Refreshing…"; setTimeout(() => adAccessHistory(p), 400); };
   $("#ahcsv").onclick = () => download(`Access history ${dayKey(Date.now())}.csv`, csvOf([cols.filter(c => c[0] !== "photo").map(c => c[1]), ...list().map(r => cols.filter(c => c[0] !== "photo").map(([k]) => r[k]))]), "text/csv");
 }
 

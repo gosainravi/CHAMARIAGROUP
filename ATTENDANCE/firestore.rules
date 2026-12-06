@@ -13,7 +13,9 @@ service cloud.firestore {
     }
     function mine(empId) {
       return attSigned() && exists(attDoc('bindings', empId))
-        && get(attDoc('bindings', empId)).data.uid == request.auth.uid;
+        && (get(attDoc('bindings', empId)).data.uid == request.auth.uid
+            || (get(attDoc('bindings', empId)).data.get('multi', false) == true
+                && request.auth.uid in get(attDoc('bindings', empId)).data.get('uids', [])));
     }
     function insideOffice(d) {
       let o = get(attDoc('offices', d.office)).data;
@@ -52,7 +54,13 @@ service cloud.firestore {
     match /att/main/bindings/{empId} {
       allow create: if attSigned() && request.resource.data.uid == request.auth.uid
         && exists(attDoc('employees', empId));
-      allow update: if mine(empId) && request.resource.data.uid == request.auth.uid;
+      allow update: if mine(empId) && request.resource.data.uid == resource.data.uid;
+      // multi-phone user (set by Admin): a new phone may add only itself, up to 5 phones
+      allow update: if attSigned() && resource.data.get('multi', false) == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uids', 'at'])
+        && request.resource.data.uids.hasAll(resource.data.get('uids', []))
+        && request.auth.uid in request.resource.data.uids
+        && request.resource.data.uids.size() <= 6;
       allow delete, create, update: if attAdmin();
     }
 
@@ -60,7 +68,7 @@ service cloud.firestore {
     match /att/main/employees/{empId} {
       allow update: if mine(empId)
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['device', 'deviceInfo', 'deviceAt', 'face', 'facePhoto', 'faceAt', 'photo', 'lastSeen', 'mobileHash', 'mobileLast4']);
+             .hasOnly(['device', 'devices', 'deviceInfo', 'deviceAt', 'face', 'facePhoto', 'faceAt', 'photo', 'lastSeen', 'mobileHash', 'mobileLast4']);
     }
 
     // full mobile number: Admin only (read/write via the generic block above); an employee may store
