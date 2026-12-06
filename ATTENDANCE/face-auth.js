@@ -355,6 +355,15 @@ function installHelp() {
   setTimeout(ask, 2500);
   addEventListener("hashchange", () => setTimeout(ask, 800));
 })();
+/* keep the top tab strip where the user slid it: the page redraws on every GPS update, which reset it */
+(function () {
+  let x = 0, at = "";
+  document.addEventListener("scroll", e => { if (e.target.matches?.("nav.tabs")) { x = e.target.scrollLeft; at = location.hash; } }, true);
+  const fix = () => { const n = document.querySelector("nav.tabs"); if (n && at === location.hash && x && Math.abs(n.scrollLeft - x) > 2) n.scrollLeft = x; };
+  new MutationObserver(() => { requestAnimationFrame(fix); setTimeout(fix, 120); }).observe(app, { childList: true, subtree: true });
+  let last = null; setInterval(() => { const n = document.querySelector("nav.tabs"); if (n && n === last && n.clientWidth) { x = n.scrollLeft; at = location.hash; } last = n; }, 250);
+  addEventListener("hashchange", () => { x = 0; });
+})();
 try { route(); } catch (e) {}
 
 /* Camera screen: buttons lifted clear of the phone's bottom edge / app bar, and a live face check —
