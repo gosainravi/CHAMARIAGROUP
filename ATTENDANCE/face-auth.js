@@ -55,7 +55,7 @@ function askOwnPwd(emp, forced) {
       <form id="pwl"><label for="pmob">Mobile number</label><input id="pmob" inputmode="numeric" autocomplete="username" placeholder="98XXXXXXXX" maxlength="20" required>
       <label for="ppw">Password</label><input id="ppw" type="password" autocomplete="current-password" required><div id="plm"></div>
       <button class="btn red block" style="margin-top:12px">Sign in</button></form>
-      <p class="small muted" style="margin:10px 0 0">First time? Use the company password given by HR, then create your own.</p>`;
+      <p class="small muted" style="margin:10px 0 0">Use the company password given by HR.</p>`;
     const first = app.querySelector(".card"); first ? first.before(card) : app.prepend(card);
     // the OTP form stays available below as "Sign in with OTP"
     const otpCard = card.nextElementSibling; if (otpCard?.querySelector("#f1")) { const h = otpCard.querySelector("h1"); if (h) h.outerHTML = "<h2>Sign in with OTP</h2>"; }
@@ -69,7 +69,7 @@ function askOwnPwd(emp, forced) {
         const own = !!pwdBook()[emp.id];
         const code = API.requestOtp(mob); const r = API.verifyOtp(mob, code); if (r && r.then) await r;   // same phone-binding checks as the OTP sign-in
         sessionStorage.removeItem("cg-pw-tries"); LocalServer.audit(emp.id, "login", own ? "password" : "default password");
-        location.hash = "#/"; route(); if (!own) setTimeout(() => askOwnPwd(emp, true), 500);
+        location.hash = "#/"; route();
       } catch (err) { msg.innerHTML = `<div class="err">${esc(err.message)}</div>`; }
     };
   };
