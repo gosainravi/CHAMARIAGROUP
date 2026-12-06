@@ -12,7 +12,7 @@ let cleanup = [];
 function route() {
   cleanup.forEach(f => f()); cleanup = [];
   const me = API.me(), h = location.hash || "#/";
-  $("#who").innerHTML = me ? `${esc(me.name)}<br><a href="#/logout">Sign out</a>${isAdminRole(me.role) ? ` · <a href="${h.startsWith("#/admin") ? "#/" : "#/admin"}">${h.startsWith("#/admin") ? "My attendance" : "Admin"}</a>` : ""}` : "";
+  $("#who").innerHTML = me ? `${esc(me.name)}<br><a href="#/logout">Sign out</a> · <a href="javascript:installHelp()">📲 Install app</a>${isAdminRole(me.role) ? ` · <a href="${h.startsWith("#/admin") ? "#/" : "#/admin"}">${h.startsWith("#/admin") ? "My attendance" : "Admin"}</a>` : ""}` : "";
   if (h === "#/logout") { API.logout(); location.hash = "#/"; return; }
   if (!me) return viewLogin();
   ensureGeo();
