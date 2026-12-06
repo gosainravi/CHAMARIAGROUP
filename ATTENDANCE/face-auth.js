@@ -63,7 +63,7 @@ function askOwnPwd(emp, forced) {
     $("#pwl").onsubmit = async e => {
       e.preventDefault(); const msg = $("#plm"); msg.innerHTML = "";
       if (tries >= 5) { msg.innerHTML = '<div class="err">Too many wrong attempts. Sign in with OTP below, or ask Admin.</div>'; return; }
-      const mob = $("#pmob").value.replace(/\D/g, "").slice(-10), emp = API.db.employees.find(x => x.mobile === mob);
+      const mob = $("#pmob").value.replace(/\D/g, "").slice(-10), mh = mob.length === 10 ? sha256("cg-att:" + mob) : "", emp = API.db.employees.find(x => x.mobile === mob || (mh && x.mobileHash === mh));
       if (!emp || emp.status !== "Active" || !(await checkPwd(emp, $("#ppw").value))) { tries++; sessionStorage.setItem("cg-pw-tries", tries); msg.innerHTML = `<div class="err">Wrong mobile number or password (${5 - tries} tries left).</div>`; return; }
       try {
         const own = !!pwdBook()[emp.id];
@@ -145,3 +145,4 @@ const FACE = {
   addEventListener("hashchange", () => { if (API.me() && FACE.mode() !== "off" && (location.hash === "#/" || location.hash === "")) loadFace().catch(() => {}); });
   if (API.me() && FACE.mode() !== "off") setTimeout(() => loadFace().catch(() => {}), 1500);
 })();
+if (!API.me()) try { route(); } catch (e) {}
