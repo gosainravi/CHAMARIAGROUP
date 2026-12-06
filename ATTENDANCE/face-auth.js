@@ -273,6 +273,13 @@ async function faceCalibrate() {
       <button class="btn red block" id="fcgo">${n ? "Calibrate again" : "Start face calibration"}</button>`;
     const nar = app.querySelector(".narrow"); (nar || app).append(card);
     $("#fcgo").onclick = faceCalibrate;
+    if (!(matchMedia("(display-mode: standalone)").matches || navigator.standalone)) {
+      const ic = document.createElement("div"); ic.className = "card";
+      ic.innerHTML = `<div style="display:flex;gap:12px;align-items:center"><img src="icon-192.png" alt="" style="width:46px;height:46px;border-radius:12px">
+        <div style="flex:1"><h2 style="margin:0">App icon on phone</h2><div class="muted small">Put the CG Attendance icon on your home screen.</div></div></div>
+        <button class="btn red block" id="icgo" style="margin-top:10px">📲 Add app icon to home screen</button>`;
+      (nar || app).append(ic); $("#icgo").onclick = installHelp;
+    }
   };
 })();
 (function () {
@@ -315,6 +322,16 @@ function installHelp() {
   addEventListener("beforeinstallprompt", () => setTimeout(card, 50));
   addEventListener("appinstalled", () => $("#instcard")?.remove());
   setTimeout(card, 500);
+})();
+(function () {
+  const put = () => {
+    if (matchMedia("(display-mode: standalone)").matches || navigator.standalone || !API.me()) return;
+    const sp = document.querySelector(".top .sp"); if (!sp || document.querySelector("#icl")) return;
+    document.querySelector("#inst")?.remove();
+    sp.insertAdjacentHTML("afterend", `<a href="javascript:void 0" id="icl" style="color:#fff;font-size:.82rem;font-weight:600;margin-right:10px;white-space:nowrap;text-decoration:underline">📲 App icon</a>`);
+    $("#icl").onclick = installHelp;
+  };
+  setInterval(put, 1500); setTimeout(put, 300);
 })();
 try { route(); } catch (e) {}
 
