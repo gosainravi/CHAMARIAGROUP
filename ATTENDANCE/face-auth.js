@@ -52,7 +52,7 @@ function askOwnPwd(emp, forced) {
     if (typeof CLOUD !== "undefined" && CLOUD && !window.cloudReady) return;
     const card = document.createElement("div"); card.className = "card";
     card.innerHTML = `<h1>Sign in</h1><p class="muted">Mobile number and password. You stay signed in on this phone.</p>
-      <form id="pwl"><label for="pmob">Mobile number</label><input id="pmob" inputmode="numeric" autocomplete="username" placeholder="98XXXXXXXX" maxlength="20" required>
+      <form id="pwl"><label for="pmob">Mobile number</label><input id="pmob" type="tel" inputmode="numeric" autocomplete="username" placeholder="98XXXXXXXX" maxlength="13" oninput="this.value=this.value.replace(/[^0-9+]/g,'')" required>
       <label for="ppw">Password</label><input id="ppw" type="password" autocomplete="current-password" required><div id="plm"></div>
       <button class="btn red block" style="margin-top:12px">Sign in</button></form>
       <p class="small muted" style="margin:10px 0 0">Use the company password given by HR.</p>`;

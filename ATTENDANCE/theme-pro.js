@@ -129,7 +129,7 @@ viewConsole = function () {
   document.head.insertAdjacentHTML("beforeend", `<style id="theme-mobile">
 @media (max-width:760px){
  html,body{font-size:15.5px}body{line-height:1.45}
- html,body{overflow-x:clip;max-width:100%}
+ html,body{overflow-x:clip;max-width:100%} .card{min-width:0;max-width:100%;box-sizing:border-box;overflow-x:auto} .adm .main,.adm .main>*{min-width:0;max-width:100%} .setgrid{grid-template-columns:minmax(0,1fr)!important}
  .tbl{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}.scroll .tbl{display:table;max-width:none;overflow:visible}
  img,video,canvas,iframe{max-width:100%}
  body.mc-on{padding-bottom:calc(68px + env(safe-area-inset-bottom))}

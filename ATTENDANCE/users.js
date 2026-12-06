@@ -308,7 +308,7 @@ function userPerms(t, e) {
   };
 }
 function userLeave(t, e) {
-  const cyc = cycleOf(Date.now()), types = API.db.leaveTypes || [];
+  const cyc = cycleOf(dayKey(Date.now())), types = API.db.leaveTypes || [];
   const mine = (API.db.leaves || []).filter(l => l.empId === e.id).sort((a, b) => b.ts - a.ts);
   t.innerHTML = `<div class="card"><h3 style="margin-top:0">Leaves overview <small class="muted">(${cyc.label})</small></h3><table class="tbl"><thead><tr><th>Type</th><th>Assigned</th><th>Used</th><th>Balance</th></tr></thead><tbody>
     ${types.map(lt => { const q = API.quota(e, lt.code), u = API.leaveUsed(e.id, lt.code, cyc); return `<tr><td>${esc(lt.name)} (${esc(lt.code)})</td><td>${q}</td><td>${u}</td><td><b>${q - u}</b></td></tr>`; }).join("")}</tbody></table></div>
