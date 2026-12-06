@@ -92,7 +92,7 @@ window.adEmployees = function (p) {
     && UCOLS.every(([k]) => !UF.f[k] || ucell(e, k).toLowerCase().includes(UF.f[k].toLowerCase())));
   p.innerHTML = `<div class="row" style="justify-content:flex-end;gap:8px;margin-bottom:12px">
       <select id="usite" style="width:auto"><option value="">All sites</option>${D.offices.map(o => `<option value="${o.id}" ${o.id === UF.site ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>
-      <button class="btn red" id="uadd">Add user</button></div>
+      <button class="btn ghost" id="urall">Reset all phones</button><button class="btn red" id="uadd">Add user</button></div>
     <div class="card"><div class="row" style="justify-content:space-between">
       <div class="row" style="gap:18px"><label class="rad"><input type="radio" name="ut" value="Active" ${UF.tab === "Active" ? "checked" : ""}> Active users</label><label class="rad"><input type="radio" name="ut" value="Inactive" ${UF.tab !== "Active" ? "checked" : ""}> Deactivated users</label></div>
       <div class="row"><span id="ubulk"></span><button class="btn ghost sm" id="ucsv">Download</button></div></div>
@@ -121,6 +121,11 @@ window.adEmployees = function (p) {
   $("#ub").onchange = e => { const c = e.target.closest("[data-s]"); if (c) { c.checked ? UF.sel.add(c.dataset.s) : UF.sel.delete(c.dataset.s); draw(); } };
   $("#uall").onchange = e => { list().forEach(u => e.target.checked ? UF.sel.add(u.id) : UF.sel.delete(u.id)); draw(); };
   $("#ucsv").onclick = () => download(`Users ${dayKey(Date.now())}.csv`, "﻿" + [UCOLS.map(c => c[1]), ...list().map(e => UCOLS.map(([k]) => ucell(e, k)))].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n"), "text/csv");
+  $("#urall").onclick = () => {
+    const L = D.employees.filter(e => e.device && e.id !== API.me()?.id); if (!L.length) return alert("No phones are linked.");
+    if (!confirm(`Unlink the phone of all ${L.length} users? Everyone signs in again once and their phone links fresh. Attendance data is not touched.`)) return;
+    L.forEach(e => { try { API.resetDevice(e.id); } catch (x) { console.warn(x); } }); alert(`Done: ${L.length} phones reset.`); route();
+  };
   $("#uadd").onclick = () => {
     const m = modal(`<h2>Add user</h2><div class="row" style="gap:12px;margin-top:14px"><button class="btn red" id="one">Add single user</button><button class="btn red" id="many">Add multiple users</button></div>`);
     $("#one", m).onclick = () => { m.remove(); location.hash = "#/admin/user/new"; };
