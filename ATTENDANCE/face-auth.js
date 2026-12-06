@@ -265,3 +265,40 @@ async function faceCalibrate() {
   };
 })();
 try { route(); } catch (e) {}
+
+/* Camera screen: buttons lifted clear of the phone's bottom edge / app bar, and a live face check —
+   the CHECK IN / CHECK OUT button turns orange while the person in front of the camera is not the registered one */
+(function () {
+  document.head.insertAdjacentHTML("beforeend", `<style>
+  .cam{z-index:3000}body:has(.cam) .mc-bar{display:none!important}
+  .cam .bar{padding-bottom:calc(env(safe-area-inset-bottom) + 34px)!important;padding-top:40px}
+  @media (max-height:740px){.cam .bar{padding-bottom:calc(env(safe-area-inset-bottom) + 26px)!important}}
+  .cam.face-no .bar .btn[data-a="c"]{background:#F59E0B!important;opacity:1}
+  .cam .ftxt{display:block;font-size:.78rem;font-weight:700;margin-top:3px}
+  .cam.face-ok .ftxt{color:#DCFCE7}.cam.face-no .ftxt{color:#fff}</style>`);
+  const watch = box => {
+    const me = API.me(); if (!me || FACE.mode() === "off" || box.id !== "cam") return;
+    const refs = FACE.refs(me); if (!refs.length) return;          // first punch registers the face; nothing to compare yet
+    const v = box.querySelector("video"), btn = box.querySelector('[data-a="c"]'); if (!v || !btn) return;
+    const f = document.createElement("small"); f.className = "ftxt"; f.textContent = "Checking face…"; btn.append(f);
+    let alive = true, busy = false;
+    const loop = async () => {
+      if (!alive || !document.body.contains(box)) return;
+      if (!busy && v.videoWidth) {
+        busy = true;
+        try {
+          const w = Math.min(480, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
+          const d = await faceOf(FACE.canvasOf(v, w, h)), best = Math.min(...refs.map(r => faceDistance(r, d)));
+          const ok = best <= FACE.MATCH;
+          box.classList.toggle("face-ok", ok); box.classList.toggle("face-no", !ok);
+          f.textContent = ok ? "✓ Face matched" : "Face not matched · not the registered person";
+        } catch (e) { box.classList.remove("face-ok"); box.classList.add("face-no"); f.textContent = /No face/.test(e.message) ? "No face seen · look at the camera" : e.message.replace(/\.$/, ""); }
+        busy = false;
+      }
+      setTimeout(loop, 700);
+    };
+    loadFace().then(loop).catch(() => { f.textContent = ""; });
+    new MutationObserver((_, o) => { if (!document.body.contains(box)) { alive = false; o.disconnect(); } }).observe(document.body, { childList: true });
+  };
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1 && n.classList?.contains("cam")) watch(n); }))).observe(document.body, { childList: true });
+})();
