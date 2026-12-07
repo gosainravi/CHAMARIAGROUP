@@ -153,7 +153,7 @@ viewConsole = function () {
     if (!bar) { bar = document.createElement("nav"); bar.className = "mc-bar"; document.body.append(bar); }
     bar.hidden = false;
     const h = location.hash || "#/", on = k => (k === "c" ? /^#\/(console|mc|admin)/.test(h) : k === "p" ? h === "#/profile" : k === "o" ? h === "#/outduty" : !/^#\/(console|mc|admin|profile|outduty)/.test(h)) ? "on" : "";
-    const html = `<a href="#/" class="${on("h")}"><b>📍</b>Check in</a><a href="#/console" class="${on("c")}"><b>☰</b>Consoles</a><a href="#/outduty" class="${on("o")}"><b>🚗</b>Out duty</a><a href="#/profile" class="${on("p")}"><b>👤</b>Profile</a>${typeof appIconLink === "function" ? appIconLink() : ""}`;
+    const html = `<a href="#/" class="${on("h")}"><b>📍</b>Check in</a><a href="#/console" class="${on("c")}"><b>☰</b>Consoles</a><a href="#/outduty" class="${on("o")}"><b>🚗</b>OD / STL</a><a href="#/profile" class="${on("p")}"><b>👤</b>Profile</a>${typeof appIconLink === "function" ? appIconLink() : ""}`;
     if (bar.innerHTML !== html) bar.innerHTML = html;
   };
   addEventListener("hashchange", ensure); addEventListener("load", ensure); addEventListener("pageshow", ensure);

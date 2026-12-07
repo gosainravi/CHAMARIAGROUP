@@ -22,9 +22,9 @@ let MC_ROLE = null;
 
 const MC_MENU = {
   admin: [["▦", "Dashboard", "#/admin/dash"], ["⟲", "Access history", "#/admin/logs"], ["👥", "User management", "#/admin/employees"], ["🗓", "Attendance management", "#/admin/today"],
-    ["✉", "Leave management", "#/admin/leaves"], ["✎", "Regularisation", "#/admin/regs"], ["📊", "Reports", "#/admin/reports"], ["🚗", "Out duty report", "#/admin/outduty"], ["📱", "Device management", "#/admin/biometric"]],
+    ["✉", "Leave management", "#/admin/leaves"], ["✎", "Regularisation", "#/admin/regs"], ["📊", "Reports", "#/admin/reports"], ["🚗", "OD / STL report", "#/admin/outduty"], ["📱", "Device management", "#/admin/biometric"]],
   manager: [["▦", "Dashboard", "#/mc/dash"], ["⟲", "Access history", "#/mc/hist"], ["👥", "User management", "#/mc/users"], ["🗓", "Attendance management", "#/mc/att"], ["✉", "Leave management", "#/mc/leaves"]],
-  user: [["📍", "Check in / Check out", "#/"], ["⟲", "Access history", "#/hist"], ["🗓", "My attendance", "#/att"], ["✉", "My leaves", "#/leaves"], ["🚗", "Out duty", "#/outduty"], ["🎉", "My holidays", "#/holidays"], ["👤", "My profile", "#/profile"]]
+  user: [["📍", "Check in / Check out", "#/"], ["⟲", "Access history", "#/hist"], ["🗓", "My attendance", "#/att"], ["✉", "My leaves", "#/leaves"], ["🚗", "OD / STL", "#/outduty"], ["🎉", "My holidays", "#/holidays"], ["👤", "My profile", "#/profile"]]
 };
 
 function viewConsole() {
@@ -96,7 +96,7 @@ function viewMc(page) {
     let bar = $(".mc-bar");
     if (me && !bar) { document.body.insertAdjacentHTML("beforeend", `<nav class="mc-bar"></nav>`); bar = $(".mc-bar"); }
     if (bar) { bar.hidden = !me; if (me) { const on = k => (k === "c" ? /^#\/(console|mc|admin)/.test(h) : k === "p" ? h === "#/profile" : k === "o" ? h === "#/outduty" : !/^#\/(console|mc|admin|profile|outduty)/.test(h)) ? "on" : "";
-      bar.innerHTML = `<a href="#/" class="${on("h")}"><b>📍</b>Check in</a><a href="#/console" class="${on("c")}"><b>☰</b>Consoles</a><a href="#/outduty" class="${on("o")}"><b>🚗</b>Out duty</a><a href="#/profile" class="${on("p")}"><b>👤</b>Profile</a>${typeof appIconLink === "function" ? appIconLink() : ""}`; } }
+      bar.innerHTML = `<a href="#/" class="${on("h")}"><b>📍</b>Check in</a><a href="#/console" class="${on("c")}"><b>☰</b>Consoles</a><a href="#/outduty" class="${on("o")}"><b>🚗</b>OD / STL</a><a href="#/profile" class="${on("p")}"><b>👤</b>Profile</a>${typeof appIconLink === "function" ? appIconLink() : ""}`; } }
     if (me && h === "#/console") { cleanup.forEach(f => f()); cleanup = []; ensureGeo(); return viewConsole(); }
     if (me && h.startsWith("#/mc/")) { cleanup.forEach(f => f()); cleanup = []; ensureGeo(); return viewMc(h.split("/")[2] || "dash"); }
     return base();

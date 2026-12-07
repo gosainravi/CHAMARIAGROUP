@@ -4,18 +4,20 @@
 "use strict";
 
 const ods = () => (API.db.outduty ||= []);
+const OD_TYPES = { OD: "Out duty", STL: "Short leave" }, odType = o => o.kind === "STL" ? "STL" : "OD";
 const odPill = s => `<span class="pill ${s === "Approved" ? "ok" : s === "Rejected" ? "bad" : s === "Cancelled" ? "grey" : "warn"}">${s === "Approved" ? "Authorised" : s}</span>`;
 
-API.applyOutDuty = function ({ day, fromT, toT, location, purpose }) {
+API.applyOutDuty = function ({ kind, day, fromT, toT, location, purpose }) {
+  kind = kind === "STL" ? "STL" : "OD";
   const me = API.me(); if (!me) throw new Error("Sign in first.");
   if (!day) throw new Error("Choose the date.");
   if (!fromT || !toT || toT <= fromT) throw new Error("Give a valid time from and time to.");
-  if (!String(location || "").trim()) throw new Error("Write the location.");
-  if (!String(purpose || "").trim()) throw new Error("Write the purpose.");
+  if (kind === "OD" && !String(location || "").trim()) throw new Error("Write the location.");
+  if (!String(purpose || "").trim()) throw new Error(kind === "OD" ? "Write the purpose." : "Write the reason.");
   if (ods().some(o => o.empId === me.id && o.day === day && !["Rejected", "Cancelled"].includes(o.status) && !(toT <= o.fromT || fromT >= o.toT)))
-    throw new Error("You already reported out duty for this time.");
-  ods().push({ id: uid(), empId: me.id, day, fromT, toT, location: String(location).trim().slice(0, 200), purpose: String(purpose).trim().slice(0, 300), status: "Pending", ts: Date.now() });
-  LocalServer.notify("OUTDUTY", me.id, `${me.name} reported out duty on ${day} ${fromT}–${toT}`); LocalServer.save();
+    throw new Error("You already have an OD / short leave for this time.");
+  ods().push({ id: uid(), empId: me.id, kind, day, fromT, toT, location: String(location || "").trim().slice(0, 200), purpose: String(purpose).trim().slice(0, 300), status: "Pending", ts: Date.now() });
+  LocalServer.notify("OUTDUTY", me.id, `${me.name} applied ${OD_TYPES[kind]} on ${day} ${fromT}–${toT}`); LocalServer.save();
 };
 API.decideOutDuty = function (id, status) {
   const o = ods().find(x => x.id === id), me = API.me(); if (!o || o.status !== "Pending") return;
@@ -30,15 +32,18 @@ function viewOutDuty() {
   const me = API.me(), today = dayKey(Date.now());
   const mine = ods().filter(o => o.empId === me.id).sort((a, b) => b.day.localeCompare(a.day) || b.ts - a.ts).slice(0, 30);
   app.innerHTML = `<div class="narrow">${empNav("outduty")}
-    <div class="card"><h2>Report out duty</h2><p class="muted small">Going out for official work? Fill this so your time outside the office is recorded.</p>
-      <form id="odf"><label>Date</label><input type="date" name="day" value="${today}" required>
+    <div class="card"><h2>Out duty / Short leave</h2><p class="muted small">OD = official work outside the office · STL = short personal leave for a few hours.</p>
+      <form id="odf"><div class="odseg"><label><input type="radio" name="kind" value="OD" checked><span>🚗 Out duty (OD)</span></label><label><input type="radio" name="kind" value="STL"><span>⏱ Short leave (STL)</span></label></div>
+      <label>Date</label><input type="date" name="day" value="${today}" required>
       <div class="grid2"><div><label>Time from</label><input type="time" name="fromT" required></div><div><label>Time to</label><input type="time" name="toT" required></div></div>
-      <label>Location</label><input name="location" maxlength="200" placeholder="Client / site / place" required>
-      <label>Purpose</label><input name="purpose" maxlength="300" placeholder="Meeting, delivery, site visit…" required>
+      <div id="odloc"><label>Location</label><input name="location" maxlength="200" placeholder="Client / site / place"></div>
+      <label id="odpl">Purpose</label><input name="purpose" maxlength="300" placeholder="Meeting, delivery, site visit…" required>
       <div id="odm"></div><button class="btn red" style="margin-top:12px">Submit</button></form></div>
-    <div class="card"><h2>My out duty</h2>${mine.map(o => `<div class="acc"><div style="flex:1"><b>${fmtDay(o.day)} · ${o.fromT}–${o.toT}</b>
-      <div class="muted small">📍 ${esc(o.location)} · ${esc(o.purpose)}${o.byName && o.status !== "Cancelled" ? ` · by ${esc(o.byName)}` : ""}</div></div>
+    <div class="card"><h2>My OD / short leave</h2>${mine.map(o => `<div class="acc"><div style="flex:1"><b><span class="odk ${odType(o)}">${odType(o)}</span> ${fmtDay(o.day)} · ${o.fromT}–${o.toT}</b>
+      <div class="muted small">${o.location ? "📍 " + esc(o.location) + " · " : ""}${esc(o.purpose)}${o.byName && o.status !== "Cancelled" ? ` · by ${esc(o.byName)}` : ""}</div></div>
       ${odPill(o.status)}${o.status === "Pending" ? ` <button class="btn ghost sm" data-c="${o.id}">Cancel</button>` : ""}</div>`).join("") || `<p class="muted">Nothing reported yet.</p>`}</div></div>`;
+  const kSync = () => { const st = $("#odf").kind.value === "STL"; $("#odloc").hidden = st; $("#odpl").textContent = st ? "Reason" : "Purpose"; };
+  app.querySelectorAll('[name="kind"]').forEach(r => r.onchange = kSync); kSync();
   $("#odf").onsubmit = e => { e.preventDefault(); try { API.applyOutDuty(Object.fromEntries(new FormData(e.target))); viewOutDuty(); } catch (err) { $("#odm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
   app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { try { API.decideOutDuty(b.dataset.c, "Cancelled"); } catch (e) { return alert(e.message); } viewOutDuty(); });
 }
@@ -47,42 +52,47 @@ function viewOutDuty() {
 let OD_F = null;
 function adOutDuty(p) {
   const t = dayKey(Date.now());
-  OD_F ||= { from: t.slice(0, 8) + "01", to: t, emp: "", st: "" };
+  OD_F ||= { from: t.slice(0, 8) + "01", to: t, emp: "", st: "", k: "" };
   const emps = API.db.employees.slice().sort((a, b) => String(a.name).localeCompare(b.name)), nm = id => API.db.employees.find(e => e.id === id)?.name || id;
-  const L = ods().filter(o => o.day >= OD_F.from && o.day <= OD_F.to && (!OD_F.emp || o.empId === OD_F.emp) && (!OD_F.st || o.status === OD_F.st))
+  const L = ods().filter(o => o.day >= OD_F.from && o.day <= OD_F.to && (!OD_F.emp || o.empId === OD_F.emp) && (!OD_F.st || o.status === OD_F.st) && (!OD_F.k || odType(o) === OD_F.k))
     .sort((a, b) => (a.status === "Pending" ? 0 : 1) - (b.status === "Pending" ? 0 : 1) || b.day.localeCompare(a.day) || a.fromT.localeCompare(b.fromT));
   const hrs = o => { const m = toMin(o.toT) - toMin(o.fromT); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; };
-  p.innerHTML = `<div class="card"><h2 style="margin-top:0">Out duty report</h2>
+  p.innerHTML = `<div class="card"><h2 style="margin-top:0">OD / Short leave report</h2>
     <div class="filters"><div><label>From</label><input type="date" id="odfr" value="${OD_F.from}"></div><div><label>To</label><input type="date" id="odto" value="${OD_F.to}"></div>
       <div><label>User</label><select id="odem"><option value="">All users</option>${emps.map(e => `<option value="${esc(e.id)}" ${e.id === OD_F.emp ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select></div>
+      <div><label>Type</label><select id="odk"><option value="">OD + STL</option><option value="OD" ${OD_F.k === "OD" ? "selected" : ""}>Out duty (OD)</option><option value="STL" ${OD_F.k === "STL" ? "selected" : ""}>Short leave (STL)</option></select></div>
       <div><label>Status</label><select id="odst">${["", "Pending", "Approved", "Rejected", "Cancelled"].map(s => `<option value="${s}" ${s === OD_F.st ? "selected" : ""}>${s ? (s === "Approved" ? "Authorised" : s) : "All"}</option>`).join("")}</select></div>
       <div style="flex:0"><button class="btn ghost" id="odcsv">⬇ Excel (CSV)</button></div></div>
-    <p class="muted small">${L.length} record(s) · ${L.filter(o => o.status === "Pending").length} waiting for authorisation</p>
-    ${L.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>User name</th><th>Date</th><th>Time from</th><th>Time to</th><th>Hours</th><th>Location</th><th>Purpose</th><th>Status</th><th>Authorised by</th><th></th></tr></thead><tbody>
-    ${L.map(o => `<tr><td><b>${esc(nm(o.empId))}</b></td><td>${fmtDay(o.day)}</td><td>${o.fromT}</td><td>${o.toT}</td><td>${hrs(o)}</td><td>${esc(o.location)}</td><td>${esc(o.purpose)}</td><td>${odPill(o.status)}</td>
+    <p class="muted small">${L.filter(o => odType(o) === "OD").length} OD · ${L.filter(o => odType(o) === "STL").length} STL · · ${L.filter(o => o.status === "Pending").length} waiting for authorisation</p>
+    ${L.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>User name</th><th>Type</th><th>Date</th><th>Time from</th><th>Time to</th><th>Hours</th><th>Location</th><th>Purpose / reason</th><th>Status</th><th>Authorised by</th><th></th></tr></thead><tbody>
+    ${L.map(o => `<tr><td><b>${esc(nm(o.empId))}</b></td><td><span class="odk ${odType(o)}">${odType(o)}</span></td><td>${fmtDay(o.day)}</td><td>${o.fromT}</td><td>${o.toT}</td><td>${hrs(o)}</td><td>${esc(o.location || "—")}</td><td>${esc(o.purpose)}</td><td>${odPill(o.status)}</td>
       <td>${o.status === "Approved" || o.status === "Rejected" ? esc(o.byName || nm(o.by)) : "—"}</td>
       <td>${o.status === "Pending" ? `<button class="btn red sm" data-ok="${o.id}">Authorise</button> <button class="btn ghost sm" data-no="${o.id}">Reject</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`
     : `<p class="muted" style="text-align:center;padding:24px">No out duty in this period.</p>`}</div>`;
-  const re = () => { OD_F = { from: $("#odfr").value, to: $("#odto").value, emp: $("#odem").value, st: $("#odst").value }; adOutDuty(p); };
-  ["#odfr", "#odto", "#odem", "#odst"].forEach(s => $(s).onchange = re);
+  const re = () => { OD_F = { from: $("#odfr").value, to: $("#odto").value, emp: $("#odem").value, st: $("#odst").value, k: $("#odk").value }; adOutDuty(p); };
+  ["#odfr", "#odto", "#odem", "#odst", "#odk"].forEach(s => $(s).onchange = re);
   p.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => { API.decideOutDuty(b.dataset.ok, "Approved"); adOutDuty(p); });
   p.querySelectorAll("[data-no]").forEach(b => b.onclick = () => { API.decideOutDuty(b.dataset.no, "Rejected"); adOutDuty(p); });
   $("#odcsv").onclick = () => {
     const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = [["User name", "Date", "Time from", "Time to", "Hours", "Location", "Purpose", "Status", "Authorised by"]]
-      .concat(L.map(o => [nm(o.empId), o.day, o.fromT, o.toT, hrs(o), o.location, o.purpose, o.status === "Approved" ? "Authorised" : o.status, o.status === "Approved" || o.status === "Rejected" ? o.byName || nm(o.by) : ""]));
+    const rows = [["User name", "Type", "Date", "Time from", "Time to", "Hours", "Location", "Purpose / reason", "Status", "Authorised by"]]
+      .concat(L.map(o => [nm(o.empId), OD_TYPES[odType(o)], o.day, o.fromT, o.toT, hrs(o), o.location, o.purpose, o.status === "Approved" ? "Authorised" : o.status, o.status === "Approved" || o.status === "Rejected" ? o.byName || nm(o.by) : ""]));
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
-    a.download = `out-duty-${OD_F.from}-to-${OD_F.to}.csv`; a.click();
+    a.download = `od-stl-${OD_F.from}-to-${OD_F.to}.csv`; a.click();
   };
 }
 
 /* ---------- wiring ---------- */
-if (!EMP_TABS.some(t => t[0] === "outduty")) EMP_TABS.splice(EMP_TABS.findIndex(t => t[0] === "leaves") + 1, 0, ["outduty", "Out duty"]);
-{ const att = NAV.find(n => Array.isArray(n[2]) && n[2].some(x => x[0] === "reports")); if (att && !att[2].some(x => x[0] === "outduty")) att[2].splice(att[2].findIndex(x => x[0] === "reports") + 1, 0, ["outduty", "Out duty report"]); }
-Object.assign(TITLES, { outduty: "Out duty report" });
+if (!EMP_TABS.some(t => t[0] === "outduty")) EMP_TABS.splice(EMP_TABS.findIndex(t => t[0] === "leaves") + 1, 0, ["outduty", "OD / STL"]);
+{ const att = NAV.find(n => Array.isArray(n[2]) && n[2].some(x => x[0] === "reports")); if (att && !att[2].some(x => x[0] === "outduty")) att[2].splice(att[2].findIndex(x => x[0] === "reports") + 1, 0, ["outduty", "OD / Short leave"]); }
+Object.assign(TITLES, { outduty: "OD / Short leave report" });
 Object.assign(ADMIN_PAGES, { outduty: adOutDuty });
 document.head.insertAdjacentHTML("beforeend", `<style>
 #odf input,#odf select{font-size:16px;min-height:44px}
+.odseg{display:flex;gap:8px;margin-bottom:6px}.odseg label{flex:1;margin:0}.odseg input{position:absolute;opacity:0;pointer-events:none}
+.odseg span{display:block;text-align:center;padding:11px 6px;border:1.5px solid #e5e7eb;border-radius:12px;font-weight:700;cursor:pointer}
+.odseg input:checked+span{border-color:#E2382B;background:#fff1f0;color:#b91c1c}
+.odk{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;background:#dbeafe;color:#1d4ed8}.odk.STL{background:#fef3c7;color:#92400e}
 @media (max-width:760px){#odf .grid2{grid-template-columns:1fr 1fr;gap:10px}#odf .btn{width:100%;min-height:48px}
 .narrow .tabs{overflow-x:auto;white-space:nowrap;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}.narrow .tabs::-webkit-scrollbar{display:none}
 .acc .pill{flex:none}}</style>`);
