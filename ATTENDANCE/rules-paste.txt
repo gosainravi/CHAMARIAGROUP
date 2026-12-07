@@ -26,7 +26,7 @@
       return (o.qx[j] - o.qx[i]) * (y - o.qy[i]) - (o.qy[j] - o.qy[i]) * (x - o.qx[i]) >= 0;
     }
     function goodPunch(co, d) {
-      return d.accuracy is number && d.accuracy > 0 && d.accuracy <= 30
+      return d.accuracy is number && d.accuracy > 0 && d.accuracy <= 50
         && d.ts is number && d.ts > request.time.toMillis() - 300000 && d.ts < request.time.toMillis() + 120000
         && exists(attDoc(co, 'offices', d.office))
         && (insideOffice(co, d) || get(attDoc(co, 'employees', d.empId)).data.get('anywhere', '') == '1');
@@ -119,6 +119,12 @@
     match /att/{co}/attRegs/{id} {
       allow get, list: if mine(co, resource.data.empId);
       allow create: if mine(co, request.resource.data.empId) && request.resource.data.status == 'Pending';
+    }
+    match /att/{co}/attOutDuty/{id} {
+      allow get, list: if mine(co, resource.data.empId);
+      allow create: if mine(co, request.resource.data.empId) && request.resource.data.status == 'Pending';
+      allow update: if mine(co, resource.data.empId) && resource.data.status == 'Pending' && request.resource.data.status == 'Cancelled'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'by', 'byName', 'at']);
     }
     match /att/{co}/attLeaves/{id} {
       allow get, list: if mine(co, resource.data.empId);

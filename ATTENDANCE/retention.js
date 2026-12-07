@@ -11,7 +11,7 @@ const RETAIN = {
     const D = API.db, cut = RETAIN.cutoffTs(), aCut = RETAIN.cutoffTs(Math.max(12, RETAIN.months()));
     let n = 0; const liveIds = new Set(D.employees.filter(isLive).map(e => e.id));
     const keep = (k, f) => { if (!Array.isArray(D[k])) return; const b = D[k].length; D[k] = D[k].filter(f); n += b - D[k].length; };
-    keep("events", x => !(x.ts < cut)); keep("samples", x => !(x.ts < cut) && !(liveIds.has(x.empId) && x.ts < Date.now() - liveDays() * 864e5)); keep("regs", x => !(x.ts < cut));
+    keep("events", x => !(x.ts < cut)); keep("samples", x => !(x.ts < cut) && !(liveIds.has(x.empId) && x.ts < Date.now() - liveDays() * 864e5)); keep("regs", x => !(x.ts < cut)); keep("outduty", x => !(x.ts < cut));
     keep("leaves", x => !(x.to && x.to < RETAIN.cutoffDay())); keep("notes", x => !(x.ts < cut)); keep("audit", x => !(x.ts < aCut));
     return n;
   },

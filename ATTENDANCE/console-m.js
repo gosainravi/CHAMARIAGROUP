@@ -9,7 +9,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .mc-stats b{display:block;font-size:26px}.mc-row{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #f1f1f1}.mc-row .nm{flex:1;min-width:0}
 .mc-row .nm small{display:block;color:#6b7280}.mc-bar{display:none}
 @media (max-width:760px){body.mc-on{padding-bottom:64px}.mc-bar{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e5e7eb;z-index:50}
-.mc-bar a{flex:1;text-align:center;padding:8px 0 10px;font-size:12px;color:#6b7280;text-decoration:none}.mc-bar a b{display:block;font-size:20px;line-height:1.2}.mc-bar a.on{color:var(--red-d)}}
+.mc-bar{padding-bottom:env(safe-area-inset-bottom)}.mc-bar a{flex:1;min-width:0;white-space:nowrap;text-align:center;padding:8px 0 10px;font-size:12px;color:#6b7280;text-decoration:none}.mc-bar a b{display:block;font-size:20px;line-height:1.2}.mc-bar a.on{color:var(--red-d)}}
 </style>`);
 
 const mcTeam = me => API.db.employees.filter(e => e.manager === me.id && e.id !== me.id);
@@ -22,9 +22,9 @@ let MC_ROLE = null;
 
 const MC_MENU = {
   admin: [["▦", "Dashboard", "#/admin/dash"], ["⟲", "Access history", "#/admin/logs"], ["👥", "User management", "#/admin/employees"], ["🗓", "Attendance management", "#/admin/today"],
-    ["✉", "Leave management", "#/admin/leaves"], ["✎", "Regularisation", "#/admin/regs"], ["📊", "Reports", "#/admin/reports"], ["📱", "Device management", "#/admin/biometric"]],
+    ["✉", "Leave management", "#/admin/leaves"], ["✎", "Regularisation", "#/admin/regs"], ["📊", "Reports", "#/admin/reports"], ["🚗", "Out duty report", "#/admin/outduty"], ["📱", "Device management", "#/admin/biometric"]],
   manager: [["▦", "Dashboard", "#/mc/dash"], ["⟲", "Access history", "#/mc/hist"], ["👥", "User management", "#/mc/users"], ["🗓", "Attendance management", "#/mc/att"], ["✉", "Leave management", "#/mc/leaves"]],
-  user: [["📍", "Check in / Check out", "#/"], ["⟲", "Access history", "#/hist"], ["🗓", "My attendance", "#/att"], ["✉", "My leaves", "#/leaves"], ["🎉", "My holidays", "#/holidays"], ["👤", "My profile", "#/profile"]]
+  user: [["📍", "Check in / Check out", "#/"], ["⟲", "Access history", "#/hist"], ["🗓", "My attendance", "#/att"], ["✉", "My leaves", "#/leaves"], ["🚗", "Out duty", "#/outduty"], ["🎉", "My holidays", "#/holidays"], ["👤", "My profile", "#/profile"]]
 };
 
 function viewConsole() {
@@ -95,8 +95,8 @@ function viewMc(page) {
     document.body.classList.toggle("mc-on", !!me);
     let bar = $(".mc-bar");
     if (me && !bar) { document.body.insertAdjacentHTML("beforeend", `<nav class="mc-bar"></nav>`); bar = $(".mc-bar"); }
-    if (bar) { bar.hidden = !me; if (me) { const on = k => (k === "c" ? /^#\/(console|mc|admin)/.test(h) : k === "p" ? h === "#/profile" : !/^#\/(console|mc|admin|profile)/.test(h)) ? "on" : "";
-      bar.innerHTML = `<a href="#/" class="${on("h")}"><b>📍</b>Check in</a><a href="#/console" class="${on("c")}"><b>☰</b>Consoles</a><a href="#/profile" class="${on("p")}"><b>👤</b>Profile</a>${typeof appIconLink === "function" ? appIconLink() : ""}`; } }
+    if (bar) { bar.hidden = !me; if (me) { const on = k => (k === "c" ? /^#\/(console|mc|admin)/.test(h) : k === "p" ? h === "#/profile" : k === "o" ? h === "#/outduty" : !/^#\/(console|mc|admin|profile|outduty)/.test(h)) ? "on" : "";
+      bar.innerHTML = `<a href="#/" class="${on("h")}"><b>📍</b>Check in</a><a href="#/console" class="${on("c")}"><b>☰</b>Consoles</a><a href="#/outduty" class="${on("o")}"><b>🚗</b>Out duty</a><a href="#/profile" class="${on("p")}"><b>👤</b>Profile</a>${typeof appIconLink === "function" ? appIconLink() : ""}`; } }
     if (me && h === "#/console") { cleanup.forEach(f => f()); cleanup = []; ensureGeo(); return viewConsole(); }
     if (me && h.startsWith("#/mc/")) { cleanup.forEach(f => f()); cleanup = []; ensureGeo(); return viewMc(h.split("/")[2] || "dash"); }
     return base();

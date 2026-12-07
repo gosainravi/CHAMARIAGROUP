@@ -9,7 +9,7 @@
 "use strict";
 
 const CFG = {
-  maxAccuracyM: 30,          // reject fixes whose reported accuracy is worse than this
+  maxAccuracyM: 50,          // reject fixes whose reported accuracy is worse than this
   maxFixAgeMs: 30000,        // reject stale fixes
   maxSpeedMps: 70,           // jump faster than ~250 km/h between fixes = suspicious
   gapMs: 5 * 60 * 1000,      // no location for 5 min = tracking gap

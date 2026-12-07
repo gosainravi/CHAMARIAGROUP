@@ -25,7 +25,7 @@ function start() {
   let R = ["att", CO];
   const TOP = ["employees", "offices", "notes", "devices", "syncLogs", "audit", "shifts", "accessPoints", "doorSchedules", "cards", "accessGroups"];
   const KEYED = { holidays: "date", leaveTypes: "code" };
-  const PER_EMP = { events: "attEvents", samples: "attSamples", leaves: "attLeaves", regs: "attRegs" };
+  const PER_EMP = { events: "attEvents", samples: "attSamples", leaves: "attLeaves", regs: "attRegs", outduty: "attOutDuty" };
   const LOCAL_OF = Object.fromEntries(Object.entries(PER_EMP).map(([a, b]) => [b, a]));
   const PUBLIC = ["employees", "offices", "holidays", "leaveTypes", "shifts", "accessPoints", "doorSchedules", "accessGroups", "bindings"];
   const DEMO_DB = LocalServer.db;            // app defaults + built-in users/sites (used to seed an empty server)
@@ -44,7 +44,7 @@ function start() {
   window.cloudPurge = async function (cutoff, auditCutoff, max = 450) {
     if (!S.admin || !S.ready) return 0;
     let n = 0;
-    for (const [c, cut] of [["attEvents", cutoff], ["attSamples", cutoff], ["attRegs", cutoff], ["attLeaves", cutoff], ["notes", cutoff], ["audit", auditCutoff]]) {
+    for (const [c, cut] of [["attEvents", cutoff], ["attSamples", cutoff], ["attRegs", cutoff], ["attLeaves", cutoff], ["attOutDuty", cutoff], ["notes", cutoff], ["audit", auditCutoff]]) {
       if (n >= max) break;
       const snap = await getDocs(query(C(c), where("ts", "<", cut), limit(max - n))).catch(e => { console.warn("purge", c, e.message); return null; });
       if (!snap) continue;
@@ -185,7 +185,7 @@ function start() {
     S.adminSubs.forEach(u => u()); S.adminSubs = [];
     const since = Date.now() - 3 * 864e5;
     return Promise.all([
-      listen(C("attEvents"), S.adminSubs), listen(query(C("attSamples"), where("ts", ">=", since)), S.adminSubs), listen(C("attLeaves"), S.adminSubs), listen(C("attRegs"), S.adminSubs),
+      listen(C("attEvents"), S.adminSubs), listen(query(C("attSamples"), where("ts", ">=", since)), S.adminSubs), listen(C("attLeaves"), S.adminSubs), listen(C("attRegs"), S.adminSubs), listen(C("attOutDuty"), S.adminSubs),
       ...["notes", "devices", "syncLogs", "audit", "cards", "contacts", "lateRules", "userGroups"].map(c => listen(C(c), S.adminSubs))
     ]);
   }

@@ -18,7 +18,7 @@ function route() {
   ensureGeo();
   if (h.startsWith("#/admin")) { if (!isAdminRole(me.role)) { location.hash = "#/"; return; } return viewAdmin(h.split("/")[2] || "dash"); }
   const sub = h.split("/")[1] || "";
-  ({ att: () => viewMyAttendance(), hist: () => viewAccess(), leaves: viewLeaves, holidays: viewHolidays, profile: viewProfile, team: () => viewTeam() }[sub] || viewEmployee)();
+  ({ att: () => viewMyAttendance(), hist: () => viewAccess(), leaves: viewLeaves, outduty: () => viewOutDuty(), holidays: viewHolidays, profile: viewProfile, team: () => viewTeam() }[sub] || viewEmployee)();
 }
 addEventListener("hashchange", route);
 
