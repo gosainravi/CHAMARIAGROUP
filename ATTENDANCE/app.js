@@ -358,7 +358,7 @@ function officeForm(o) {
     <div class="fc-c"><label>Geo-fence radius (m)</label><input name="radius" type="number" min="10" max="2000" value="${o.radius}"></div>
     <div class="fc-r"><label>Boundary width (m)</label><input name="rectW" type="number" min="5" max="3000" value="${o.rectW || 60}"></div>
     <div class="fc-r"><label>Boundary length (m)</label><input name="rectL" type="number" min="5" max="3000" value="${o.rectL || 40}"></div>
-    <div class="fc-r"><label>Rotate (degrees)</label><input name="rectAngle" type="number" min="-90" max="90" step="1" value="${o.rectAngle || 0}"></div>
+    <div class="fc-r"><label>Rotate (degrees)</label><input name="rectAngle" type="number" min="-180" max="180" step="1" value="${o.rectAngle || 0}"></div>
     <div class="fc-p"><label>Extra area around boundary (m)</label><input name="rectPad" type="number" min="0" max="200" value="${o.rectPad || 0}"></div>
     <div><label>Status</label><select name="active"><option value="1" ${o.active ? "selected" : ""}>Active</option><option value="" ${o.active ? "" : "selected"}>Inactive</option></select></div>
     <div><label>Work starts</label><input name="start" type="time" value="${o.start}"></div><div><label>Work ends</label><input name="end" type="time" value="${o.end}"></div></div>
