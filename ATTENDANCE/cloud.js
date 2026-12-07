@@ -176,6 +176,8 @@ function start() {
 
   function seedServer() {
     const db = D();
+    // owner account: created once from the built-in temporary hash (the owner changes the password on first sign-in)
+    if (!S.ownerAuth && typeof OWNER_SEED !== "undefined") setDoc(ref("config/ownerAuth"), OWNER_SEED).then(() => { S.ownerAuth = { ...OWNER_SEED }; }).catch(e => console.warn("owner seed", e.message));
     for (const k of ["offices", "shifts", "accessPoints", "doorSchedules", "holidays", "leaveTypes"])
       (DEMO_DB[k] || []).forEach(it => { if (!db[k].some(x => keyOf(k, x) === keyOf(k, it))) db[k].push(clean(it)); });
     (typeof SEED_USERS !== "undefined" ? SEED_USERS : []).forEach(s => { if (!db.employees.some(e => e.id === s.id)) db.employees.push({ ...clean(s), mobile: "", createdAt: Date.now(), shift: s.office === "EVP" ? "EVPG" : s.shift }); });
@@ -238,6 +240,7 @@ function start() {
     if (S.ownerAuth && !API.isOwner()) throw new Error("Only the owner can change the owner login.");
     email = String(email).trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Enter a valid e-mail.");
     if (String(pw).length < 8) throw new Error("Password must be at least 8 characters.");
+    if (sha256("owner:" + email) !== OWNER_SEED.eh) throw new Error("Only the registered owner e-mail can be the owner.");
     const salt = uid() + uid(), h = await ownerHash(salt, pw), o = { email, salt, iter: OWNER_ITER, check: sha256(h), at: Date.now() };
     await setDoc(ref("config/ownerAuth"), o); S.ownerAuth = o;
     if (API.isOwner()) await setDoc(ref(`adminSessions/${S.uid}`), { h, owner: true, at: Date.now() });
@@ -246,7 +249,7 @@ function start() {
     const a = S.ownerAuth; if (!a) throw new Error("The owner account is not created yet. Sign in once as Admin, open the Owner menu and tap Create owner account.");
     this._oTries = (this._oTries || 0) + 1; if (this._oTries > 5) throw new Error("Too many attempts. Reload the page and try again.");
     const h = await ownerHash(a.salt, pw, a.iter);
-    if (String(email).trim().toLowerCase() !== a.email || sha256(h) !== a.check) throw new Error("Wrong e-mail or password.");
+    if (!ownerEmailOk(a, email) || sha256(h) !== a.check) throw new Error("Wrong e-mail or password.");
     await setDoc(ref(`adminSessions/${S.uid}`), { h, owner: true, at: Date.now() });
     this._oTries = 0; S.admin = true;
     await adminSubs(); seedServer();

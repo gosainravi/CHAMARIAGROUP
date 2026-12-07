@@ -2,6 +2,9 @@
    and decides how long each company's data is kept. Only a PBKDF2 hash of the password is stored, never the password.
    The company admins keep their own login and work under the owner. */
 const OWNER_ITER = 150000;
+// first owner login: a temporary password (only its hash is here); the owner must set a new one on first sign-in
+const OWNER_SEED = {"eh":"cda947ffcc3f153ca49505a2aa932bc8117ea13c20f23298280bd49bc7019ed6","salt":"12fce04201a1e216a08e174e","iter":150000,"check":"2247c81797b17e00e32f63313b257642089337319eecc7dfe632621abd97c8eb","temp":true,"at":1796647144931};
+const ownerEmailOk = (a, email) => { email = String(email).trim().toLowerCase(); return a.email ? email === a.email : sha256("owner:" + email) === a.eh; };
 async function ownerHash(salt, pw, iter = OWNER_ITER) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(pw)), "PBKDF2", false, ["deriveBits"]);
   const b = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: iter, hash: "SHA-256" }, k, 256);
@@ -10,18 +13,20 @@ async function ownerHash(salt, pw, iter = OWNER_ITER) {
 API.isOwner = () => !!(API.session && API.session.owner && API.me());
 // demo mode (no server): the hash lives in this browser's settings; cloud.js replaces these three
 API.ownerSet = () => !!API.db.settings.ownerLogin;
+if (!API.db.settings.ownerLogin) API.db.settings.ownerLogin = { ...OWNER_SEED };
 API.setOwnerLogin = async function (email, pw) {
   if (!isAdminRole(API.me()?.role)) throw new Error("Sign in as Admin first.");
   if (API.ownerSet() && !API.isOwner()) throw new Error("Only the owner can change the owner login.");
   email = String(email).trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Enter a valid e-mail.");
   if (String(pw).length < 8) throw new Error("Password must be at least 8 characters.");
+    if (sha256("owner:" + email) !== OWNER_SEED.eh) throw new Error("Only the registered owner e-mail can be the owner.");
   const salt = uid() + uid();
-  API.db.settings.ownerLogin = { email, salt, iter: OWNER_ITER, hash: await ownerHash(salt, pw), at: Date.now() }; LocalServer.save();
+  API.db.settings.ownerLogin = { email, salt, iter: OWNER_ITER, check: sha256(await ownerHash(salt, pw)), at: Date.now() }; LocalServer.save();
 };
 API.ownerLogin = async function (email, pw) {
   const a = API.db.settings.ownerLogin; if (!a) throw new Error("The owner account is not created yet. Sign in once as Admin, open the Owner menu and tap Create owner account.");
   this._oTries = (this._oTries || 0) + 1; if (this._oTries > 5) throw new Error("Too many attempts. Reload the page and try again.");
-  if (String(email).trim().toLowerCase() !== a.email || await ownerHash(a.salt, pw, a.iter) !== a.hash) throw new Error("Wrong e-mail or password.");
+  if (!ownerEmailOk(a, email) || sha256(await ownerHash(a.salt, pw, a.iter)) !== a.check) throw new Error("Wrong e-mail or password.");
   const emp = API.db.employees.find(e => e.id === "123-CG") || API.db.employees.find(e => e.role === "admin" && e.status === "Active");
   this._oTries = 0;
   this.session = { id: emp.id, at: Date.now(), admin: true, owner: true }; sessionStorage.setItem(KEY + "-s", JSON.stringify(this.session));
@@ -74,6 +79,20 @@ function adOwner(p) {
     if ($("#ocf")) $("#ocf").onsubmit = async e => {
       e.preventDefault(); const m = $("#ocm");
       try { if ($("#ocp").value !== $("#ocp2").value) throw new Error("Passwords do not match."); await API.setOwnerLogin($("#oce").value, $("#ocp").value); $("#ocp").value = $("#ocp2").value = ""; LocalServer.audit(API.me().id, "owner-created", ""); LocalServer.save(); alert("Owner account created. Sign out and use \"Owner sign in\" to open the owner page."); adOwner(p); }
+      catch (err) { m.innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+    };
+    return;
+  }
+  const A = window.CLOUD_STATE?.ownerAuth || S.ownerLogin || {};
+  if (A.temp) {
+    p.innerHTML = `<div class="card" style="max-width:520px"><h2 style="margin-top:0">Set your own password</h2><p class="muted">You signed in with the temporary owner password. Choose your own password now (8+ characters).</p>
+      <form id="ocf"><label>Owner e-mail</label><input id="oce" type="email" autocomplete="username" required>
+      <label>New password</label><input id="ocp" type="password" autocomplete="new-password" minlength="8" required><label>Confirm password</label><input id="ocp2" type="password" autocomplete="new-password" minlength="8" required>
+      <div id="ocm"></div><button class="btn red block" style="margin-top:12px">Save my password</button></form></div>`;
+    $("#ocf").onsubmit = async e => {
+      e.preventDefault(); const m = $("#ocm");
+      try { if (!ownerEmailOk(A, $("#oce").value)) throw new Error("This is not the owner e-mail."); if ($("#ocp").value !== $("#ocp2").value) throw new Error("Passwords do not match.");
+        await API.setOwnerLogin($("#oce").value, $("#ocp").value); LocalServer.audit(API.me().id, "owner-password", "changed from temporary"); LocalServer.save(); alert("Password saved. Use it from now on."); adOwner(p); }
       catch (err) { m.innerHTML = `<div class="err">${esc(err.message)}</div>`; }
     };
     return;
