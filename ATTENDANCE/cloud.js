@@ -74,6 +74,8 @@ function start() {
     db.employees.forEach(e => {
       // multi-phone user whose link already exists on the server: only ADD this phone to the list (the server allows exactly that)
       const sb = S.bindings[e.id];
+      if (S.dropBind.has(e.id) && !e.device) return;
+      if (!e.device && sb) { out.set(`bindings/${e.id}`, clean(sb)); return; }
       if (e.device && sb && sb.multi && multiPhone(e)) {
         const uids = [...new Set([...(sb.uids || [sb.uid]), e.device, ...(e.devices || [])])];
         out.set(`bindings/${e.id}`, { ...clean(sb), uids: uids.length <= 6 ? uids : (sb.uids || [sb.uid]) }); return;
@@ -89,6 +91,8 @@ function start() {
     const me = S.empId;
     return !!me && (path === `employees/${me}` || path === `bindings/${me}` || path === `contacts/${me}` || (/^att(Events|Samples|Leaves)\//.test(path) && obj?.empId === me) || /^(notes|audit)\//.test(path));
   };
+  const OWN_KEYS = ["device", "devices", "deviceInfo", "deviceAt", "face", "facePhoto", "faceAt", "photo", "lastSeen", "mobileHash", "mobileLast4"];
+  S.dropBind = new Set();   // phone links Admin reset on purpose (the only links ever deleted)
   async function flush() {
     if (!S.ready) return S.pending;
     const now = docsOf(D()), jobs = [];
@@ -100,14 +104,21 @@ function start() {
       const j = stable(obj);
       if (S.sent.get(path) === j || !mayWrite(path, obj)) continue;
       S.sent.set(path, j);
+      if (!S.admin && path === `employees/${S.empId}`) {
+        // a phone may change only these fields of its own record; sending the whole record gets refused
+        const mine = {}; for (const k of OWN_KEYS) if (obj[k] !== undefined) mine[k] = obj[k];
+        jobs.push(setDoc(ref(path), clean(mine), { merge: true }).catch(e => { S.sent.delete(path); console.warn("own record", e.message); }));
+        continue;
+      }
       jobs.push(setDoc(ref(path), clean(obj)).catch(e => { S.sent.delete(path); throw Object.assign(e, { path }); }));
     }
     for (const path of [...S.sent.keys()]) if (!now.has(path)) {
       S.sent.delete(path);
-      if (!S.admin || /^(attEvents|attSamples|audit|@dir)\//.test(path) || path === "config/company") continue;   // punches and audit are never deleted
+      if (!S.admin || /^(attEvents|attSamples|audit|@dir)\//.test(path) || path === "config/company") continue;
+      if (path.startsWith("bindings/") && !S.dropBind.has(path.slice(9))) continue;   // never drop a phone link by accident   // punches and audit are never deleted
       jobs.push(deleteDoc(ref(path)).catch(e => { throw Object.assign(e, { path }); }));
     }
-    const p = Promise.allSettled(jobs).then(rs => { const bad = rs.find(r => r.status === "rejected"); if (bad) { console.warn("server refused", bad.reason.path, bad.reason.message); throw bad.reason; } });
+    const p = Promise.allSettled(jobs).then(rs => { const bads = rs.filter(r => r.status === "rejected"); if (bads.length) { const bad = bads.find(r => String(r.reason?.path).startsWith("attEvents/")) || bads[0]; console.warn("server refused", bad.reason.path, bad.reason.message); bad.reason.paths = bads.map(r => r.reason?.path); throw bad.reason; } });
     S.pending = p.catch(() => {});
     return p;
   }
@@ -318,6 +329,9 @@ function start() {
       }
     }
   };
+  // Admin resets a phone: only then is the phone link deleted on the server
+  const _reset = API.resetDevice;
+  API.resetDevice = function (id) { S.dropBind.add(id); return _reset.apply(this, arguments); };
   const _logout = API.logout.bind(API);
   API.logout = function () {
     if (S.admin && S.uid) deleteDoc(ref(`adminSessions/${S.uid}`)).catch(() => {});
@@ -346,6 +360,7 @@ function start() {
     const ev = await _punch.call(API, type, o);
     try { await flush(); }
     catch (e) {
+      if (e.paths && !e.paths.includes(`attEvents/${ev.id}`)) { console.warn("refused (not the punch)", e.paths); return ev; }
       D().events = D().events.filter(x => x !== ev);
       throw new Error(/permission/i.test(e.message) ? "The server refused this attendance (outside the site radius, poor GPS, or this phone is not the registered one)." : "Could not reach the server, attendance not marked: " + e.message);
     }
@@ -374,3 +389,4 @@ function start() {
   });
   route();
 }
+

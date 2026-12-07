@@ -178,7 +178,11 @@ const API = {
   session: null,
   init() { LocalServer.load(); try { this.session = JSON.parse(sessionStorage.getItem(KEY + "-s")); } catch {} },
   get db() { return LocalServer.db; },
-  me() { const e = this.session && this.db.employees.find(e => e.id === this.session.id); return e && (this.session.admin || !e.device || e.device === deviceId()) ? e : null; },
+  me() {
+    const e = this.session && this.db.employees.find(e => e.id === this.session.id), d = deviceId();
+    // this phone is the linked one, or one of the user's linked phones (multi-phone users, up to 5)
+    return e && (this.session.admin || !e.device || e.device === d || (e.devices || []).includes(d) || (window.CLOUD_STATE?.bindings?.[e.id]?.uids || []).includes(d)) ? e : null;
+  },
   officeOf(emp) { return this.db.offices.find(o => o.id === emp?.office) || null; },
 
   /* Auth. Demo: OTP is generated here and shown on screen. Production: Firebase Phone Auth / Google. */
