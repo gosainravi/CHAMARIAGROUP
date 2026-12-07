@@ -33,7 +33,7 @@ function viewOutDuty() {
   const mine = ods().filter(o => o.empId === me.id).sort((a, b) => b.day.localeCompare(a.day) || b.ts - a.ts).slice(0, 30);
   app.innerHTML = `<div class="narrow">${empNav("outduty")}
     <div class="card"><h2>Out duty / Short leave</h2><p class="muted small">OD = official work outside the office · STL = short personal leave for a few hours.</p>
-      <form id="odf"><div class="odseg"><label><input type="radio" name="kind" value="OD" checked><span>🚗 Out duty (OD)</span></label><label><input type="radio" name="kind" value="STL"><span>⏱ Short leave (STL)</span></label></div>
+      <form id="odf"><label>Type</label><select name="kind" id="odkind"><option value="OD">🚗 Out duty (OD)</option><option value="STL">⏱ Short leave (STL)</option></select>
       <label>Date</label><input type="date" name="day" value="${today}" required>
       <div class="grid2"><div><label>Time from</label><input type="time" name="fromT" required></div><div><label>Time to</label><input type="time" name="toT" required></div></div>
       <div id="odloc"><label>Location</label><input name="location" maxlength="200" placeholder="Client / site / place"></div>
@@ -43,7 +43,7 @@ function viewOutDuty() {
       <div class="muted small">${o.location ? "📍 " + esc(o.location) + " · " : ""}${esc(o.purpose)}${o.byName && o.status !== "Cancelled" ? ` · by ${esc(o.byName)}` : ""}</div></div>
       ${odPill(o.status)}${o.status === "Pending" ? ` <button class="btn ghost sm" data-c="${o.id}">Cancel</button>` : ""}</div>`).join("") || `<p class="muted">Nothing reported yet.</p>`}</div></div>`;
   const kSync = () => { const st = $("#odf").kind.value === "STL"; $("#odloc").hidden = st; $("#odpl").textContent = st ? "Reason" : "Purpose"; };
-  app.querySelectorAll('[name="kind"]').forEach(r => r.onchange = kSync); kSync();
+  $("#odkind").onchange = kSync; kSync();
   $("#odf").onsubmit = e => { e.preventDefault(); try { API.applyOutDuty(Object.fromEntries(new FormData(e.target))); viewOutDuty(); } catch (err) { $("#odm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
   app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { try { API.decideOutDuty(b.dataset.c, "Cancelled"); } catch (e) { return alert(e.message); } viewOutDuty(); });
 }
