@@ -26,8 +26,12 @@ service cloud.firestore {
       let o = get(attDoc(co, 'offices', d.office)).data;
       let dx = (d.lng - o.lng) * o.cosLat * 111320.0;
       let dy = (d.lat - o.lat) * 110540.0;
-      return (o.get('shape', 'circle') != 'rect' && dx * dx + dy * dy <= o.radius * o.radius)
-        || (o.get('shape', 'circle') == 'rect' && math.abs(dx * o.ca + dy * o.sa) <= o.hw && math.abs(dy * o.ca - dx * o.sa) <= o.hh);
+      return (!(o.get('shape', 'circle') in ['rect', 'quad']) && dx * dx + dy * dy <= o.radius * o.radius)
+        || (o.get('shape', 'circle') == 'rect' && math.abs(dx * o.ca + dy * o.sa) <= o.hw && math.abs(dy * o.ca - dx * o.sa) <= o.hh)
+        || (o.get('shape', 'circle') == 'quad' && quadEdge(o, 0, 1, dx, dy) && quadEdge(o, 1, 2, dx, dy) && quadEdge(o, 2, 3, dx, dy) && quadEdge(o, 3, 0, dx, dy));
+    }
+    function quadEdge(o, i, j, x, y) {
+      return (o.qx[j] - o.qx[i]) * (y - o.qy[i]) - (o.qy[j] - o.qy[i]) * (x - o.qx[i]) >= 0;
     }
     function goodPunch(co, d) {
       return d.accuracy is number && d.accuracy > 0 && d.accuracy <= 30

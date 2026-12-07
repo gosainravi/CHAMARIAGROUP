@@ -354,21 +354,23 @@ function officeForm(o) {
   const m = modal(`<h2>${o.id ? "Edit" : "Add"} office</h2><form id="of"><div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
     <div><label>Office name</label><input name="name" value="${esc(o.name)}" required></div><div><label>Address</label><input name="address" value="${esc(o.address)}"></div>
     <div><label>Latitude</label><input name="lat" value="${o.lat}" inputmode="decimal"></div><div><label>Longitude</label><input name="lng" value="${o.lng}" inputmode="decimal"></div>
-    <div><label>Geo-fence type</label><select name="shape"><option value="circle" ${o.shape !== "rect" ? "selected" : ""}>Radius (circle)</option><option value="rect" ${o.shape === "rect" ? "selected" : ""}>Boundary (square / rectangle)</option></select></div>
+    <div><label>Geo-fence type</label><select name="shape"><option value="circle" ${!o.shape || o.shape === "circle" ? "selected" : ""}>Radius (circle)</option><option value="quad" ${o.shape === "quad" ? "selected" : ""}>Boundary – draw 4 corners</option><option value="rect" ${o.shape === "rect" ? "selected" : ""}>Rectangle by size (width × length)</option></select></div>
     <div class="fc-c"><label>Geo-fence radius (m)</label><input name="radius" type="number" min="10" max="2000" value="${o.radius}"></div>
     <div class="fc-r"><label>Boundary width (m)</label><input name="rectW" type="number" min="5" max="3000" value="${o.rectW || 60}"></div>
     <div class="fc-r"><label>Boundary length (m)</label><input name="rectL" type="number" min="5" max="3000" value="${o.rectL || 40}"></div>
     <div class="fc-r"><label>Rotate (degrees)</label><input name="rectAngle" type="number" min="-90" max="90" step="1" value="${o.rectAngle || 0}"></div>
-    <div class="fc-r"><label>Extra area around boundary (m)</label><input name="rectPad" type="number" min="0" max="200" value="${o.rectPad || 0}"></div>
+    <div class="fc-p"><label>Extra area around boundary (m)</label><input name="rectPad" type="number" min="0" max="200" value="${o.rectPad || 0}"></div>
     <div><label>Status</label><select name="active"><option value="1" ${o.active ? "selected" : ""}>Active</option><option value="" ${o.active ? "" : "selected"}>Inactive</option></select></div>
     <div><label>Work starts</label><input name="start" type="time" value="${o.start}"></div><div><label>Work ends</label><input name="end" type="time" value="${o.end}"></div></div>
-    <p class="muted small" style="margin:10px 0 0">Click the map or drag the pin to set the office centre. <button type="button" class="btn ghost sm" id="here">Use my current location</button></p>
-    <p class="small" style="margin:6px 0 0"><button type="button" class="btn ghost sm" id="drawb">✏️ Draw boundary on map</button> <button type="button" class="btn ghost sm" id="drawx">Clear drawing</button> <span class="muted" id="drawh"></span></p>
+    <p class="muted small fc-np" style="margin:10px 0 0">Click the map or drag the pin to set the office centre. <button type="button" class="btn ghost sm" id="here">Use my current location</button></p>
+    <p class="small fc-q" style="margin:10px 0 0"><button type="button" class="btn ghost sm" id="drawb">✏️ Draw again</button> <span class="muted" id="drawh"></span></p>
     <div id="map"></div><div id="om"></div>
     <div class="row" style="margin-top:14px"><button class="btn red">Save</button><button type="button" class="btn ghost" data-close>Cancel</button></div></form>`);
   const f = $("#of", m);
-  let draw = () => { const isR = f.shape.value === "rect"; m.querySelectorAll(".fc-r").forEach(x => x.style.display = isR ? "" : "none"); m.querySelectorAll(".fc-c").forEach(x => x.style.display = isR ? "none" : ""); };
-  f.shape.onchange = () => draw(); draw();
+  let Q = qPts(o);   // 4 corners [lat,lng]
+  const show = () => { const s = f.shape.value; const vis = (c, on) => m.querySelectorAll(c).forEach(x => x.style.display = on ? "" : "none");
+    vis(".fc-c", s === "circle"); vis(".fc-r", s === "rect"); vis(".fc-p", s !== "circle"); vis(".fc-q", s === "quad"); vis(".fc-np", s !== "quad"); };
+  let draw = show; f.shape.onchange = () => draw(); show();
   if (!window.L) { $("#map", m).innerHTML = '<p class="muted" style="padding:12px">Map could not load (offline). Enter latitude/longitude directly.</p>'; }
   else {
     const map = L.map($("#map", m)).setView([o.lat, o.lng], 18);
@@ -377,58 +379,63 @@ function officeForm(o) {
     const labels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19 });
     const hybrid = L.layerGroup([sat, labels]);
     (localStorage.getItem("cg-mapview") === "sat" ? hybrid : street).addTo(map);
-    L.control.layers({ "Map": street, "Satellite": hybrid }, null, { collapsed: false }).addTo(map);
+    L.control.layers({ "Map": street, "Satellite": hybrid }, null, { collapsed: innerWidth < 700 }).addTo(map);
     map.on("baselayerchange", e => localStorage.setItem("cg-mapview", e.layer === hybrid ? "sat" : "map"));
     const pin = L.marker([o.lat, o.lng], { draggable: true }).addTo(map), circ = L.circle([o.lat, o.lng], { radius: o.radius, color: "#E01828" }).addTo(map);
     const set = (lat, lng) => { f.lat.value = lat.toFixed(6); f.lng.value = lng.toFixed(6); pin.setLatLng([lat, lng]); circ.setLatLng([lat, lng]); draw(); };
-    // draw mode: click the corners of the area on the map; the smallest rectangle around them becomes the fence
-    let pts = null; const trace = L.polyline([], { color: "#2563eb", weight: 2 }).addTo(map), dots = L.layerGroup().addTo(map);
-    const dbtn = $("#drawb", m), dhint = $("#drawh", m);
-    const endDraw = () => { pts = null; trace.setLatLngs([]); dots.clearLayers(); dbtn.textContent = "✏️ Draw boundary on map"; dhint.textContent = ""; map.getContainer().style.cursor = ""; };
-    const fitRect = P => {
-      const lat0 = P[0].lat, k = Math.cos(lat0 * Math.PI / 180) * 111320;
-      const xy = P.map(p => [(p.lng - P[0].lng) * k, (p.lat - lat0) * 110540]);
-      let best = null;
-      for (let a = -90; a < 90; a += 0.5) {
-        const t = a * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
-        const U = xy.map(([x, y]) => x * c + y * s), V = xy.map(([x, y]) => y * c - x * s);
-        const u0 = Math.min(...U), u1 = Math.max(...U), v0 = Math.min(...V), v1 = Math.max(...V), A = (u1 - u0) * (v1 - v0);
-        if (!best || A < best.A - 1e-6) best = { A, a, c, s, u: (u0 + u1) / 2, v: (v0 + v1) / 2, w: u1 - u0, l: v1 - v0 };
-      }
-      const dx = best.u * best.c - best.v * best.s, dy = best.u * best.s + best.v * best.c;
-      f.shape.value = "rect"; f.rectW.value = Math.max(5, Math.ceil(best.w)); f.rectL.value = Math.max(5, Math.ceil(best.l)); f.rectAngle.value = Math.round(best.a * 2) / 2;
-      set(lat0 + dy / 110540, P[0].lng + dx / k);
+    // 4-corner boundary: click 4 points; each corner can be dragged with the mouse afterwards
+    const qOuter = L.polygon([[o.lat, o.lng]], { color: "#E01828", dashArray: "6 4", weight: 1 }), qCore = L.polygon([[o.lat, o.lng]], { color: "#E01828", weight: 2 }), qDots = L.layerGroup();
+    const hint = $("#drawh", m);
+    const quadObj = () => ({ lat: +f.lat.value, lng: +f.lng.value, shape: "quad", quad: Q, rectPad: +f.rectPad.value || 0 });
+    const drawQuad = () => {
+      qDots.clearLayers();
+      Q.forEach((p, i) => {
+        const mk = L.marker(p, { draggable: true, icon: L.divIcon({ className: "", html: `<div style="width:16px;height:16px;border-radius:50%;background:#2563eb;border:2px solid #fff;box-shadow:0 0 3px #0008;cursor:move"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(qDots);
+        mk.on("drag", () => { const ll = mk.getLatLng(); Q[i] = [ll.lat, ll.lng]; paintQuad(); });
+        mk.on("dragend", () => { Q = sortQuad(Q); centre(); drawQuad(); });
+      });
+      paintQuad();
     };
-    dbtn.onclick = () => {
-      if (!pts) { pts = []; dbtn.textContent = "✔ Finish drawing"; dhint.textContent = "Click each corner of the site boundary on the map (at least 3), then press Finish."; map.getContainer().style.cursor = "crosshair"; return; }
-      if (pts.length >= 3) fitRect(pts); else if (pts.length) alert("Click at least 3 corners.");
-      if (pts.length >= 3 || !pts.length) endDraw();
+    const centre = () => { if (Q.length === 4) { const c = quadCentre(Q); f.lat.value = c[0].toFixed(6); f.lng.value = c[1].toFixed(6); } };
+    const paintQuad = () => {
+      if (Q.length < 4) { qCore.setLatLngs(Q.length ? Q : [[o.lat, o.lng]]); map.removeLayer(qOuter); hint.textContent = `Click corner ${Q.length + 1} of 4 on the map.`; return; }
+      const ok = quadConvex(Q);
+      qCore.setStyle({ color: ok ? "#E01828" : "#f59e0b" }).setLatLngs(Q);
+      if (ok && (+f.rectPad.value || 0) > 0) qOuter.setLatLngs(quadOuter(quadObj())).addTo(map); else map.removeLayer(qOuter);
+      hint.textContent = ok ? "Drag any blue corner to adjust the boundary." : "The corners cross or dent inwards; drag them to make a proper 4-sided shape.";
     };
-    $("#drawx", m).onclick = endDraw;
+    $("#drawb", m).onclick = () => { Q = []; drawQuad(); };
     map.on("click", e => {
-      if (pts) { pts.push(e.latlng); trace.setLatLngs([...pts, pts[0]]); L.circleMarker(e.latlng, { radius: 5, color: "#2563eb", fillOpacity: 1 }).addTo(dots); return; }
+      if (f.shape.value === "quad") { if (Q.length < 4) { Q.push([e.latlng.lat, e.latlng.lng]); if (Q.length === 4) { Q = sortQuad(Q); centre(); } drawQuad(); } return; }
       set(e.latlng.lat, e.latlng.lng);
-    }); pin.on("dragend", () => { const p = pin.getLatLng(); set(p.lat, p.lng); });
+    });
+    pin.on("dragend", () => { const p = pin.getLatLng(); set(p.lat, p.lng); });
     const rect = L.polygon([[o.lat, o.lng]], { color: "#E01828", dashArray: "6 4" }), core = L.polygon([[o.lat, o.lng]], { color: "#E01828", weight: 2, fill: false });
     const vals = () => ({ lat: +f.lat.value, lng: +f.lng.value, shape: "rect", rectW: +f.rectW.value, rectL: +f.rectL.value, rectAngle: +f.rectAngle.value, rectPad: +f.rectPad.value });
     draw = () => {
-      const isR = f.shape.value === "rect";
-      m.querySelectorAll(".fc-r").forEach(x => x.style.display = isR ? "" : "none"); m.querySelectorAll(".fc-c").forEach(x => x.style.display = isR ? "none" : "");
-      if (isR) { map.removeLayer(circ); rect.setLatLngs(rectCorners(vals())).addTo(map); core.setLatLngs(rectCorners({ ...vals(), rectPad: 0 })).addTo(map); }
-      else { map.removeLayer(rect); map.removeLayer(core); circ.addTo(map).setRadius(+f.radius.value || 10); }
+      show(); const s = f.shape.value;
+      [circ, rect, core, qOuter, qCore, qDots, pin].forEach(l => map.removeLayer(l));
+      if (s === "rect") { pin.addTo(map); rect.setLatLngs(rectCorners(vals())).addTo(map); core.setLatLngs(rectCorners({ ...vals(), rectPad: 0 })).addTo(map); }
+      else if (s === "quad") { qCore.addTo(map); qDots.addTo(map); map.getContainer().style.cursor = "crosshair"; drawQuad(); return; }
+      else { pin.addTo(map); circ.addTo(map).setRadius(+f.radius.value || 10); }
+      map.getContainer().style.cursor = "";
     };
     f.radius.oninput = draw; ["shape", "rectW", "rectL", "rectAngle", "rectPad"].forEach(n => f[n].oninput = f[n].onchange = draw); draw();
     [f.lat, f.lng].forEach(i => i.onchange = () => { const a = +f.lat.value, b = +f.lng.value; if (isFinite(a) && isFinite(b)) { set(a, b); map.panTo([a, b]); } });
     $("#here", m).onclick = () => navigator.geolocation.getCurrentPosition(p => { set(p.coords.latitude, p.coords.longitude); map.setView([p.coords.latitude, p.coords.longitude], 19); }, e => alert(e.message), { enableHighAccuracy: true });
+    if (Q.length === 4) map.fitBounds(L.latLngBounds(Q).pad(0.4));
     setTimeout(() => map.invalidateSize(), 50);
   }
   f.onsubmit = e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(f));
-    try { const RK = ["rectW", "rectL", "rectAngle", "rectPad"], isR = d.shape === "rect";
-      const r = isR ? { shape: "rect", rectW: +d.rectW, rectL: +d.rectL, rectAngle: +d.rectAngle || 0, rectPad: +d.rectPad || 0 } : {};
-      const base = { ...o }; if (!isR) { RK.forEach(k => delete base[k]); delete base.shape; }
+    try {
+      const RK = ["rectW", "rectL", "rectAngle", "rectPad", "quad"], s = d.shape;
+      let r = {};
+      if (s === "rect") r = { shape: "rect", rectW: +d.rectW, rectL: +d.rectL, rectAngle: +d.rectAngle || 0, rectPad: +d.rectPad || 0 };
+      if (s === "quad") { if (Q.length !== 4) throw new Error("Click all 4 corners of the boundary on the map."); if (!quadConvex(Q)) throw new Error("The 4 corners must make a proper 4-sided shape (no crossing or inward dent)."); r = { shape: "quad", quad: Q.map(p => ({ lat: +p[0].toFixed(7), lng: +p[1].toFixed(7) })), rectPad: +d.rectPad || 0 }; }
+      const base = { ...o }; RK.forEach(k => delete base[k]); delete base.shape;
       RK.forEach(k => delete d[k]); delete d.shape;
-      API.saveOffice({ ...base, ...d, ...r, lat: +d.lat, lng: +d.lng, radius: isR ? 10 : +d.radius, active: !!d.active }); m.remove(); route(); }
+      API.saveOffice({ ...base, ...d, ...r, lat: +d.lat, lng: +d.lng, radius: s === "circle" ? +d.radius : 10, active: !!d.active }); m.remove(); route(); }
     catch (err) { $("#om", m).innerHTML = `<div class="err">${esc(err.message)}</div>`; }
   };
 }

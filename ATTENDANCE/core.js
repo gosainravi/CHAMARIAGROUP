@@ -28,6 +28,7 @@ const roleName = r => (ROLES.find(x => x[0] === r) || [r, r])[1];
 function rectDims(o) { const pad = +o.rectPad || 0, th = (+o.rectAngle || 0) * Math.PI / 180; return { hw: (+o.rectW || 0) / 2 + pad, hh: (+o.rectL || 0) / 2 + pad, ca: Math.cos(th), sa: Math.sin(th) }; }
 function inFence(fix, o) {
   if (!fix || !o) return false;
+  if (o.shape === "quad") return inQuadXY(quadXY(o), (fix.lng - o.lng) * Math.cos(o.lat * Math.PI / 180) * 111320, (fix.lat - o.lat) * 110540);
   if (o.shape !== "rect") return distanceM(fix, o) <= o.radius;
   const R = rectDims(o), dx = (fix.lng - o.lng) * Math.cos(o.lat * Math.PI / 180) * 111320, dy = (fix.lat - o.lat) * 110540;
   return Math.abs(dx * R.ca + dy * R.sa) <= R.hw && Math.abs(dy * R.ca - dx * R.sa) <= R.hh;
@@ -36,7 +37,23 @@ function rectCorners(o) {
   const R = rectDims(o), k = Math.cos(o.lat * Math.PI / 180) * 111320;
   return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => { const u = a * R.hw, v = b * R.hh; return [o.lat + (u * R.sa + v * R.ca) / 110540, o.lng + (u * R.ca - v * R.sa) / k]; });
 }
-function fenceText(o) { return o.shape === "rect" ? `boundary ${+o.rectW || 0}x${+o.rectL || 0} m${+o.rectPad ? ` +${+o.rectPad} m` : ""}` : `radius ${o.radius} m`; }
+/* 4-corner boundary (shape "quad"): quad = [{lat,lng} x4], rectPad = extra metres around it */
+function qPts(o) { return Array.isArray(o.quad) && o.quad.length === 4 ? o.quad.map(p => Array.isArray(p) ? [+p[0], +p[1]] : [+p.lat, +p.lng]) : []; }
+function quadCentre(Q) { return [Q.reduce((a, p) => a + p[0], 0) / Q.length, Q.reduce((a, p) => a + p[1], 0) / Q.length]; }
+function sortQuad(Q) { const c = quadCentre(Q), k = Math.cos(c[0] * Math.PI / 180); return [...Q].sort((p, q) => Math.atan2(p[0] - c[0], (p[1] - c[1]) * k) - Math.atan2(q[0] - c[0], (q[1] - c[1]) * k)); }
+function quadLocal(Q, lat0, lng0) { const k = Math.cos(lat0 * Math.PI / 180) * 111320; return Q.map(p => [(p[1] - lng0) * k, (p[0] - lat0) * 110540]); }
+function quadConvex(Q) {
+  if (Q.length !== 4) return false; const c = quadCentre(Q), X = quadLocal(Q, c[0], c[1]);
+  return X.every((p, i) => { const q = X[(i + 1) % 4], r = X[(i + 2) % 4]; return (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]) > 0; });
+}
+function quadXY(o) {   // corners in metres around the site centre, counter-clockwise, pushed out by the extra margin
+  const X = quadLocal(sortQuad(qPts(o)), o.lat, o.lng), pad = +o.rectPad || 0; if (!pad) return X;
+  const nrm = (p, q) => { const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1; return [dy / L, -dx / L]; };
+  return X.map((p, i) => { const n1 = nrm(X[(i + 3) % 4], p), n2 = nrm(p, X[(i + 1) % 4]), d = 1 + n1[0] * n2[0] + n1[1] * n2[1]; return [p[0] + pad * (n1[0] + n2[0]) / d, p[1] + pad * (n1[1] + n2[1]) / d]; });
+}
+function quadOuter(o) { const k = Math.cos(o.lat * Math.PI / 180) * 111320; return quadXY(o).map(([x, y]) => [o.lat + y / 110540, o.lng + x / k]); }
+function inQuadXY(V, x, y) { return V.every((p, i) => { const q = V[(i + 1) % 4]; return (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]) >= 0; }); }
+function fenceText(o) { if (o.shape === "quad") return `4-corner boundary${+o.rectPad ? ` +${+o.rectPad} m` : ""}`; return o.shape === "rect" ? `boundary ${+o.rectW || 0}x${+o.rectL || 0} m${+o.rectPad ? ` +${+o.rectPad} m` : ""}` : `radius ${o.radius} m`; }
 function distanceM(a, b) {
   const R = 6371008.8, r = Math.PI / 180;
   const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
@@ -72,7 +89,7 @@ function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, ph
     return { ok: false, reason: `GPS accuracy is too poor (±${Math.round(fix.accuracy || 0)} m, need ±${CFG.maxAccuracyM} m or better). Move near a window or step outside the building lobby and try again.` };
   const dist = distanceM(fix, office);
   if (!inFence(fix, office))
-    return { ok: false, dist, reason: `You are ${office.shape === "rect" ? "outside the boundary of" : Math.round(dist) + " m from"} ${office.name}. You must be physically present inside the authorized office premises to mark attendance.` };
+    return { ok: false, dist, reason: `You are ${office.shape === "rect" || office.shape === "quad" ? "outside the boundary of" : Math.round(dist) + " m from"} ${office.name}. You must be physically present inside the authorized office premises to mark attendance.` };
   const flags = spoofFlags(fix, prevFix);
   if (flags.some(x => x.startsWith("Impossible"))) return { ok: false, dist, flags, reason: "Location looks spoofed and was rejected: " + flags.join("; ") };
   if (emp?.noCam !== "1" && (!photo || !/^data:image\/jpeg;base64,/.test(photo) || photo.length < 4000)) return { ok: false, dist, reason: "A live camera photo is required." };
@@ -343,6 +360,7 @@ const API = {
   },
   saveOffice(o) {
     this.requireAdmin();
+    if (o.shape === "quad") { if (!quadConvex(qPts(o))) throw new Error("The boundary needs 4 corners making a proper 4-sided shape."); o.radius = Math.max(10, Math.ceil(Math.max(...quadXY(o).map(p => Math.hypot(p[0], p[1]))))); }
     if (o.shape === "rect") { if (!(o.rectW >= 5 && o.rectL >= 5)) throw new Error("Boundary width and length must be at least 5 m."); const R = rectDims(o); o.radius = Math.max(10, Math.ceil(Math.hypot(R.hw, R.hh))); }
     if (!o.name || !isFinite(o.lat) || !isFinite(o.lng) || !(o.radius >= 10)) throw new Error("Name, location and a radius of at least 10 m are required.");
     if (!o.id) o.id = "OF" + uid().slice(-5).toUpperCase();
