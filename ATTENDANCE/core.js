@@ -53,6 +53,7 @@ function quadXY(o) {   // corners in metres around the site centre, counter-cloc
 }
 function quadOuter(o) { const k = Math.cos(o.lat * Math.PI / 180) * 111320; return quadXY(o).map(([x, y]) => [o.lat + y / 110540, o.lng + x / k]); }
 function inQuadXY(V, x, y) { return V.every((p, i) => { const q = V[(i + 1) % 4]; return (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]) >= 0; }); }
+function awayText(s) { return (s.awayList || []).map(([a, b, why]) => `${tm(a)} → ${b ? tm(b) : "still out"} (${dur((b || Date.now()) - a)}, ${why})`).join("; "); }
 function fenceText(o) { if (o.shape === "quad") return `4-corner boundary${+o.rectPad ? ` +${+o.rectPad} m` : ""}`; return o.shape === "rect" ? `boundary ${+o.rectW || 0}x${+o.rectL || 0} m${+o.rectPad ? ` +${+o.rectPad} m` : ""}` : `radius ${o.radius} m`; }
 function distanceM(a, b) {
   const R = 6371008.8, r = Math.PI / 180;
@@ -130,6 +131,28 @@ function summarise(events, untilTs) {
   const lastKind = [...ev].reverse().find(e => e.kind === "IN" || e.kind === "OUT")?.kind;
   if (state && untilTs) add(untilTs);
   delete s._before; delete s._gps;
+  // Out-of-office periods (only between a check-in and the check-out; nothing is counted after check-out):
+  //  - left the fence: from the exit until back inside
+  //  - location off / not found, and when it came back the person was outside: from the moment location went off
+  //    until back inside (that lost time counts as outside, not "not tracked")
+  s.awayList = []; { let away = null, g0 = null, on = false;
+    const move = (a, b) => { if (b > a) { s.unknown = Math.max(0, s.unknown - (b - a)); s.outside += b - a; } };
+    const close = ts => { if (away) { away[1] = ts; s.awayList.push(away); away = null; } };
+    for (const e of ev) {
+      if (e.kind === "IN") { on = true; g0 = null; }
+      else if (!on) continue;
+      else if (e.kind === "EXIT") { if (!away && g0 == null) away = [e.ts, null, "left the site"]; }
+      else if (e.kind === "ENTRY") close(e.ts);
+      else if (e.kind === "GAP_START") { if (g0 == null) g0 = e.ts; }
+      else if (e.kind === "GAP_END" && g0 != null) {
+        if (e.state === "outside") { if (!away) away = [g0, null, "location off, came back outside"]; move(g0, e.ts); }
+        else if (away) { move(g0, e.ts); close(e.ts); }
+        g0 = null;
+      }
+      else if (e.kind === "OUT") { if (away) { if (g0 != null) move(g0, e.ts); close(e.ts); } g0 = null; on = false; }
+    }
+    if (away) { if (g0 != null && untilTs) move(g0, untilTs); away[1] = null; s.awayList.push(away); }
+  }
   // attendance machine rule: every punch is recorded; the day = first punch to last punch.
   // While today's last punch is a check-in the person is still at work, so the day runs to now.
   const punches = ev.filter(e => e.kind === "IN" || e.kind === "OUT"), lastP = punches[punches.length - 1];
