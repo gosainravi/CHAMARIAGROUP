@@ -29,23 +29,38 @@ API.ownerLogin = async function (email, pw) {
   return emp;
 };
 
-/* sign-in page: an "Owner sign in" card */
+/* sign-in page: ONE form. Mobile number → employee; admin user name → admin panel; owner e-mail → owner panel */
 (function () {
+  const adminUser = () => (window.CLOUD_STATE?.adminAuth?.user || API.db.settings.adminLogin?.user || "").toLowerCase();
   const _v = viewLogin;
   viewLogin = function () {
     const r = _v.apply(this, arguments);
-    const n = app.querySelector(".narrow"); if (!n || n.querySelector("#fo")) return r;
-    n.insertAdjacentHTML("beforeend", `<details class="card" id="ownerbox"><summary style="cursor:pointer;font-weight:700">Owner sign in</summary>
-      <form id="fo" style="margin-top:8px"><label for="oe">E-mail</label><input id="oe" type="email" autocomplete="username" required>
-      <label for="op">Password</label><input id="op" type="password" autocomplete="current-password" required><div id="omsg"></div>
-      <button class="btn red block" style="margin-top:12px">Sign in as Owner</button></form></details>`);
-    $("#fo").onsubmit = async e => {
-      e.preventDefault(); const m = $("#omsg"); m.innerHTML = "";
-      try { await API.ownerLogin($("#oe").value, $("#op").value); location.hash = "#/admin/owner"; route(); }
-      catch (err) { m.innerHTML = `<div class="err">${esc(err.message)}</div>`; }
-    };
+    const f = app.querySelector("#pwl"); if (!f) return r;
+    // keep only the one sign-in card
+    app.querySelectorAll(".card").forEach(c => { if (!c.contains(f)) c.style.display = "none"; });
+    const inp = f.querySelector("#pmob"); inp.type = "text"; inp.removeAttribute("oninput"); inp.maxLength = 80; inp.inputMode = "text"; inp.placeholder = "98XXXXXXXX";
+    const lab = f.querySelector('label[for="pmob"]'); if (lab) lab.textContent = "Mobile number / user ID";
+    const card = f.closest(".card"), p = card?.querySelector("p.muted"); if (p) p.textContent = "Sign in with your mobile number (or user ID) and password. You stay signed in on this phone.";
     return r;
   };
+  addEventListener("submit", async e => {
+    if (e.target?.id !== "pwl") return;
+    const id = String($("#pmob").value).trim().toLowerCase(), pw = $("#ppw").value, msg = $("#plm");
+    const isOwner = id.includes("@"), isAdmin = !isOwner && API.adminSet() && id === adminUser();
+    if (!isOwner && !isAdmin) {
+      if (/^[+\d\s-]+$/.test(id)) return;                       // employee: the normal mobile + password sign-in
+      e.preventDefault(); e.stopImmediatePropagation(); msg.innerHTML = '<div class="err">Wrong user ID or password.</div>'; return;
+    }
+    e.preventDefault(); e.stopImmediatePropagation(); msg.innerHTML = "";
+    try {
+      if (isOwner) { await API.ownerLogin(id, pw); location.hash = "#/admin/owner"; }
+      else {
+        try { await API.adminLogin(id, pw); location.hash = "#/admin"; }
+        catch (err) { if (/^\d{10,13}$/.test(id.replace(/\D/g, "")) && /Wrong/.test(err.message)) { e.target.onsubmit({ preventDefault() {}, target: e.target }); return; } throw err; }
+      }
+      route();
+    } catch (err) { msg.innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+  }, true);
 })();
 
 /* Admin › Owner */
