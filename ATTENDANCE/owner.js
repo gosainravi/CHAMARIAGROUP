@@ -123,13 +123,13 @@ function adOwner(p) {
     const n = f => list.filter(f).length;
     $("#ocsum").innerHTML = [["Customers", list.length], ["Active", n(c => coStatus(c) === "Active")], ["Trial", n(c => coStatus(c) === "Trial")], ["Suspended / expired", n(c => /Suspended|Expired/.test(coStatus(c)))],
       ["Licensed users", list.reduce((a, c) => a + subOf(c).limit, 0)], ["Monthly value ₹", list.filter(c => coStatus(c) === "Active").reduce((a, c) => a + subOf(c).bill, 0).toLocaleString("en-IN")]]
-      .map(([k, v]) => `<div class="card" style="margin:0;padding:8px 12px;min-width:110px"><div class="muted small">${k}</div><b style="font-size:1.2rem">${v}</b></div>`).join("");
-    $("#oclist").innerHTML = `<table><thead><tr><th>Company</th><th>Code</th><th>Admin</th><th>Plan</th><th>Users<br><small class="muted">free + bought</small></th><th>Live tracking</th><th>Bill / month</th><th>Valid till</th><th>Keep data</th><th>Status</th><th></th></tr></thead><tbody>${L.map(c => {
+      .map(([k, v], i) => `<div class="oc-stat s${i}"><span>${k}</span><b>${v}</b></div>`).join("");
+    $("#oclist").innerHTML = `<table class="oc-t"><thead><tr><th>Company</th><th>Code</th><th>Admin</th><th>Plan</th><th>Users<br><small class="muted">free + bought</small></th><th>Live tracking</th><th>Bill / month</th><th>Valid till</th><th>Keep data</th><th>Status</th><th></th></tr></thead><tbody>${L.map(c => {
       const st = coStatus(c), col = st === "Active" ? "ok" : st === "Trial" ? "warn" : "bad";
-      return `<tr><td><b>${esc(c.name)}</b><br><small class="muted">${esc([c.city, c.gst && "GST " + c.gst].filter(Boolean).join(" · "))}</small></td><td>${esc(c.code)}</td><td>${esc(c.adminName || "")}<br><small class="muted">${esc(c.adminMobile || "")}</small></td>
+      return `<tr><td><div class="oc-co"><div class="oc-av">${esc(String(c.name || "?").slice(0, 2).toUpperCase())}</div><div><b>${esc(c.name)}</b><br><small class="muted">${esc([c.city, c.gst && "GST " + c.gst].filter(Boolean).join(" · "))}</small></div></div></td><td>${esc(c.code)}</td><td>${esc(c.adminName || "")}<br><small class="muted">${esc(c.adminMobile || "")}</small></td>
         <td>${esc(c.plan || "")}</td><td><b>${subOf(c).limit}</b><br><small class="muted">${subOf(c).free} + ${subOf(c).paid}</small></td><td>${subOf(c).live} days${subOf(c).live > 2 ? "" : ' <small class="muted">free</small>'}</td><td>₹${subOf(c).bill.toLocaleString("en-IN")}</td><td>${c.validTill ? fmtDay(c.validTill) : "—"}</td><td>${+c.retainMonths || 6} mo</td>
         <td><span class="pill ${col}">${esc(st)}</span></td><td style="white-space:nowrap"><button class="btn ghost sm" data-ed="${esc(c.code)}">Edit</button> <button class="btn red sm" data-op="${esc(c.code)}">Open</button></td></tr>`; }).join("") || '<tr><td colspan="11" class="muted">No customers.</td></tr>'}</tbody></table>`;
-    p.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => companyForm(list.find(c => c.code === b.dataset.ed), () => adOwner(p)));
+    p.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => { location.hash = "#/owner/customer/" + encodeURIComponent(b.dataset.ed); });
     p.querySelectorAll("[data-op]").forEach(b => b.onclick = () => openCompany(b.dataset.op).catch(err => alert(err.message)));
   };
   const load = async () => {
@@ -144,7 +144,7 @@ function adOwner(p) {
     draw();
   };
   $("#ocref").onclick = load; $("#ocq").oninput = draw; $("#ocst").onchange = draw;
-  $("#ocnew").onclick = () => companyForm(null, () => adOwner(p));
+  $("#ocnew").onclick = () => { location.hash = "#/owner/customer/new"; };
   load();
   $("#ocf").onsubmit = async e => {
     e.preventDefault(); const m = $("#ocm");
@@ -161,27 +161,34 @@ function subOf(c) {
     bill: paid * (+c.rate || 0) + (live > 2 ? +c.livePrice || 0 : 0) };
 }
 function coStatus(c) { if (c.status === "Suspended") return "Suspended"; if (c.validTill && c.validTill < dayKey(Date.now())) return "Expired"; return c.status || "Active"; }
-function companyForm(c, done) {
+function ocPage(host, html) {   // the customer form as its own page inside the provider console
+  host.innerHTML = `<div class="oc-form">${html}</div>`;
+  host.querySelectorAll("[data-close]").forEach(b => b.onclick = () => { location.hash = "#/owner/customers"; });
+  return host;
+}
+function companyForm(c, done, host) {
   const isNew = !c; c = c || { plan: "Starter", freeUsers: 10, paidUsers: 40, maxEmp: 50, rate: 15, liveMax: 2, status: "Trial", retainMonths: 6, validTill: dayKey(Date.now() + 30 * 864e5) };
   const S0 = subOf(c);
   const f = (id, label, v = "", attrs = "") => `<div><label>${label}</label><input id="${id}" value="${esc(v ?? "")}" ${attrs}></div>`;
   const sel = (id, label, opts, v) => `<div><label>${label}</label><select id="${id}">${opts.map(o => `<option ${String(o) === String(v) ? "selected" : ""}>${o}</option>`).join("")}</select></div>`;
-  const m = modal(`<h2 style="margin-top:0">${isNew ? "Register customer" : "Edit customer – " + esc(c.name)}</h2>
-    <h3>Company</h3><div class="setgrid">${f("cn", "Company name *", c.name)}${f("cc", "Company code * (small letters/digits, cannot change later)", c.code, isNew ? 'maxlength="12" placeholder="e.g. abcltd"' : "disabled")}
+  const m = (host ? html => ocPage(host, html) : modal)(`<div class="oc-fhead"><div class="oc-av lg">${esc((c.name || "New").slice(0, 2).toUpperCase())}</div><div><h2 style="margin:0">${isNew ? "Register customer" : esc(c.name)}</h2><div class="muted small">${isNew ? "New subscription" : "Code " + esc(c.code) + " · " + esc(coStatus(c))}</div></div></div>
+    <section class="oc-sec"><h3>🏢 Company</h3><div class="setgrid">${f("cn", "Company name *", c.name)}${f("cc", "Company code * (small letters/digits, cannot change later)", c.code, isNew ? 'maxlength="12" placeholder="e.g. abcltd"' : "disabled")}
       ${f("cgst", "GST number", c.gst, 'maxlength="15" style="text-transform:uppercase"')}${f("cpan", "PAN", c.pan, 'maxlength="10" style="text-transform:uppercase"')}${f("ccity", "City", c.city)}${f("cstate", "State", c.state)}</div>
-      <label>Address</label><input id="caddr" value="${esc(c.address || "")}">
-    <h3>Contact person</h3><div class="setgrid">${f("cct", "Name", c.contact)}${f("ccm", "Mobile", c.contactMobile, 'inputmode="numeric" maxlength="13"')}${f("cem", "E-mail (bills, alerts)", c.email, 'type="email"')}</div>
-    <h3>Company admin (signs in with this mobile)</h3><div class="setgrid">${f("can", "Admin name *", c.adminName)}${f("cam", "Admin mobile * (user ID)", c.adminMobile, 'inputmode="numeric" maxlength="13"' + (c.code === "main" ? " disabled" : ""))}
+      <label>Address</label><input id="caddr" value="${esc(c.address || "")}"></section>
+    <section class="oc-sec"><h3>👤 Contact person</h3><div class="setgrid">${f("cct", "Name", c.contact)}${f("ccm", "Mobile", c.contactMobile, 'inputmode="numeric" maxlength="13"')}${f("cem", "E-mail (bills, alerts)", c.email, 'type="email"')}</div>
+</section>
+    <section class="oc-sec"><h3>🔑 Company admin <small class="muted">(signs in with this mobile)</small></h3><div class="setgrid">${f("can", "Admin name *", c.adminName)}${f("cam", "Admin mobile * (user ID)", c.adminMobile, 'inputmode="numeric" maxlength="13"' + (c.code === "main" ? " disabled" : ""))}
       ${c.code === "main" ? "" : f("cap", isNew ? "Temporary admin password * (6+)" : "Reset admin password (empty = keep)", "", 'type="password" autocomplete="new-password"')}</div>
-    <h3>Subscription <small class="muted">(what the customer bought – applies to their admin panel automatically)</small></h3>
+</section>
+    <section class="oc-sec oc-subs"><h3>💳 Subscription <small class="muted">(what the customer bought – applies to their admin panel automatically)</small></h3>
     <div class="setgrid">${sel("cpl", "Plan", PLANS.map(x => x[0]).concat("Custom"), c.plan)}${sel("cst", "Status", ["Trial", "Active", "Suspended"], c.status || "Active")}${f("cvt", "Valid till", c.validTill, 'type="date"')}</div>
     <h4 style="margin:10px 0 4px">Users</h4><div class="setgrid">${f("cfu", "Free users", S0.free, 'type="number" min="0"')}${f("cpu", "Purchased users (package)", S0.paid, 'type="number" min="0"')}${f("crt", "Rate ₹ / purchased user / month", c.rate || 0, 'type="number" min="0"')}</div>
     <h4 style="margin:10px 0 4px">Live tracking</h4><div class="setgrid">${sel("cld", "Live tracking package", ["2 days (free)", "7 days", "15 days", "30 days", "60 days"], (S0.live === 2 ? "2 days (free)" : S0.live + " days"))}${f("clp", "Live tracking ₹ / month", c.livePrice || 0, 'type="number" min="0"')}</div>
     <h4 style="margin:10px 0 4px">Data & billing</h4><div class="setgrid">${sel("crm", "Keep data for (months)", [3, 6, 12], c.retainMonths || 6)}${sel("cbc", "Billing", ["Monthly", "Quarterly", "Yearly"], c.billing || "Monthly")}${f("cpd", "Last payment / ref", c.lastPayment)}</div>
-    <div class="card" id="csum" style="background:#f8fafc;margin:10px 0"></div>
-    <label>Notes (owner only)</label><textarea id="cno" rows="2">${esc(c.notes || "")}</textarea>
+    <div id="csum" class="oc-sum"></div></section>
+    <section class="oc-sec"><h3>📝 Notes <small class="muted">(owner only)</small></h3><textarea id="cno" rows="2">${esc(c.notes || "")}</textarea></section>
     <div class="err" id="cerr" hidden></div>
-    <div class="row" style="margin-top:12px"><button class="btn ghost" data-close style="flex:1">Cancel</button><button class="btn red" id="cgo" style="flex:1">${isNew ? "Register" : "Save"}</button></div>`);
+    <div class="oc-actions"><button class="btn ghost" data-close>Cancel</button><button class="btn red" id="cgo">${isNew ? "Register customer" : "Save changes"}</button></div>`);
   const q = s => m.querySelector(s);
   const sumUp = () => { const s = subOf({ freeUsers: q("#cfu").value, paidUsers: q("#cpu").value, rate: q("#crt").value, liveMax: parseInt(q("#cld").value), livePrice: q("#clp").value });
     q("#clp").disabled = s.live === 2; if (s.live === 2) q("#clp").value = 0;
@@ -207,7 +214,7 @@ function companyForm(c, done) {
     try {
       if (isNew && (await API.listCompanies()).some(x => x.code === o.code)) throw new Error("This company code is already used.");
       if (isNew) o.createdAt = Date.now();
-      await API.saveCompany(o, pw || null); LocalServer.audit(API.me().id, isNew ? "customer-add" : "customer-edit", o.code); LocalServer.save(); m.remove();
+      await API.saveCompany(o, pw || null); LocalServer.audit(API.me().id, isNew ? "customer-add" : "customer-edit", o.code); LocalServer.save(); if (!host) m.remove();
       if (isNew) alert(`Registered ${o.name}.\n\nThe admin signs in on the same link with:\nUser ID: ${o.adminMobile}\nPassword: the temporary password you set.`);
       done && done();
     } catch (e) { q("#cgo").disabled = false; err(e.message); }
@@ -264,7 +271,8 @@ async function backToOwner() {
 }
 const OC_TABS = [["customers", "Customers", "🏢"], ["plans", "Plans & pricing", "🏷️"], ["account", "Owner account", "🔐"]];
 function ownerConsole(tab) {
-  tab = OC_TABS.some(t => t[0] === tab) ? tab : "customers";
+  const sub = tab === "customer" ? decodeURIComponent(location.hash.split("/")[3] || "new") : null;   // #/owner/customer/<code|new>
+  tab = sub ? "customers" : OC_TABS.some(t => t[0] === tab) ? tab : "customers";
   document.body.classList.add("oc-mode");
   app.innerHTML = `<style>
       body.oc-mode .mc-bar, body.oc-mode .fcnote, body.oc-mode #fcnote, body.oc-mode #isrep, body.oc-mode .mbar, body.oc-mode #instpop { display:none !important }
@@ -273,16 +281,37 @@ function ownerConsole(tab) {
       .oc-brand { display:flex; gap:10px; align-items:center; margin-bottom:18px } .oc-logo { width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg,#2563eb,#16a34a); display:grid; place-items:center; font-weight:800; color:#fff }
       .oc-side a { display:block; color:#cbd5e1; text-decoration:none; padding:10px 12px; border-radius:8px; margin:2px 0; font-weight:600 } .oc-side a.on, .oc-side a:hover { background:#1e293b; color:#fff }
       .oc-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px } .oc-head h1 { margin:0; font-size:1.5rem }
+      body.oc-mode { background:#f1f5f9 }
+      .oc-stat { flex:1; min-width:130px; border-radius:14px; padding:12px 14px; color:#fff; box-shadow:0 6px 16px -8px rgba(15,23,42,.45) }
+      .oc-stat span { display:block; font-size:.78rem; opacity:.9; text-transform:uppercase; letter-spacing:.04em } .oc-stat b { font-size:1.6rem }
+      .oc-stat.s0 { background:linear-gradient(135deg,#2563eb,#1d4ed8) } .oc-stat.s1 { background:linear-gradient(135deg,#16a34a,#15803d) } .oc-stat.s2 { background:linear-gradient(135deg,#f59e0b,#d97706) }
+      .oc-stat.s3 { background:linear-gradient(135deg,#ef4444,#b91c1c) } .oc-stat.s4 { background:linear-gradient(135deg,#7c3aed,#6d28d9) } .oc-stat.s5 { background:linear-gradient(135deg,#0f766e,#115e59) }
+      .oc-t { width:100%; border-collapse:separate; border-spacing:0 8px } .oc-t thead th { font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:#64748b; text-align:left; padding:4px 10px; font-weight:700 }
+      .oc-t tbody tr { background:#fff; box-shadow:0 1px 3px rgba(15,23,42,.08); transition:transform .1s, box-shadow .1s } .oc-t tbody tr:hover { transform:translateY(-1px); box-shadow:0 6px 18px -8px rgba(15,23,42,.35) }
+      .oc-t td { padding:12px 10px; vertical-align:middle; border-top:1px solid #eef2f7; border-bottom:1px solid #eef2f7 } .oc-t td:first-child { border-left:1px solid #eef2f7; border-radius:12px 0 0 12px } .oc-t td:last-child { border-right:1px solid #eef2f7; border-radius:0 12px 12px 0 }
+      .oc-co { display:flex; gap:10px; align-items:center } .oc-av { width:38px; height:38px; border-radius:10px; background:linear-gradient(135deg,#E2382B,#7c3aed); color:#fff; display:grid; place-items:center; font-weight:800; font-size:.85rem; flex:none }
+      .oc-av.lg { width:54px; height:54px; border-radius:14px; font-size:1.1rem }
+      .oc-form { background:#fff; border-radius:16px; padding:20px; box-shadow:0 1px 3px rgba(15,23,42,.08) } .oc-fhead { display:flex; gap:14px; align-items:center; margin-bottom:6px }
+      .oc-sec { border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; margin:14px 0 } .oc-sec h3 { margin:0 0 8px; font-size:1.05rem } .oc-sec h4 { color:#475569 }
+      .oc-subs { background:linear-gradient(180deg,#f8fafc,#fff) }
+      .oc-sum { margin-top:12px; padding:12px 14px; border-radius:12px; background:#0f172a; color:#e2e8f0; line-height:1.7 } .oc-sum b { color:#fff }
+      .oc-actions { display:flex; gap:10px; justify-content:flex-end; position:sticky; bottom:0; background:#fff; padding:12px 0 2px; border-top:1px solid #e2e8f0 } .oc-actions .btn { min-width:150px }
       @media (max-width: 800px) { .oc { grid-template-columns: 1fr } .oc-side { position:static } }
     </style>
     <div class="oc"><aside class="oc-side"><div class="oc-brand"><div class="oc-logo">GA</div><div><b style="color:#fff">Geo Attendance</b><div class="small" style="color:#94a3b8">Provider console</div></div></div>
       ${OC_TABS.map(([k, l, i]) => `<a href="#/owner/${k}" class="${k === tab ? "on" : ""}">${i} ${l}</a>`).join("")}
       <hr style="border-color:#1e293b"><a href="javascript:API.logout();location.href='index.html?owner'">↩ Sign out</a></aside>
-    <main><div class="oc-head"><h1>${OC_TABS.find(t => t[0] === tab)[1]}</h1><span class="muted small">Signed in as owner</span></div><div id="ocbody"></div></main></div>`;
+    <main><div class="oc-head"><h1>${sub ? `<a href="#/owner/customers" style="text-decoration:none;color:#64748b">Customers</a> › ${sub === "new" ? "Register" : "Edit"}` : OC_TABS.find(t => t[0] === tab)[1]}</h1><span class="muted small">Signed in as owner</span></div><div id="ocbody"></div></main></div>`;
   const body = $("#ocbody");
   const who = document.querySelector("#who"); if (who) who.innerHTML = `Geo Attendance owner<br><a href="javascript:API.logout();location.href='index.html?owner'">Sign out</a>`;
   const A = window.CLOUD_STATE?.ownerAuth || API.db.settings.ownerLogin || {};
   if (A.temp) { adOwner(body); return; }   // first sign-in: set own password first
+  if (sub) {
+    body.innerHTML = '<p class="muted">Loading…</p>';
+    (sub === "new" ? Promise.resolve(null) : API.listCompanies().then(L => L.find(c => c.code === sub) || Promise.reject(new Error("Customer not found."))))
+      .then(c => companyForm(c, () => { location.hash = "#/owner/customers"; }, body)).catch(e => { body.innerHTML = `<div class="err">${esc(e.message)}</div>`; });
+    return;
+  }
   if (tab === "customers") { adOwner(body); body.querySelectorAll(".card").forEach((c, i) => { if (i > 0 && c.querySelector("#ocf")) c.remove(); }); }
   if (tab === "account") { adOwner(body); const cards = body.querySelectorAll(".card"); if (cards[0]?.querySelector("#oclist")) cards[0].style.display = "none"; }
   if (tab === "plans") body.innerHTML = `<div class="card"><p class="muted">Default plans offered when registering a customer. The rate and employee limit can be changed per customer.</p>
