@@ -347,7 +347,7 @@ const moduleOf = a => /^punch|face-(mismatch|enrolled)/.test(a) ? "Attendance" :
 
 /* ================= Settings ================= */
 function adSettings(p) {
-  const S = API.db.settings;
+  const S = API.db.settings, OWN = !!API.session?.owner;   // retention: only the Geo Attendance owner may change it
   const sec = (t, body) => `<div class="card"><h2>${t}</h2>${body}</div>`;
   p.innerHTML = `<div class="setgrid">
     ${sec("General & date format", `<label>Company name</label><input id="cn" value="${esc(S.company || "Chamaria Group")}"><label>Date format</label><select id="df">${["DD-MM-YYYY", "MM/DD/YYYY", "YYYY-MM-DD"].map(f => `<option ${f === S.dateFmt ? "selected" : ""}>${f}</option>`).join("")}</select>`)}
@@ -361,17 +361,18 @@ function adSettings(p) {
       <tr><td>Employee</td><td>Own attendance, leaves, holidays, profile</td><td>${API.db.employees.filter(e => !e.role || e.role === "employee").length}</td></tr></tbody></table><p class="muted small">Set a person's role in User management → Edit.</p>`)}
     ${sec("User settings", `<label>Employee types (one per line)</label><textarea id="et" rows="4">${esc(S.empTypes.join("\n"))}</textarea>
       <label>Custom attributes (extra employee fields, one per line)</label><textarea id="cf" rows="3" placeholder="e.g. Blood group">${esc(S.customFields.join("\n"))}</textarea>`)}
-    ${sec("Data retention", `<div class="grid2"><div><label>Keep check-in photos (days)</label><input type="number" id="rp" min="30" value="${S.retention.photoDays}"></div><div><label>Keep location history (days)</label><input type="number" id="rs" min="7" value="${S.retention.sampleDays}"></div></div>
-      <p class="muted small">Attendance times are kept permanently; only photos and location trails are cleared after these periods.</p><button class="btn ghost sm" id="rn" type="button">Clean up now</button> <span id="rmsg" class="muted small"></span>`)}
-    ${sec("Mobile access", `<p>Each employee is locked to <b>one phone</b> (reset in User management). Face match on every check-in/out; threshold ${CFG.faceMaxDistance}.</p><p class="muted small">Install as an app: Android → Install app button; iPhone → Share → Add to Home Screen.</p>`)}
+    ${sec("Data retention", `${OWN ? "" : `<p class="small"><span class="pill grey">Set by Geo Attendance</span> Your plan keeps attendance data for <b>${typeof RETAIN !== "undefined" ? RETAIN.months() : 6} months</b>. Contact Geo Attendance to change it.</p>`}
+      <div class="grid2"><div><label>Keep check-in photos (days)</label><input type="number" id="rp" min="30" value="${S.retention.photoDays}" ${OWN ? "" : "disabled"}></div><div><label>Keep location history (days)</label><input type="number" id="rs" min="7" value="${S.retention.sampleDays}" ${OWN ? "" : "disabled"}></div></div>
+      <p class="muted small">Attendance times are kept for the plan period; photos and location trails are cleared after these periods.</p>${OWN ? `<button class="btn ghost sm" id="rn" type="button">Clean up now</button> <span id="rmsg" class="muted small"></span>` : ""}`)}
+    ${sec("Mobile access", `<p>Phone login is set per user in User management (one phone, or up to 5 phones). Reset a phone there with the admin password.</p><p class="muted small">Install as an app: Android → Install app button; iPhone → Share → Add to Home Screen.</p>`)}
   </div><div class="row"><button class="btn red" id="save">Save settings</button><span id="smsg"></span></div>`;
-  $("#rn").onclick = () => { API.requireAdmin(); const n = runRetention(); LocalServer.save(); $("#rmsg").textContent = `Removed ${n} old photos/location points.`; };
+  if ($("#rn")) $("#rn").onclick = () => { API.requireAdmin(); const n = runRetention(); LocalServer.save(); $("#rmsg").textContent = `Removed ${n} old photos/location points.`; };
   $("#save").onclick = () => {
     if (API.me().role !== "admin") return alert("Only Admin can change settings.");
     const lines = id => $(id).value.split("\n").map(s => s.trim()).filter(Boolean);
     Object.assign(S, { company: $("#cn").value, dateFmt: $("#df").value, graceIn: +$("#gi").value || 0, graceOut: +$("#go").value || 0,
       weekOff: [...p.querySelectorAll(".wo:checked")].map(c => +c.value), empTypes: lines("#et").length ? lines("#et") : S.empTypes, customFields: lines("#cf"),
-      retention: { photoDays: Math.max(30, +$("#rp").value || 365), sampleDays: Math.max(7, +$("#rs").value || 90) } });
+      ...(OWN ? { retention: { photoDays: Math.max(30, +$("#rp").value || 365), sampleDays: Math.max(7, +$("#rs").value || 90) } } : {}) });
     CFG.lateGraceMin = S.graceIn; CFG.earlyGraceMin = S.graceOut;
     LocalServer.audit(API.me().id, "settings", "saved"); API.saveSettings(S); $("#smsg").innerHTML = ' <span class="pill ok">Saved</span>';
   };
