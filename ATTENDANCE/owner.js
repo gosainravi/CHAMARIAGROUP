@@ -109,10 +109,14 @@ function adOwner(p) {
     };
     return;
   }
-  p.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Customers</h2>
-      <div class="row" style="gap:8px"><button class="btn ghost sm" id="ocref">⟳ Refresh</button><button class="btn red sm" id="ocnew">+ Register customer</button></div></div>
-      <div class="filters" style="margin-top:10px"><div><input id="ocq" placeholder="Search company, code, admin, GST…"></div><div><select id="ocst"><option value="">All status</option><option>Active</option><option>Trial</option><option>Suspended</option><option>Expired</option></select></div></div>
-      <div id="ocsum" class="row" style="gap:10px;flex-wrap:wrap;margin:10px 0"></div><div class="scroll" id="oclist"><p class="muted">Loading…</p></div></div>
+  const hr = new Date().getHours(), greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+  p.innerHTML = `<div class="oc-cust"><div class="oc-hero"><div><div class="oc-kick">GEO ATTENDANCE · PROVIDER CONSOLE</div><h2>${greet}, Owner</h2>
+        <p>Every customer, plan and subscription in one place. Changes apply to the customer's admin panel instantly.</p></div>
+        <div class="oc-hero-act"><button class="oc-btn ghost" id="ocref">⟳ Refresh</button><button class="oc-btn" id="ocnew">＋ Register customer</button></div></div>
+      <div id="ocsum" class="oc-kpis"></div>
+      <div class="oc-bar"><div class="oc-search">🔍<input id="ocq" placeholder="Search company, code, admin, mobile, GST…"></div>
+        <select id="ocst" class="oc-sel"><option value="">All status</option><option>Active</option><option>Trial</option><option>Suspended</option><option>Expired</option></select></div>
+      <div id="oclist" class="oc-grid"><p class="muted">Loading…</p></div></div>
     <div class="card"><h2 style="margin-top:0">Owner login</h2><form id="ocf"><label>Owner e-mail</label><input id="oce" type="email" value="${esc(window.CLOUD_STATE?.ownerAuth?.email || S.ownerLogin?.email || "")}" required>
       <label>New password (8+ characters)</label><input id="ocp" type="password" autocomplete="new-password" minlength="8" required><label>Confirm password</label><input id="ocp2" type="password" autocomplete="new-password" minlength="8" required>
       <div id="ocm"></div><button class="btn red" style="margin-top:12px">Change owner login</button></form></div>`;
@@ -121,14 +125,22 @@ function adOwner(p) {
     const q = ($("#ocq")?.value || "").toLowerCase(), st = $("#ocst")?.value || "", today = dayKey(Date.now());
     const L = list.filter(c => (!st || coStatus(c) === st) && (!q || [c.name, c.code, c.adminName, c.adminMobile, c.gst, c.contact, c.email, c.city].join(" ").toLowerCase().includes(q)));
     const n = f => list.filter(f).length;
-    $("#ocsum").innerHTML = [["Customers", list.length], ["Active", n(c => coStatus(c) === "Active")], ["Trial", n(c => coStatus(c) === "Trial")], ["Suspended / expired", n(c => /Suspended|Expired/.test(coStatus(c)))],
-      ["Licensed users", list.reduce((a, c) => a + subOf(c).limit, 0)], ["Monthly value ₹", list.filter(c => coStatus(c) === "Active").reduce((a, c) => a + subOf(c).bill, 0).toLocaleString("en-IN")]]
-      .map(([k, v], i) => `<div class="oc-stat s${i}"><span>${k}</span><b>${v}</b></div>`).join("");
-    $("#oclist").innerHTML = `<table class="oc-t"><thead><tr><th>Company</th><th>Code</th><th>Admin</th><th>Plan</th><th>Users<br><small class="muted">free + bought</small></th><th>Live tracking</th><th>Bill / month</th><th>Valid till</th><th>Keep data</th><th>Status</th><th></th></tr></thead><tbody>${L.map(c => {
-      const st = coStatus(c), col = st === "Active" ? "ok" : st === "Trial" ? "warn" : "bad";
-      return `<tr><td><div class="oc-co"><div class="oc-av">${esc(String(c.name || "?").slice(0, 2).toUpperCase())}</div><div><b>${esc(c.name)}</b><br><small class="muted">${esc([c.city, c.gst && "GST " + c.gst].filter(Boolean).join(" · "))}</small></div></div></td><td>${esc(c.code)}</td><td>${esc(c.adminName || "")}<br><small class="muted">${esc(c.adminMobile || "")}</small></td>
-        <td>${esc(c.plan || "")}</td><td><b>${subOf(c).limit}</b><br><small class="muted">${subOf(c).free} + ${subOf(c).paid}</small></td><td>${subOf(c).live} days${subOf(c).live > 2 ? "" : ' <small class="muted">free</small>'}</td><td>₹${subOf(c).bill.toLocaleString("en-IN")}</td><td>${c.validTill ? fmtDay(c.validTill) : "—"}</td><td>${+c.retainMonths || 6} mo</td>
-        <td><span class="pill ${col}">${esc(st)}</span></td><td style="white-space:nowrap"><button class="btn ghost sm" data-ed="${esc(c.code)}">Edit</button> <button class="btn red sm" data-op="${esc(c.code)}">Open</button></td></tr>`; }).join("") || '<tr><td colspan="11" class="muted">No customers.</td></tr>'}</tbody></table>`;
+    const K = [["Customers", list.length, "🏢"], ["Active", n(c => coStatus(c) === "Active"), "✅"], ["On trial", n(c => coStatus(c) === "Trial"), "⏳"],
+      ["Suspended / expired", n(c => /Suspended|Expired/.test(coStatus(c))), "⛔"], ["Licensed users", list.reduce((a, c) => a + subOf(c).limit, 0), "👥"],
+      ["Monthly revenue", "₹" + list.filter(c => coStatus(c) === "Active").reduce((a, c) => a + subOf(c).bill, 0).toLocaleString("en-IN"), "💰"]];
+    $("#ocsum").innerHTML = K.map(([k, v, i], j) => `<div class="oc-kpi k${j}"><div class="oc-ki">${i}</div><div><span>${k}</span><b>${v}</b></div></div>`).join("");
+    const daysLeft = d => d ? Math.ceil((new Date(d + "T23:59") - Date.now()) / 864e5) : null;
+    $("#oclist").innerHTML = L.map(c => {
+      const st = coStatus(c), S = subOf(c), dl = daysLeft(c.validTill), tone = st === "Active" ? "ok" : st === "Trial" ? "warn" : "bad";
+      return `<article class="oc-card ${tone}"><div class="oc-ctop"><div class="oc-av">${esc(String(c.name || "?").slice(0, 2).toUpperCase())}</div>
+          <div class="oc-cname"><b>${esc(c.name)}</b><small>${esc([c.code, c.city].filter(Boolean).join(" · "))}</small></div><span class="oc-pill ${tone}">${esc(st)}</span></div>
+        <div class="oc-plan"><span>${esc(c.plan || "Custom")} plan</span><b>₹${S.bill.toLocaleString("en-IN")}<small>/month</small></b></div>
+        <div class="oc-met"><div><span>Users</span><b>${S.limit}</b><small>${S.free} free + ${S.paid} bought</small></div>
+          <div><span>Live tracking</span><b>${S.live} days</b><small>${S.live > 2 ? "package" : "included free"}</small></div>
+          <div><span>Data kept</span><b>${+c.retainMonths || 6} mo</b><small>retention</small></div>
+          <div><span>Valid till</span><b>${c.validTill ? fmtDay(c.validTill) : "Open"}</b><small class="${dl != null && dl < 15 ? "due" : ""}">${dl == null ? "no end date" : dl < 0 ? "expired" : dl + " days left"}</small></div></div>
+        <div class="oc-adm">👤 ${esc(c.adminName || "—")} <span>· ${esc(c.adminMobile || "")}</span></div>
+        <div class="oc-cact"><button class="oc-btn ghost" data-ed="${esc(c.code)}">✎ Edit subscription</button><button class="oc-btn" data-op="${esc(c.code)}">Open admin →</button></div></article>`; }).join("") || '<div class="oc-empty">No customers match.</div>';
     p.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => { location.hash = "#/owner/customer/" + encodeURIComponent(b.dataset.ed); });
     p.querySelectorAll("[data-op]").forEach(b => b.onclick = () => openCompany(b.dataset.op).catch(err => alert(err.message)));
   };
@@ -281,21 +293,54 @@ function ownerConsole(tab) {
       .oc-brand { display:flex; gap:10px; align-items:center; margin-bottom:18px } .oc-logo { width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg,#2563eb,#16a34a); display:grid; place-items:center; font-weight:800; color:#fff }
       .oc-side a { display:block; color:#cbd5e1; text-decoration:none; padding:10px 12px; border-radius:8px; margin:2px 0; font-weight:600 } .oc-side a.on, .oc-side a:hover { background:#1e293b; color:#fff }
       .oc-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px } .oc-head h1 { margin:0; font-size:1.5rem }
-      body.oc-mode { background:#f1f5f9 }
-      .oc-stat { flex:1; min-width:130px; border-radius:14px; padding:12px 14px; color:#fff; box-shadow:0 6px 16px -8px rgba(15,23,42,.45) }
-      .oc-stat span { display:block; font-size:.78rem; opacity:.9; text-transform:uppercase; letter-spacing:.04em } .oc-stat b { font-size:1.6rem }
-      .oc-stat.s0 { background:linear-gradient(135deg,#2563eb,#1d4ed8) } .oc-stat.s1 { background:linear-gradient(135deg,#16a34a,#15803d) } .oc-stat.s2 { background:linear-gradient(135deg,#f59e0b,#d97706) }
-      .oc-stat.s3 { background:linear-gradient(135deg,#ef4444,#b91c1c) } .oc-stat.s4 { background:linear-gradient(135deg,#7c3aed,#6d28d9) } .oc-stat.s5 { background:linear-gradient(135deg,#0f766e,#115e59) }
-      .oc-t { width:100%; border-collapse:separate; border-spacing:0 8px } .oc-t thead th { font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:#64748b; text-align:left; padding:4px 10px; font-weight:700 }
-      .oc-t tbody tr { background:#fff; box-shadow:0 1px 3px rgba(15,23,42,.08); transition:transform .1s, box-shadow .1s } .oc-t tbody tr:hover { transform:translateY(-1px); box-shadow:0 6px 18px -8px rgba(15,23,42,.35) }
-      .oc-t td { padding:12px 10px; vertical-align:middle; border-top:1px solid #eef2f7; border-bottom:1px solid #eef2f7 } .oc-t td:first-child { border-left:1px solid #eef2f7; border-radius:12px 0 0 12px } .oc-t td:last-child { border-right:1px solid #eef2f7; border-radius:0 12px 12px 0 }
-      .oc-co { display:flex; gap:10px; align-items:center } .oc-av { width:38px; height:38px; border-radius:10px; background:linear-gradient(135deg,#E2382B,#7c3aed); color:#fff; display:grid; place-items:center; font-weight:800; font-size:.85rem; flex:none }
-      .oc-av.lg { width:54px; height:54px; border-radius:14px; font-size:1.1rem }
-      .oc-form { background:#fff; border-radius:16px; padding:20px; box-shadow:0 1px 3px rgba(15,23,42,.08) } .oc-fhead { display:flex; gap:14px; align-items:center; margin-bottom:6px }
-      .oc-sec { border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; margin:14px 0 } .oc-sec h3 { margin:0 0 8px; font-size:1.05rem } .oc-sec h4 { color:#475569 }
-      .oc-subs { background:linear-gradient(180deg,#f8fafc,#fff) }
-      .oc-sum { margin-top:12px; padding:12px 14px; border-radius:12px; background:#0f172a; color:#e2e8f0; line-height:1.7 } .oc-sum b { color:#fff }
-      .oc-actions { display:flex; gap:10px; justify-content:flex-end; position:sticky; bottom:0; background:#fff; padding:12px 0 2px; border-top:1px solid #e2e8f0 } .oc-actions .btn { min-width:150px }
+      body.oc-mode { background:radial-gradient(1200px 500px at 80% -10%,#e0e7ff 0,transparent 60%),radial-gradient(900px 400px at -10% 10%,#fee2e2 0,transparent 55%),#f5f7fb }
+      body.oc-mode header, body.oc-mode .topbar { background:#0b1020 !important }
+      .oc-side { background:linear-gradient(180deg,#0b1020,#111a35) !important; box-shadow:0 20px 40px -20px rgba(11,16,32,.7); border:1px solid #1e2a4a }
+      .oc-side a.on { background:linear-gradient(90deg,rgba(226,56,43,.25),rgba(124,58,237,.15)) !important; box-shadow:inset 3px 0 0 #E2382B }
+      .oc-logo { background:conic-gradient(from 200deg,#E2382B,#7c3aed,#2563eb,#E2382B) !important; box-shadow:0 0 0 3px rgba(255,255,255,.08) }
+      .oc-head h1 { font-size:1.7rem; letter-spacing:-.02em }
+      .oc-hero { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; padding:26px 28px; border-radius:22px; color:#fff;
+        background:radial-gradient(600px 220px at 85% 0,rgba(226,56,43,.55),transparent 60%),radial-gradient(500px 240px at 10% 120%,rgba(124,58,237,.6),transparent 60%),linear-gradient(135deg,#0b1020,#16213f);
+        box-shadow:0 24px 50px -24px rgba(11,16,32,.8); position:relative; overflow:hidden }
+      .oc-hero::after { content:""; position:absolute; right:-40px; top:-40px; width:220px; height:220px; border-radius:50%; border:28px solid rgba(255,255,255,.05) }
+      .oc-kick { font-size:.72rem; letter-spacing:.18em; color:#fca5a5; font-weight:700 } .oc-hero h2 { margin:6px 0 4px; font-size:1.9rem; letter-spacing:-.02em } .oc-hero p { margin:0; color:#cbd5e1; max-width:560px }
+      .oc-hero-act { display:flex; gap:10px; position:relative; z-index:1 }
+      .oc-btn { border:0; border-radius:12px; padding:10px 16px; font-weight:700; cursor:pointer; color:#fff; background:linear-gradient(135deg,#E2382B,#b91c1c); box-shadow:0 8px 18px -8px rgba(226,56,43,.8); transition:transform .12s, box-shadow .12s }
+      .oc-btn:hover { transform:translateY(-1px); box-shadow:0 12px 22px -8px rgba(226,56,43,.9) }
+      .oc-btn.ghost { background:rgba(255,255,255,.1); color:inherit; box-shadow:none; border:1px solid rgba(148,163,184,.4) } .oc-card .oc-btn.ghost { color:#0f172a; background:#fff; border-color:#e2e8f0 }
+      .oc-kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:16px 0 } @media (min-width:1100px) { .oc-kpis { grid-template-columns:repeat(6,1fr) } .oc-kpi { padding:12px 10px } .oc-kpi b { font-size:1.25rem } }
+      .oc-kpi { display:flex; gap:12px; align-items:center; background:rgba(255,255,255,.85); backdrop-filter:blur(8px); border:1px solid #e6eaf2; border-radius:16px; padding:14px; box-shadow:0 6px 20px -14px rgba(15,23,42,.5) }
+      .oc-kpi span { display:block; font-size:.74rem; color:#64748b; text-transform:uppercase; letter-spacing:.05em; font-weight:700 } .oc-kpi b { font-size:1.45rem; color:#0f172a }
+      .oc-ki { width:42px; height:42px; border-radius:12px; display:grid; place-items:center; font-size:1.2rem; flex:none }
+      .k0 .oc-ki { background:#dbeafe } .k1 .oc-ki { background:#dcfce7 } .k2 .oc-ki { background:#fef3c7 } .k3 .oc-ki { background:#fee2e2 } .k4 .oc-ki { background:#ede9fe } .k5 .oc-ki { background:#ccfbf1 }
+      .oc-bar { display:flex; gap:10px; margin:4px 0 14px; flex-wrap:wrap } .oc-search { flex:1; min-width:240px; display:flex; align-items:center; gap:8px; background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:0 14px }
+      .oc-search input { border:0 !important; box-shadow:none !important; margin:0 !important; background:transparent } .oc-sel { width:auto !important; min-width:160px; border-radius:14px !important; margin:0 !important }
+      .oc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:16px }
+      .oc-card { background:#fff; border:1px solid #e6eaf2; border-radius:20px; padding:18px; box-shadow:0 10px 30px -22px rgba(15,23,42,.6); position:relative; overflow:hidden; transition:transform .15s, box-shadow .15s }
+      .oc-card::before { content:""; position:absolute; inset:0 0 auto 0; height:4px; background:linear-gradient(90deg,#16a34a,#22c55e) } .oc-card.warn::before { background:linear-gradient(90deg,#f59e0b,#fbbf24) } .oc-card.bad::before { background:linear-gradient(90deg,#ef4444,#f87171) }
+      .oc-card:hover { transform:translateY(-3px); box-shadow:0 22px 40px -22px rgba(15,23,42,.55) }
+      .oc-ctop { display:flex; gap:12px; align-items:center } .oc-cname { flex:1; min-width:0 } .oc-cname b { display:block; font-size:1.1rem } .oc-cname small { color:#64748b }
+      .oc-av { width:46px; height:46px; border-radius:14px; background:linear-gradient(135deg,#E2382B,#7c3aed); color:#fff; display:grid; place-items:center; font-weight:800; flex:none; box-shadow:0 8px 16px -8px rgba(124,58,237,.7) }
+      .oc-av.lg { width:58px; height:58px; border-radius:16px; font-size:1.15rem }
+      .oc-pill { font-size:.72rem; font-weight:800; padding:4px 10px; border-radius:99px; text-transform:uppercase; letter-spacing:.04em } .oc-pill.ok { background:#dcfce7; color:#166534 } .oc-pill.warn { background:#fef3c7; color:#92400e } .oc-pill.bad { background:#fee2e2; color:#991b1b }
+      .oc-plan { display:flex; justify-content:space-between; align-items:center; margin:14px 0 10px; padding:10px 14px; border-radius:14px; background:linear-gradient(135deg,#0b1020,#1e293b); color:#e2e8f0 }
+      .oc-plan span { font-weight:700; text-transform:uppercase; font-size:.75rem; letter-spacing:.08em; color:#fca5a5 } .oc-plan b { font-size:1.3rem; color:#fff } .oc-plan small { font-size:.75rem; color:#94a3b8; margin-left:2px }
+      .oc-met { display:grid; grid-template-columns:1fr 1fr; gap:8px } .oc-met div { background:#f8fafc; border:1px solid #eef2f7; border-radius:12px; padding:8px 10px }
+      .oc-met span { display:block; font-size:.7rem; color:#64748b; text-transform:uppercase; letter-spacing:.05em; font-weight:700 } .oc-met b { font-size:1.02rem; color:#0f172a } .oc-met small { display:block; color:#94a3b8; font-size:.75rem } .oc-met small.due { color:#dc2626; font-weight:700 }
+      .oc-adm { margin:12px 0 0; font-size:.9rem; color:#334155 } .oc-adm span { color:#94a3b8 }
+      .oc-cact { display:flex; gap:8px; margin-top:14px } .oc-cact .oc-btn { flex:1 }
+      .oc-empty { padding:40px; text-align:center; color:#64748b; background:#fff; border-radius:16px; border:1px dashed #cbd5e1 }
+      .oc-form { background:rgba(255,255,255,.92); border:1px solid #e6eaf2; border-radius:22px; padding:24px; box-shadow:0 20px 40px -26px rgba(15,23,42,.55) }
+      .oc-fhead { display:flex; gap:14px; align-items:center; padding:4px 0 10px; border-bottom:1px solid #eef2f7 } .oc-fhead h2 { font-size:1.5rem; letter-spacing:-.01em }
+      .oc-sec { border:1px solid #e6eaf2; border-radius:16px; padding:16px 18px; margin:16px 0; background:#fff } .oc-sec h3 { margin:0 0 10px; font-size:1.05rem } .oc-sec h4 { color:#475569; text-transform:uppercase; font-size:.75rem; letter-spacing:.06em }
+      .oc-subs { background:linear-gradient(180deg,#fff7f7,#fff); border-color:#fecaca }
+      .oc-sum { margin-top:14px; padding:14px 16px; border-radius:14px; background:linear-gradient(135deg,#0b1020,#1e293b); color:#cbd5e1; line-height:1.8 } .oc-sum b { color:#fff }
+      .oc-form .oc-fhead { margin:-24px -24px 0; padding:22px 24px; border-radius:22px 22px 0 0; border:0; color:#fff; background:radial-gradient(500px 200px at 90% 0,rgba(226,56,43,.5),transparent 60%),radial-gradient(400px 200px at 0 120%,rgba(124,58,237,.55),transparent 60%),linear-gradient(135deg,#0b1020,#16213f) }
+      .oc-form .oc-fhead h2 { color:#fff } .oc-form .oc-fhead .muted { color:#cbd5e1 !important }
+      .oc-form .oc-sec h3 { display:flex; align-items:center; gap:8px; padding-bottom:8px; border-bottom:1px dashed #e2e8f0 }
+      @media (min-width:1100px) { .oc-form { display:grid; grid-template-columns:1fr 1fr; column-gap:16px } .oc-form > * { grid-column:1/-1; order:3 } .oc-form > .oc-fhead { order:0 } .oc-form > .oc-subs { order:1 }
+        .oc-form > .oc-sec:not(.oc-subs) { grid-column:auto; margin:0 0 16px } .oc-form > .oc-actions { order:9 } }
+      .oc-actions { display:flex; gap:10px; justify-content:flex-end; position:sticky; bottom:0; background:linear-gradient(180deg,rgba(255,255,255,0),#fff 30%); padding:16px 0 4px } .oc-actions .btn { min-width:170px; border-radius:12px }
       @media (max-width: 800px) { .oc { grid-template-columns: 1fr } .oc-side { position:static } }
     </style>
     <div class="oc"><aside class="oc-side"><div class="oc-brand"><div class="oc-logo">GA</div><div><b style="color:#fff">Geo Attendance</b><div class="small" style="color:#94a3b8">Provider console</div></div></div>
@@ -312,8 +357,8 @@ function ownerConsole(tab) {
       .then(c => companyForm(c, () => { location.hash = "#/owner/customers"; }, body)).catch(e => { body.innerHTML = `<div class="err">${esc(e.message)}</div>`; });
     return;
   }
-  if (tab === "customers") { adOwner(body); body.querySelectorAll(".card").forEach((c, i) => { if (i > 0 && c.querySelector("#ocf")) c.remove(); }); }
-  if (tab === "account") { adOwner(body); const cards = body.querySelectorAll(".card"); if (cards[0]?.querySelector("#oclist")) cards[0].style.display = "none"; }
+  if (tab === "customers") { adOwner(body); body.querySelectorAll(".card").forEach(c => { if (c.querySelector("#ocf")) c.remove(); }); }
+  if (tab === "account") { adOwner(body); const cu = body.querySelector(".oc-cust"); if (cu) cu.style.display = "none"; }
   if (tab === "plans") body.innerHTML = `<div class="card"><p class="muted">Default plans offered when registering a customer. The rate and employee limit can be changed per customer.</p>
     <table><thead><tr><th>Plan</th><th>Max employees</th><th>Rate ₹ / employee / month</th><th>Example monthly bill</th></tr></thead><tbody>
     ${PLANS.map(([n, mx, r]) => `<tr><td><b>${n}</b></td><td>${mx}</td><td>${r}</td><td>₹${(mx * r).toLocaleString("en-IN")}</td></tr>`).join("")}<tr><td><b>Custom</b></td><td colspan="3" class="muted">Any limit and rate, set on the customer.</td></tr></tbody></table></div>`;
