@@ -22,7 +22,7 @@ function reportIssue() {
     const me = API.me(); if (!me) return;
     if (!/^#\/(profile)?$/.test(location.hash || "#/")) return;
     const n = app.querySelector(".narrow") || app; if (!n || n.querySelector("#isrep")) return;
-    n.insertAdjacentHTML("beforeend", `<div id="isrep" style="text-align:center;margin:14px 0 6px"><a href="javascript:reportIssue()" class="btn ghost sm">⚠️ Report an issue</a></div>`);
+    n.insertAdjacentHTML("afterbegin", `<div id="isrep" style="text-align:right;margin:0 0 8px"><a href="javascript:reportIssue()" class="btn ghost sm">⚠️ Report an issue</a></div>`);
   };
   setInterval(put, 1000); setTimeout(put, 400);
 })();
