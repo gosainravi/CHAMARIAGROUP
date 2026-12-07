@@ -355,7 +355,10 @@ const API = {
     // live tracking is trip based: a point is stored only after moving 50 m or more from the last stored point
     // (walking, road, bus, train); staying within 50 m of one place stores nothing
     const moved = lastSample ? distanceM(fix, lastSample) : Infinity;
-    const keep = live ? (changed || !lastSample || (fix.accuracy <= 50 && moved >= Math.max(CFG.tripMoveM, fix.accuracy)))
+    // short leave (STL) is personal time: no live tracking points during its from–to time
+    const hm = (d => pad(d.getHours()) + ":" + pad(d.getMinutes()))(new Date(fix.ts));
+    const onSTL = live && (this.db.outduty || []).some(o => o.kind === "STL" && o.empId === emp.id && o.day === day && !["Rejected", "Cancelled"].includes(o.status) && hm >= o.fromT && hm < o.toT);
+    const keep = onSTL ? false : live ? (changed || !lastSample || (fix.accuracy <= 50 && moved >= Math.max(CFG.tripMoveM, fix.accuracy)))
       : (changed || !lastSample || fix.ts - lastSample.ts >= CFG.sampleEveryMs);
     if (keep) {
       this.db.samples.push({ empId: emp.id, day, ts: fix.ts, lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(dist), inside, flags });
