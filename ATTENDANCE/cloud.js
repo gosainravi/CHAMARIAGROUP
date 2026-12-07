@@ -141,7 +141,11 @@ function start() {
     for (const k of ["events", "samples", "audit", "notes"]) db[k]?.sort((a, b) => a.ts - b.ts);
     redrawSoon();
   }
-  const listen = (q, bag = S.subs) => new Promise(res => { let first = true; bag.push(onSnapshot(q, s => { apply(s); if (first) { first = false; res(); } }, e => { console.warn("listen", e.message); if (first) { first = false; res(); } })); });
+  const listen = (q, bag = S.subs) => new Promise(res => { let first = true; bag.push(onSnapshot(q, s => { apply(s); if (first) { first = false; res(); } }, e => {
+    console.warn("listen", e.message); if (first) { first = false; res(); }
+    // own records refused (phone link not on the server yet): try again a few times
+    if (bag === S.empSubs && S.empId && (S.empRetry = (S.empRetry || 0) + 1) <= 5) setTimeout(() => { if (S.empId) empSubs(S.empId); }, 2500 * S.empRetry);
+  })); });
   const C = name => collection(fs, ...R, name);
 
   async function loadPublic() {
@@ -211,7 +215,9 @@ function start() {
     }
     if (e) S.empId = e.id;
     const r = _otp.call(API, m, c);
-    S.empId = r.id; empSubs(r.id).then(() => importSoon(r.id)); flush().catch(() => {});
+    S.empId = r.id;
+    // the phone link (binding) must reach the server first, otherwise reading own records is refused
+    flush().catch(() => {}).then(() => empSubs(r.id)).then(() => importSoon(r.id));
     return r;
   };
   API.adminSet = () => !!S.adminAuth;
