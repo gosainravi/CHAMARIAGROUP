@@ -56,6 +56,12 @@ function inQuadXY(V, x, y) { return V.every((p, i) => { const q = V[(i + 1) % 4]
 function awayText(s) { return (s.awayList || []).map(([a, b, why]) => `${tm(a)} → ${b ? tm(b) : "still out"} (${dur((b || Date.now()) - a)}, ${why})`).join("; "); }
 /* per-user exception set by Admin: check in / check out from anywhere (time and location are still recorded) */
 function anyWhere(e) { return e?.anywhere === "1"; }
+/* live tracking (per user, set by Admin): the location trail is shown on a map and kept for the company's chosen days.
+   Owner sells the package: 2 days included; 7 / 15 / 30 / 60 days when purchased. */
+const LIVE_PACKS = [2, 7, 15, 30, 60];
+function isLive(e) { return e?.liveTrack === "1"; }
+function liveMax() { const v = +(API.db.company?.liveMax); return LIVE_PACKS.includes(v) ? v : 2; }
+function liveDays() { const v = +(API.db.settings?.liveDays) || 2; return Math.min(v, liveMax()); }
 function fenceText(o) { if (o.shape === "quad") return `4-corner boundary${+o.rectPad ? ` +${+o.rectPad} m` : ""}`; return o.shape === "rect" ? `boundary ${+o.rectW || 0}x${+o.rectL || 0} m${+o.rectPad ? ` +${+o.rectPad} m` : ""}` : `radius ${o.radius} m`; }
 function distanceM(a, b) {
   const R = 6371008.8, r = Math.PI / 180;

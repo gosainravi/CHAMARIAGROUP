@@ -167,7 +167,7 @@ function companyForm(c, done) {
       ${c.code === "main" ? "" : f("cap", isNew ? "Temporary admin password * (6+)" : "Reset admin password (empty = keep)", "", 'type="password" autocomplete="new-password"')}</div>
     <h3>Plan & billing</h3><div class="setgrid">${sel("cpl", "Plan", PLANS.map(x => x[0]).concat("Custom"), c.plan)}${f("cmx", "Max employees", c.maxEmp, 'type="number" min="1"')}${f("crt", "Rate ₹ / employee / month", c.rate, 'type="number" min="0"')}
       ${sel("cbc", "Billing", ["Monthly", "Quarterly", "Yearly"], c.billing || "Monthly")}${f("cvt", "Valid till", c.validTill, 'type="date"')}${f("cpd", "Last payment / ref", c.lastPayment)}</div>
-    <h3>Account</h3><div class="setgrid">${sel("cst", "Status", ["Trial", "Active", "Suspended"], c.status || "Active")}${sel("crm", "Keep data for (months)", [3, 6, 12], c.retainMonths || 6)}</div>
+    <h3>Account</h3><div class="setgrid">${sel("cst", "Status", ["Trial", "Active", "Suspended"], c.status || "Active")}${sel("crm", "Keep data for (months)", [3, 6, 12], c.retainMonths || 6)}${sel("cld", "Live tracking package (max days)", [2, 7, 15, 30, 60], c.liveMax || 2)}</div>
     <label>Notes (owner only)</label><textarea id="cno" rows="2">${esc(c.notes || "")}</textarea>
     <div class="err" id="cerr" hidden></div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" data-close style="flex:1">Cancel</button><button class="btn red" id="cgo" style="flex:1">${isNew ? "Register" : "Save"}</button></div>`);
@@ -178,7 +178,7 @@ function companyForm(c, done) {
     const v = s => (q(s)?.value || "").trim(), mob = v("#cam").replace(/\D/g, "").slice(-10), pw = q("#cap")?.value || "";
     const o = { ...c, name: v("#cn"), code: isNew ? v("#cc").toLowerCase() : c.code, gst: v("#cgst").toUpperCase(), pan: v("#cpan").toUpperCase(), city: v("#ccity"), state: v("#cstate"), address: v("#caddr"),
       contact: v("#cct"), contactMobile: v("#ccm"), email: v("#cem"), adminName: v("#can"), adminMobile: c.code === "main" ? c.adminMobile : mob,
-      plan: v("#cpl"), maxEmp: +v("#cmx") || 0, rate: +v("#crt") || 0, billing: v("#cbc"), validTill: v("#cvt"), lastPayment: v("#cpd"), status: v("#cst"), retainMonths: +v("#crm"), notes: v("#cno") };
+      plan: v("#cpl"), maxEmp: +v("#cmx") || 0, rate: +v("#crt") || 0, billing: v("#cbc"), validTill: v("#cvt"), lastPayment: v("#cpd"), status: v("#cst"), retainMonths: +v("#crm"), liveMax: +v("#cld") || 2, notes: v("#cno") };
     if (!o.name) return err("Company name is required.");
     if (!/^[a-z0-9]{2,12}$/.test(o.code)) return err("Company code: 2–12 small letters or digits.");
     if (isNew && o.code === "main") return err("This code is reserved.");
@@ -301,7 +301,7 @@ function ownerConsole(tab) {
     const c = API.db.company;
     if (c && !p.querySelector("#myplan")) p.insertAdjacentHTML("afterbegin", `<div class="card" id="myplan"><h2 style="margin-top:0">Your Geo Attendance plan</h2>
       <div class="row" style="gap:18px;flex-wrap:wrap"><div><div class="muted small">Plan</div><b>${esc(c.plan || "—")}</b></div><div><div class="muted small">Active employees</div><b>${API.db.employees.filter(e => e.status === "Active").length} of ${+c.maxEmp || "unlimited"}</b></div>
-      <div><div class="muted small">Valid till</div><b>${c.validTill ? fmtDay(c.validTill) : "—"}</b></div><div><div class="muted small">Status</div><b>${esc(coStatus(c))}</b></div><div><div class="muted small">Data kept</div><b>${+c.retainMonths || 6} months</b></div></div>
+      <div><div class="muted small">Valid till</div><b>${c.validTill ? fmtDay(c.validTill) : "—"}</b></div><div><div class="muted small">Status</div><b>${esc(coStatus(c))}</b></div><div><div class="muted small">Data kept</div><b>${+c.retainMonths || 6} months</b></div><div><div class="muted small">Live tracking package</div><b>up to ${+c.liveMax || 2} days</b></div></div>
       <p class="muted small" style="margin-bottom:0">Set by Geo Attendance. To change the plan, contact your service provider.</p></div>`);
     if (sel && API.ownerSet() && !API.isOwner()) { sel.disabled = true; p.querySelector("#retnote")?.insertAdjacentHTML("beforeend", " Set by the owner."); }
   };
