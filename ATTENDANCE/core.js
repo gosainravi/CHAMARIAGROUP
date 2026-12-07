@@ -54,6 +54,8 @@ function quadXY(o) {   // corners in metres around the site centre, counter-cloc
 function quadOuter(o) { const k = Math.cos(o.lat * Math.PI / 180) * 111320; return quadXY(o).map(([x, y]) => [o.lat + y / 110540, o.lng + x / k]); }
 function inQuadXY(V, x, y) { return V.every((p, i) => { const q = V[(i + 1) % 4]; return (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]) >= 0; }); }
 function awayText(s) { return (s.awayList || []).map(([a, b, why]) => `${tm(a)} → ${b ? tm(b) : "still out"} (${dur((b || Date.now()) - a)}, ${why})`).join("; "); }
+/* per-user exception set by Admin: check in / check out from anywhere (time and location are still recorded) */
+function anyWhere(e) { return e?.anywhere === "1"; }
 function fenceText(o) { if (o.shape === "quad") return `4-corner boundary${+o.rectPad ? ` +${+o.rectPad} m` : ""}`; return o.shape === "rect" ? `boundary ${+o.rectW || 0}x${+o.rectL || 0} m${+o.rectPad ? ` +${+o.rectPad} m` : ""}` : `radius ${o.radius} m`; }
 function distanceM(a, b) {
   const R = 6371008.8, r = Math.PI / 180;
@@ -89,7 +91,7 @@ function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, ph
   if (!(fix.accuracy > 0) || fix.accuracy > CFG.maxAccuracyM)
     return { ok: false, reason: `GPS accuracy is too poor (±${Math.round(fix.accuracy || 0)} m, need ±${CFG.maxAccuracyM} m or better). Move near a window or step outside the building lobby and try again.` };
   const dist = distanceM(fix, office);
-  if (!inFence(fix, office))
+  if (!anyWhere(emp) && !inFence(fix, office))
     return { ok: false, dist, reason: `You are ${office.shape === "rect" || office.shape === "quad" ? "outside the boundary of" : Math.round(dist) + " m from"} ${office.name}. You must be physically present inside the authorized office premises to mark attendance.` };
   const flags = spoofFlags(fix, prevFix);
   if (flags.some(x => x.startsWith("Impossible"))) return { ok: false, dist, flags, reason: "Location looks spoofed and was rejected: " + flags.join("; ") };
@@ -302,7 +304,7 @@ const API = {
     const v = validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, photo, now });
     LocalServer.audit(emp?.id, "punch-" + type, v.ok ? "accepted" : "rejected: " + v.reason);
     if (!v.ok) { if (v.flags?.length) LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${v.flags.join("; ")}`); LocalServer.save(); throw new Error(v.reason); }
-    const ev = { id: uid(), empId: emp.id, day: dayKey(now), kind: type, type, ts: now, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags };
+    const ev = { id: uid(), empId: emp.id, day: dayKey(now), kind: type, type, ts: now, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags, ...(anyWhere(emp) && !inFence(fix, office) ? { anywhere: true } : {}) };
     this.db.events.push(ev);
     // photo retention: keep only the day's first check-in and last check-out photo
     if (type === "OUT") this.db.events.forEach(e => { if (e !== ev && e.empId === emp.id && e.day === ev.day && e.kind === "OUT" && e.photo) { e.photo = null; e.photoReplaced = true; } });
@@ -316,6 +318,7 @@ const API = {
   track(fix, prevFix) {
     const emp = this.me(); if (!emp) return null;
     const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || lp.day !== dayKey(fix.ts)) return null;
+    if (anyWhere(emp)) return null;   // works from anywhere: no geo-fence exits / out-of-office tracking
     const office = this.officeOf(emp), dist = distanceM(fix, office);
     const usable = fix.accuracy <= Math.max(CFG.maxAccuracyM * 2, 60);
     const inside = inFence(fix, office);

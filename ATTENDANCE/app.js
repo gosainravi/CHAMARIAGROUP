@@ -96,7 +96,7 @@ function viewEmployee() {
     const f = G.fix, fresh = f && Date.now() - G.lastTs < CFG.maxFixAgeMs;
     const dist = f && office ? distanceM(f, office) : null;
     const goodAcc = f && f.accuracy <= CFG.maxAccuracyM;
-    const inside = dist != null && inFence(f, office);
+    const inside = dist != null && (anyWhere(me) || inFence(f, office));
     const can = fresh && goodAcc && inside;
     let st, dot, msg = "";
     if (!office) { st = "No office assigned"; dot = "bad"; msg = "Ask Admin to assign your office location."; }
@@ -161,6 +161,7 @@ function geoGate() {
   if (!f || Date.now() - G.lastTs > CFG.maxFixAgeMs) return { ok: false, text: "Finding your location…" };
   const d = distanceM(f, office);
   if (f.accuracy > CFG.maxAccuracyM) return { ok: false, text: `GPS accuracy ±${Math.round(f.accuracy)} m — move near a window` };
+  if (anyWhere(API.me())) return { ok: true, text: inFence(f, office) ? `Inside office · ${Math.round(d)} m from centre` : `Outside office (allowed for you) · location recorded` };
   if (!inFence(f, office)) return { ok: false, text: `Outside office · ${d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(2) + " km"} away` };
   return { ok: true, text: `Inside office · ${Math.round(d)} m from centre` };
 }

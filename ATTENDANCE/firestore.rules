@@ -36,7 +36,8 @@ service cloud.firestore {
     function goodPunch(co, d) {
       return d.accuracy is number && d.accuracy > 0 && d.accuracy <= 30
         && d.ts is number && d.ts > request.time.toMillis() - 300000 && d.ts < request.time.toMillis() + 120000
-        && exists(attDoc(co, 'offices', d.office)) && insideOffice(co, d);
+        && exists(attDoc(co, 'offices', d.office))
+        && (insideOffice(co, d) || get(attDoc(co, 'employees', d.empId)).data.get('anywhere', '') == '1');
     }
 
     // ---- shared lists: any phone of the app may read; only Admin writes ----
