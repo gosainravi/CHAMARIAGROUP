@@ -19,7 +19,7 @@ API.setOwnerLogin = async function (email, pw) {
   API.db.settings.ownerLogin = { email, salt, iter: OWNER_ITER, hash: await ownerHash(salt, pw), at: Date.now() }; LocalServer.save();
 };
 API.ownerLogin = async function (email, pw) {
-  const a = API.db.settings.ownerLogin; if (!a) throw new Error("The owner account is not created yet. Sign in once as Admin, open the Owner menu and tap "Create owner account".");
+  const a = API.db.settings.ownerLogin; if (!a) throw new Error("The owner account is not created yet. Sign in once as Admin, open the Owner menu and tap Create owner account.");
   this._oTries = (this._oTries || 0) + 1; if (this._oTries > 5) throw new Error("Too many attempts. Reload the page and try again.");
   if (String(email).trim().toLowerCase() !== a.email || await ownerHash(a.salt, pw, a.iter) !== a.hash) throw new Error("Wrong e-mail or password.");
   const emp = API.db.employees.find(e => e.id === "123-CG") || API.db.employees.find(e => e.role === "admin" && e.status === "Active");
