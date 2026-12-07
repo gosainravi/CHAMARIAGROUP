@@ -197,7 +197,7 @@ function bindUserForm(p, e, isNew) {
         if ($("#wwa", p)?.checked && d.mobile) open(`https://wa.me/91${d.mobile}?text=${encodeURIComponent(msg)}`, "_blank");
         if ($("#wem", p)?.checked && d.email) open(`mailto:${d.email}?subject=${encodeURIComponent("Chamaria Group attendance")}&body=${encodeURIComponent(msg)}`);
         location.hash = `#/admin/user/${encodeURIComponent(d.id)}/permissions`;
-      } else route();
+      } else { location.hash = "#/admin/employees"; }   // back to All users after saving
     } catch (err) { $("#um", p).innerHTML = `<div class="err">${esc(err.message)}</div>`; }
   };
 }
@@ -292,7 +292,7 @@ function userCreds(t, e) {
     t.querySelectorAll("[data-acc]").forEach(c => d["acc_" + c.dataset.acc] = c.checked ? "1" : "0");
     const clash = API.db.employees.find(x => x.id !== e.id && ((d.bioId && x.bioId === d.bioId) || (d.cardNo && x.cardNo === d.cardNo)));
     if (clash) { $("#cm", t).innerHTML = `<div class="err">That machine ID / card is already assigned to ${esc(clash.name)}.</div>`; return; }
-    try { API.saveEmployee(d, false); LocalServer.audit(API.me().id, "credentials", e.id); LocalServer.save(); $("#cm", t).innerHTML = `<div class="okm">Saved.</div>`; } catch (err) { $("#cm", t).innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+    try { API.saveEmployee(d, false); LocalServer.audit(API.me().id, "credentials", e.id); LocalServer.save(); location.hash = "#/admin/employees"; } catch (err) { $("#cm", t).innerHTML = `<div class="err">${esc(err.message)}</div>`; }
   };
 }
 function userPerms(t, e) {
