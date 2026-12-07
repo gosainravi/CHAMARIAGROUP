@@ -67,7 +67,7 @@ function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, ph
   const isIn = !!lastPunch && lastPunch.type === "IN" && lastPunch.day === dayKey(now);
   if (type === "IN" && isIn) return { ok: false, dist, reason: "You are already checked in. Check out first." };
   if (type === "OUT" && !isIn) return { ok: false, dist, reason: inToday ? "You are already checked out. Check in again first." : "You can't check out without checking in today." };
-  if (lastPunch && now - lastPunch.ts < 60000) return { ok: false, dist, reason: "Duplicate punch blocked — wait a minute." };
+  if (lastPunch && now - lastPunch.ts < 2000) return { ok: false, dist, reason: "Duplicate punch blocked — wait 2 seconds." };
   return { ok: true, dist, flags };
 }
 
