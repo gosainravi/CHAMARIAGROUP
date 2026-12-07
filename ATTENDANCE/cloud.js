@@ -307,7 +307,7 @@ function start() {
     const snap = await getDocs(collection(fs, "attCompanies"));
     return snap.docs.map(d => ({ ...d.data(), code: d.id }));
   };
-  const pubCompany = c => ({ name: c.name, status: c.status, plan: c.plan, maxEmp: +c.maxEmp || 0, validTill: c.validTill || "", retainMonths: +c.retainMonths || 6, liveMax: +c.liveMax || 2 });
+  const pubCompany = c => ({ name: c.name, status: c.status, plan: c.plan, maxEmp: +c.maxEmp || 0, freeUsers: c.freeUsers != null ? +c.freeUsers : +c.maxEmp || 0, paidUsers: +c.paidUsers || 0, validTill: c.validTill || "", retainMonths: +c.retainMonths || 6, liveMax: +c.liveMax || 2 });
   API.saveCompany = async function (c, adminPw) {
     if (!isOwnerS()) throw new Error("Owner only.");
     const co = c.code; if (!/^[a-z0-9]{2,12}$/.test(co)) throw new Error("Company code: 2–12 small letters or digits.");

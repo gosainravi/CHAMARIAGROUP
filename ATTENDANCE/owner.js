@@ -122,13 +122,13 @@ function adOwner(p) {
     const L = list.filter(c => (!st || coStatus(c) === st) && (!q || [c.name, c.code, c.adminName, c.adminMobile, c.gst, c.contact, c.email, c.city].join(" ").toLowerCase().includes(q)));
     const n = f => list.filter(f).length;
     $("#ocsum").innerHTML = [["Customers", list.length], ["Active", n(c => coStatus(c) === "Active")], ["Trial", n(c => coStatus(c) === "Trial")], ["Suspended / expired", n(c => /Suspended|Expired/.test(coStatus(c)))],
-      ["Licensed users", list.reduce((a, c) => a + (+c.maxEmp || 0), 0)], ["Monthly value ₹", list.filter(c => coStatus(c) === "Active").reduce((a, c) => a + (+c.maxEmp || 0) * (+c.rate || 0), 0).toLocaleString("en-IN")]]
+      ["Licensed users", list.reduce((a, c) => a + subOf(c).limit, 0)], ["Monthly value ₹", list.filter(c => coStatus(c) === "Active").reduce((a, c) => a + subOf(c).bill, 0).toLocaleString("en-IN")]]
       .map(([k, v]) => `<div class="card" style="margin:0;padding:8px 12px;min-width:110px"><div class="muted small">${k}</div><b style="font-size:1.2rem">${v}</b></div>`).join("");
-    $("#oclist").innerHTML = `<table><thead><tr><th>Company</th><th>Code</th><th>Admin</th><th>Plan</th><th>Users</th><th>Valid till</th><th>Keep data</th><th>Status</th><th></th></tr></thead><tbody>${L.map(c => {
+    $("#oclist").innerHTML = `<table><thead><tr><th>Company</th><th>Code</th><th>Admin</th><th>Plan</th><th>Users<br><small class="muted">free + bought</small></th><th>Live tracking</th><th>Bill / month</th><th>Valid till</th><th>Keep data</th><th>Status</th><th></th></tr></thead><tbody>${L.map(c => {
       const st = coStatus(c), col = st === "Active" ? "ok" : st === "Trial" ? "warn" : "bad";
       return `<tr><td><b>${esc(c.name)}</b><br><small class="muted">${esc([c.city, c.gst && "GST " + c.gst].filter(Boolean).join(" · "))}</small></td><td>${esc(c.code)}</td><td>${esc(c.adminName || "")}<br><small class="muted">${esc(c.adminMobile || "")}</small></td>
-        <td>${esc(c.plan || "")}</td><td>${+c.maxEmp || "—"}</td><td>${c.validTill ? fmtDay(c.validTill) : "—"}</td><td>${+c.retainMonths || 6} mo</td>
-        <td><span class="pill ${col}">${esc(st)}</span></td><td style="white-space:nowrap"><button class="btn ghost sm" data-ed="${esc(c.code)}">Edit</button> <button class="btn red sm" data-op="${esc(c.code)}">Open</button></td></tr>`; }).join("") || '<tr><td colspan="9" class="muted">No customers.</td></tr>'}</tbody></table>`;
+        <td>${esc(c.plan || "")}</td><td><b>${subOf(c).limit}</b><br><small class="muted">${subOf(c).free} + ${subOf(c).paid}</small></td><td>${subOf(c).live} days${subOf(c).live > 2 ? "" : ' <small class="muted">free</small>'}</td><td>₹${subOf(c).bill.toLocaleString("en-IN")}</td><td>${c.validTill ? fmtDay(c.validTill) : "—"}</td><td>${+c.retainMonths || 6} mo</td>
+        <td><span class="pill ${col}">${esc(st)}</span></td><td style="white-space:nowrap"><button class="btn ghost sm" data-ed="${esc(c.code)}">Edit</button> <button class="btn red sm" data-op="${esc(c.code)}">Open</button></td></tr>`; }).join("") || '<tr><td colspan="11" class="muted">No customers.</td></tr>'}</tbody></table>`;
     p.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => companyForm(list.find(c => c.code === b.dataset.ed), () => adOwner(p)));
     p.querySelectorAll("[data-op]").forEach(b => b.onclick = () => openCompany(b.dataset.op).catch(err => alert(err.message)));
   };
@@ -153,9 +153,17 @@ function adOwner(p) {
   };
 }
 const PLANS = [["Free", 10, 0], ["Starter", 50, 15], ["Pro", 200, 25]];
+/* subscription of a customer: free users + purchased users = user limit; live tracking package; monthly bill */
+function subOf(c) {
+  const free = c.freeUsers != null ? +c.freeUsers || 0 : (+c.maxEmp || 0), paid = +c.paidUsers || 0;
+  const live = [2, 7, 15, 30, 60].includes(+c.liveMax) ? +c.liveMax : 2;
+  return { free, paid, limit: free + paid, rate: +c.rate || 0, live, livePrice: live > 2 ? +c.livePrice || 0 : 0,
+    bill: paid * (+c.rate || 0) + (live > 2 ? +c.livePrice || 0 : 0) };
+}
 function coStatus(c) { if (c.status === "Suspended") return "Suspended"; if (c.validTill && c.validTill < dayKey(Date.now())) return "Expired"; return c.status || "Active"; }
 function companyForm(c, done) {
-  const isNew = !c; c = c || { plan: "Starter", maxEmp: 50, rate: 15, status: "Trial", retainMonths: 6, validTill: dayKey(Date.now() + 30 * 864e5) };
+  const isNew = !c; c = c || { plan: "Starter", freeUsers: 10, paidUsers: 40, maxEmp: 50, rate: 15, liveMax: 2, status: "Trial", retainMonths: 6, validTill: dayKey(Date.now() + 30 * 864e5) };
+  const S0 = subOf(c);
   const f = (id, label, v = "", attrs = "") => `<div><label>${label}</label><input id="${id}" value="${esc(v ?? "")}" ${attrs}></div>`;
   const sel = (id, label, opts, v) => `<div><label>${label}</label><select id="${id}">${opts.map(o => `<option ${String(o) === String(v) ? "selected" : ""}>${o}</option>`).join("")}</select></div>`;
   const m = modal(`<h2 style="margin-top:0">${isNew ? "Register customer" : "Edit customer – " + esc(c.name)}</h2>
@@ -165,20 +173,30 @@ function companyForm(c, done) {
     <h3>Contact person</h3><div class="setgrid">${f("cct", "Name", c.contact)}${f("ccm", "Mobile", c.contactMobile, 'inputmode="numeric" maxlength="13"')}${f("cem", "E-mail (bills, alerts)", c.email, 'type="email"')}</div>
     <h3>Company admin (signs in with this mobile)</h3><div class="setgrid">${f("can", "Admin name *", c.adminName)}${f("cam", "Admin mobile * (user ID)", c.adminMobile, 'inputmode="numeric" maxlength="13"' + (c.code === "main" ? " disabled" : ""))}
       ${c.code === "main" ? "" : f("cap", isNew ? "Temporary admin password * (6+)" : "Reset admin password (empty = keep)", "", 'type="password" autocomplete="new-password"')}</div>
-    <h3>Plan & billing</h3><div class="setgrid">${sel("cpl", "Plan", PLANS.map(x => x[0]).concat("Custom"), c.plan)}${f("cmx", "Max employees", c.maxEmp, 'type="number" min="1"')}${f("crt", "Rate ₹ / employee / month", c.rate, 'type="number" min="0"')}
-      ${sel("cbc", "Billing", ["Monthly", "Quarterly", "Yearly"], c.billing || "Monthly")}${f("cvt", "Valid till", c.validTill, 'type="date"')}${f("cpd", "Last payment / ref", c.lastPayment)}</div>
-    <h3>Account</h3><div class="setgrid">${sel("cst", "Status", ["Trial", "Active", "Suspended"], c.status || "Active")}${sel("crm", "Keep data for (months)", [3, 6, 12], c.retainMonths || 6)}${sel("cld", "Live tracking package (max days)", [2, 7, 15, 30, 60], c.liveMax || 2)}</div>
+    <h3>Subscription <small class="muted">(what the customer bought – applies to their admin panel automatically)</small></h3>
+    <div class="setgrid">${sel("cpl", "Plan", PLANS.map(x => x[0]).concat("Custom"), c.plan)}${sel("cst", "Status", ["Trial", "Active", "Suspended"], c.status || "Active")}${f("cvt", "Valid till", c.validTill, 'type="date"')}</div>
+    <h4 style="margin:10px 0 4px">Users</h4><div class="setgrid">${f("cfu", "Free users", S0.free, 'type="number" min="0"')}${f("cpu", "Purchased users (package)", S0.paid, 'type="number" min="0"')}${f("crt", "Rate ₹ / purchased user / month", c.rate || 0, 'type="number" min="0"')}</div>
+    <h4 style="margin:10px 0 4px">Live tracking</h4><div class="setgrid">${sel("cld", "Live tracking package", ["2 days (free)", "7 days", "15 days", "30 days", "60 days"], (S0.live === 2 ? "2 days (free)" : S0.live + " days"))}${f("clp", "Live tracking ₹ / month", c.livePrice || 0, 'type="number" min="0"')}</div>
+    <h4 style="margin:10px 0 4px">Data & billing</h4><div class="setgrid">${sel("crm", "Keep data for (months)", [3, 6, 12], c.retainMonths || 6)}${sel("cbc", "Billing", ["Monthly", "Quarterly", "Yearly"], c.billing || "Monthly")}${f("cpd", "Last payment / ref", c.lastPayment)}</div>
+    <div class="card" id="csum" style="background:#f8fafc;margin:10px 0"></div>
     <label>Notes (owner only)</label><textarea id="cno" rows="2">${esc(c.notes || "")}</textarea>
     <div class="err" id="cerr" hidden></div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" data-close style="flex:1">Cancel</button><button class="btn red" id="cgo" style="flex:1">${isNew ? "Register" : "Save"}</button></div>`);
   const q = s => m.querySelector(s);
-  q("#cpl").onchange = () => { const pl = PLANS.find(x => x[0] === q("#cpl").value); if (pl) { q("#cmx").value = pl[1]; q("#crt").value = pl[2]; } };
+  const sumUp = () => { const s = subOf({ freeUsers: q("#cfu").value, paidUsers: q("#cpu").value, rate: q("#crt").value, liveMax: parseInt(q("#cld").value), livePrice: q("#clp").value });
+    q("#clp").disabled = s.live === 2; if (s.live === 2) q("#clp").value = 0;
+    q("#csum").innerHTML = `<b>Customer gets:</b> up to <b>${s.limit}</b> active users (${s.free} free + ${s.paid} purchased) · live tracking history <b>${s.live} days</b> · keep data <b>${q("#crm").value} months</b><br><b>Monthly bill:</b> ₹${s.bill.toLocaleString("en-IN")} (${s.paid} × ₹${s.rate}${s.livePrice ? ` + live tracking ₹${s.livePrice}` : ""})`; };
+  q("#cpl").onchange = () => { const pl = PLANS.find(x => x[0] === q("#cpl").value); if (pl) { q("#cfu").value = Math.min(10, pl[1]); q("#cpu").value = Math.max(0, pl[1] - 10); q("#crt").value = pl[2]; } sumUp(); };
+  ["#cfu", "#cpu", "#crt", "#cld", "#clp", "#crm"].forEach(s => q(s).oninput = q(s).onchange = sumUp); sumUp();
   q("#cgo").onclick = async () => {
     const err = x => { const b = q("#cerr"); b.hidden = false; b.textContent = x; };
     const v = s => (q(s)?.value || "").trim(), mob = v("#cam").replace(/\D/g, "").slice(-10), pw = q("#cap")?.value || "";
     const o = { ...c, name: v("#cn"), code: isNew ? v("#cc").toLowerCase() : c.code, gst: v("#cgst").toUpperCase(), pan: v("#cpan").toUpperCase(), city: v("#ccity"), state: v("#cstate"), address: v("#caddr"),
       contact: v("#cct"), contactMobile: v("#ccm"), email: v("#cem"), adminName: v("#can"), adminMobile: c.code === "main" ? c.adminMobile : mob,
-      plan: v("#cpl"), maxEmp: +v("#cmx") || 0, rate: +v("#crt") || 0, billing: v("#cbc"), validTill: v("#cvt"), lastPayment: v("#cpd"), status: v("#cst"), retainMonths: +v("#crm"), liveMax: +v("#cld") || 2, notes: v("#cno") };
+      plan: v("#cpl"), freeUsers: +v("#cfu") || 0, paidUsers: +v("#cpu") || 0, maxEmp: (+v("#cfu") || 0) + (+v("#cpu") || 0), rate: +v("#crt") || 0,
+      liveMax: parseInt(v("#cld")) || 2, livePrice: parseInt(v("#cld")) > 2 ? +v("#clp") || 0 : 0,
+      billing: v("#cbc"), validTill: v("#cvt"), lastPayment: v("#cpd"), status: v("#cst"), retainMonths: +v("#crm"), notes: v("#cno") };
+    if (!o.maxEmp) return err("Give at least 1 user (free or purchased).");
     if (!o.name) return err("Company name is required.");
     if (!/^[a-z0-9]{2,12}$/.test(o.code)) return err("Company code: 2–12 small letters or digits.");
     if (isNew && o.code === "main") return err("This code is reserved.");
@@ -300,8 +318,8 @@ function ownerConsole(tab) {
     // the plan Geo Attendance set for this company (read-only here; changes apply automatically)
     const c = API.db.company;
     if (c && !p.querySelector("#myplan")) p.insertAdjacentHTML("afterbegin", `<div class="card" id="myplan"><h2 style="margin-top:0">Your Geo Attendance plan</h2>
-      <div class="row" style="gap:18px;flex-wrap:wrap"><div><div class="muted small">Plan</div><b>${esc(c.plan || "—")}</b></div><div><div class="muted small">Active employees</div><b>${API.db.employees.filter(e => e.status === "Active").length} of ${+c.maxEmp || "unlimited"}</b></div>
-      <div><div class="muted small">Valid till</div><b>${c.validTill ? fmtDay(c.validTill) : "—"}</b></div><div><div class="muted small">Status</div><b>${esc(coStatus(c))}</b></div><div><div class="muted small">Data kept</div><b>${+c.retainMonths || 6} months</b></div><div><div class="muted small">Live tracking package</div><b>up to ${+c.liveMax || 2} days</b></div></div>
+      <div class="row" style="gap:18px;flex-wrap:wrap"><div><div class="muted small">Plan</div><b>${esc(c.plan || "—")}</b></div><div><div class="muted small">Users</div><b>${API.db.employees.filter(e => e.status === "Active").length} of ${subOf(c).limit || "unlimited"}</b><div class="muted small">${subOf(c).free} free + ${subOf(c).paid} purchased</div></div>
+      <div><div class="muted small">Valid till</div><b>${c.validTill ? fmtDay(c.validTill) : "—"}</b></div><div><div class="muted small">Status</div><b>${esc(coStatus(c))}</b></div><div><div class="muted small">Data kept</div><b>${+c.retainMonths || 6} months</b></div><div><div class="muted small">Live tracking</div><b>${subOf(c).live} days history</b><div class="muted small">${API.db.employees.filter(e => e.liveTrack === "1").length} users on</div></div></div>
       <p class="muted small" style="margin-bottom:0">Set by Geo Attendance. To change the plan, contact your service provider.</p></div>`);
     if (sel && API.ownerSet() && !API.isOwner()) { sel.disabled = true; p.querySelector("#retnote")?.insertAdjacentHTML("beforeend", " Set by the owner."); }
   };
