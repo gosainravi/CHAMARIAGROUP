@@ -275,6 +275,8 @@ function ownerConsole(tab) {
   const r0 = route;
   route = function () {
     const h = location.hash || "";
+    // the owner link never shows a customer's session: sign that out and ask for the owner login
+    if (window.OWNER_LINK && API.session && !API.session.owner) { try { API.logout(); } catch (e) {} localStorage.removeItem(KEY + "-s"); sessionStorage.removeItem(KEY + "-s"); }
     if (API.isOwner?.() && API.session.id === "__owner") {
       if (!h.startsWith("#/owner")) { history.replaceState(null, "", "#/owner"); }
       cleanup.forEach(f => f()); cleanup = [];
