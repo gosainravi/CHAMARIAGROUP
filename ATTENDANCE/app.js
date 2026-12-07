@@ -322,7 +322,7 @@ function adEmployees(p) {
   $("#add").onclick = () => empForm({ status: "Active", role: "employee", office: API.db.offices[0]?.id }, true);
   p.querySelector("tbody").onclick = e => {
     const rd = e.target.closest("[data-rd]"), rf = e.target.closest("[data-rf]"), b = e.target.closest("[data-i]");
-    if (rd && confirm("Unlink this employee's phone? Their next sign-in will link the new phone.")) { API.resetDevice(rd.dataset.rd); route(); }
+    if (rd) resetPhoneForm(rd.dataset.rd);
     else if (rf && confirm("Clear the registered face? Their next check-in photo becomes the new registered face.")) { API.resetFace(rf.dataset.rf); route(); }
     else if (b) empForm({ ...E[b.dataset.i] }, false);
   };

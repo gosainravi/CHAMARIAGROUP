@@ -92,7 +92,7 @@ window.adEmployees = function (p) {
     && UCOLS.every(([k]) => !UF.f[k] || ucell(e, k).toLowerCase().includes(UF.f[k].toLowerCase())));
   p.innerHTML = `<div class="row" style="justify-content:flex-end;gap:8px;margin-bottom:12px">
       <select id="usite" style="width:auto"><option value="">All sites</option>${D.offices.map(o => `<option value="${o.id}" ${o.id === UF.site ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>
-      <button class="btn ghost" id="urall">Reset all phones</button><button class="btn red" id="uadd">Add user</button></div>
+      <button class="btn ghost" id="urall">Reset phone</button><button class="btn red" id="uadd">Add user</button></div>
     <div class="card"><div class="row" style="justify-content:space-between">
       <div class="row" style="gap:18px"><label class="rad"><input type="radio" name="ut" value="Active" ${UF.tab === "Active" ? "checked" : ""}> Active users</label><label class="rad"><input type="radio" name="ut" value="Inactive" ${UF.tab !== "Active" ? "checked" : ""}> Deactivated users</label></div>
       <div class="row"><span id="ubulk"></span><button class="btn ghost sm" id="ucsv">Download</button></div></div>
@@ -121,11 +121,7 @@ window.adEmployees = function (p) {
   $("#ub").onchange = e => { const c = e.target.closest("[data-s]"); if (c) { c.checked ? UF.sel.add(c.dataset.s) : UF.sel.delete(c.dataset.s); draw(); } };
   $("#uall").onchange = e => { list().forEach(u => e.target.checked ? UF.sel.add(u.id) : UF.sel.delete(u.id)); draw(); };
   $("#ucsv").onclick = () => download(`Users ${dayKey(Date.now())}.csv`, "﻿" + [UCOLS.map(c => c[1]), ...list().map(e => UCOLS.map(([k]) => ucell(e, k)))].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n"), "text/csv");
-  $("#urall").onclick = () => {
-    const L = D.employees.filter(e => e.device && e.id !== API.me()?.id); if (!L.length) return alert("No phones are linked.");
-    if (!confirm(`Unlink the phone of all ${L.length} users? Everyone signs in again once and their phone links fresh. Attendance data is not touched.`)) return;
-    L.forEach(e => { try { API.resetDevice(e.id); } catch (x) { console.warn(x); } }); alert(`Done: ${L.length} phones reset.`); route();
-  };
+  $("#urall").onclick = () => resetPhoneForm();
   $("#uadd").onclick = () => {
     const m = modal(`<h2>Add user</h2><div class="row" style="gap:12px;margin-top:14px"><button class="btn red" id="one">Add single user</button><button class="btn red" id="many">Add multiple users</button></div>`);
     $("#one", m).onclick = () => { m.remove(); location.hash = "#/admin/user/new"; };
@@ -266,7 +262,7 @@ const phoneFace = e => `<div class="card"><h3 style="margin-top:0">Registered ph
   <div>Phone login: <select id="pmode" style="width:auto;display:inline-block;padding:6px 8px"><option value="1">One phone only</option><option value="0" ${multiPhone(e) ? "selected" : ""}>Multiple phones (up to 5)</option></select></div>
   <div>Face: ${e.face ? `${e.facePhoto ? `<img src="${e.facePhoto}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;vertical-align:middle">` : ""} <span class="pill ok">Registered</span> <button class="btn ghost sm" id="rfc">Reset face</button>` : '<span class="pill grey">Registered at first check-in</span>'}</div></div></div>`;
 function bindPhoneFace(t, e) {
-  $("#rdv", t)?.addEventListener("click", () => { if (confirm("Unlink this user's phone(s)? Their next sign-in links the new phone.")) { API.resetDevice(e.id); route(); } });
+  $("#rdv", t)?.addEventListener("click", () => resetPhoneForm(e.id));
   $("#pcam", t)?.addEventListener("change", ev => { API.requireAdmin(); const x = API.db.employees.find(y => y.id === e.id); x.noCam = ev.target.value; LocalServer.audit(API.me().id, "camera-exception", x.id + ":" + (x.noCam === "1" ? "off" : "on")); LocalServer.save(); alert(x.noCam === "1" ? x.name + " can now mark attendance without the camera (location is still checked). Switch it back when the phone is fixed." : "Camera is required again for " + x.name + "."); });
   $("#pmode", t)?.addEventListener("change", ev => { API.requireAdmin(); const x = API.db.employees.find(y => y.id === e.id); x.acc_single = ev.target.value; if (!multiPhone(x)) delete x.devices; LocalServer.audit(API.me().id, "phone-mode", x.id + ":" + (multiPhone(x) ? "multi" : "single")); LocalServer.save(); alert(multiPhone(x) ? "This user can now sign in on up to 5 phones." : "This user can sign in only on the linked phone."); });
   $("#rfc", t)?.addEventListener("click", () => { if (confirm("Clear the registered face? Their next check-in photo becomes the new registered face.")) { API.resetFace(e.id); route(); } });
@@ -404,3 +400,33 @@ window.viewLogin = function () {
   if (!API.adminSet() && !new URLSearchParams(location.search).has("admin")) $("#fa")?.closest(".card")?.remove();
 };
 route();
+
+/* reset ONE person's phone, only after the admin password is entered again */
+async function checkAdminPw(pw) {
+  const C = window.CLOUD_STATE, a = C?.adminAuth, l = API.db.settings.adminLogin;
+  if (a && sha256(await API._hash(a.salt, pw)) === a.check) return true;
+  if (!C && l && await API._hash(l.salt, pw) === l.hash) return true;
+  const o = C?.ownerAuth || API.db.settings.ownerLogin;
+  return !!(API.isOwner?.() && o && sha256(await ownerHash(o.salt, pw, o.iter)) === o.check);
+}
+function resetPhoneForm(empId) {
+  const e0 = empId && API.db.employees.find(x => x.id === empId);
+  const m = modal(`<h2 style="margin-top:0">Reset phone</h2><p class="muted small">The person signs in again once and their new phone gets linked. Attendance data is not touched.</p>
+    ${e0 ? `<p><b>${esc(e0.name)}</b> (${esc(e0.id)})</p>` : '<label>Mobile number of the person</label><input id="rpm" inputmode="numeric" maxlength="13" placeholder="98XXXXXXXX">'}
+    <label>Your admin password</label><input id="rpp" type="password" autocomplete="current-password">
+    <div class="err" id="rpe" hidden></div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" data-close style="flex:1">Cancel</button><button class="btn red" id="rpg" style="flex:1">Reset phone</button></div>`);
+  const q = s => m.querySelector(s), err = x => { const b = q("#rpe"); b.hidden = false; b.textContent = x; };
+  q("#rpg").onclick = async () => {
+    let e = e0;
+    if (!e) {
+      const mob = q("#rpm").value.replace(/\D/g, "").slice(-10); if (mob.length !== 10) return err("Enter the 10-digit mobile number.");
+      const h = sha256("cg-att:" + mob); e = API.db.employees.find(x => x.mobile === mob || x.mobileHash === h);
+      if (!e) return err("No user has this mobile number.");
+    }
+    q("#rpg").disabled = true;
+    if (!(await checkAdminPw(q("#rpp").value))) { q("#rpg").disabled = false; return err("Wrong admin password."); }
+    try { API.resetDevice(e.id); m.remove(); alert(`Phone reset for ${e.name}. They can sign in on the new phone now.`); route(); }
+    catch (x) { q("#rpg").disabled = false; err(x.message); }
+  };
+}
