@@ -38,14 +38,21 @@ API.ownerLogin = async function (email, pw) {
 (function () {
   const adminUser = () => (window.CLOUD_STATE?.adminAuth?.user || API.db.settings.adminLogin?.user || "").toLowerCase();
   const _v = viewLogin;
+  window.OWNER_LINK = new URLSearchParams(location.search).has("owner");
   viewLogin = function () {
     const r = _v.apply(this, arguments);
     const f = app.querySelector("#pwl"); if (!f) return r;
     // keep only the one sign-in card
     app.querySelectorAll(".card").forEach(c => { if (!c.contains(f)) c.style.display = "none"; });
     const inp = f.querySelector("#pmob"); inp.type = "text"; inp.removeAttribute("oninput"); inp.maxLength = 80; inp.inputMode = "text"; inp.placeholder = "98XXXXXXXX";
-    const lab = f.querySelector('label[for="pmob"]'); if (lab) lab.textContent = "Mobile number / user ID";
-    const card = f.closest(".card"), p = card?.querySelector("p.muted"); if (p) p.textContent = "Sign in with your mobile number (or user ID) and password. You stay signed in on this phone.";
+    const lab = f.querySelector('label[for="pmob"]'); if (lab) lab.textContent = OWNER_LINK ? "Owner e-mail" : "Mobile number / user ID";
+    if (OWNER_LINK) {
+      inp.type = "email"; inp.placeholder = "owner e-mail"; inp.autocomplete = "username";
+      const c = f.closest(".card"); c.querySelector("h1").textContent = "Geo Attendance – Owner sign in";
+      c.querySelectorAll("p").forEach(x => { if (!x.closest("form")) x.textContent = x.classList.contains("small") ? "" : "Provider console of Geo Attendance. Customers' staff use their own link."; });
+      app.querySelectorAll(".note").forEach(x => x.style.display = "none");
+    }
+    const card = f.closest(".card"), p = card?.querySelector("p.muted"); if (p) p.textContent = OWNER_LINK ? "Provider console of Geo Attendance." : "Sign in with your mobile number (or user ID) and password. You stay signed in on this phone.";
     return r;
   };
   addEventListener("submit", async e => {
@@ -55,6 +62,8 @@ API.ownerLogin = async function (email, pw) {
     const employee = () => form.onsubmit({ preventDefault() {}, target: form });     // the normal mobile + password sign-in
     msg.innerHTML = '<div class="muted small">Checking…</div>';
     try {
+      if (!OWNER_LINK && id.includes("@")) { msg.innerHTML = '<div class="err">Wrong user ID or password.</div>'; return; }
+      if (OWNER_LINK && !id.includes("@")) { msg.innerHTML = '<div class="err">Enter the owner e-mail.</div>'; return; }
       if (id.includes("@")) { if (API.switchCo) await API.switchCo("main"); await API.ownerLogin(id, pw); location.hash = "#/owner"; route(); return; }
       // find the customer company of this mobile number / admin user (same link for every company)
       if (API.resolveCo) await API.switchCo(await API.resolveCo(id));
@@ -250,10 +259,10 @@ function ownerConsole(tab) {
     </style>
     <div class="oc"><aside class="oc-side"><div class="oc-brand"><div class="oc-logo">GA</div><div><b style="color:#fff">Geo Attendance</b><div class="small" style="color:#94a3b8">Provider console</div></div></div>
       ${OC_TABS.map(([k, l, i]) => `<a href="#/owner/${k}" class="${k === tab ? "on" : ""}">${i} ${l}</a>`).join("")}
-      <hr style="border-color:#1e293b"><a href="javascript:API.logout();location.hash='#/';location.reload()">↩ Sign out</a></aside>
+      <hr style="border-color:#1e293b"><a href="javascript:API.logout();location.href='index.html?owner'">↩ Sign out</a></aside>
     <main><div class="oc-head"><h1>${OC_TABS.find(t => t[0] === tab)[1]}</h1><span class="muted small">Signed in as owner</span></div><div id="ocbody"></div></main></div>`;
   const body = $("#ocbody");
-  const who = document.querySelector("#who"); if (who) who.innerHTML = `Geo Attendance owner<br><a href="javascript:API.logout();location.hash='#/';location.reload()">Sign out</a>`;
+  const who = document.querySelector("#who"); if (who) who.innerHTML = `Geo Attendance owner<br><a href="javascript:API.logout();location.href='index.html?owner'">Sign out</a>`;
   const A = window.CLOUD_STATE?.ownerAuth || API.db.settings.ownerLogin || {};
   if (A.temp) { adOwner(body); return; }   // first sign-in: set own password first
   if (tab === "customers") { adOwner(body); body.querySelectorAll(".card").forEach((c, i) => { if (i > 0 && c.querySelector("#ocf")) c.remove(); }); }
@@ -286,6 +295,12 @@ function ownerConsole(tab) {
   adSettings = function (p) {
     _s(p);
     const sel = p.querySelector("#retm");
+    // the plan Geo Attendance set for this company (read-only here; changes apply automatically)
+    const c = API.db.company;
+    if (c && !p.querySelector("#myplan")) p.insertAdjacentHTML("afterbegin", `<div class="card" id="myplan"><h2 style="margin-top:0">Your Geo Attendance plan</h2>
+      <div class="row" style="gap:18px;flex-wrap:wrap"><div><div class="muted small">Plan</div><b>${esc(c.plan || "—")}</b></div><div><div class="muted small">Active employees</div><b>${API.db.employees.filter(e => e.status === "Active").length} of ${+c.maxEmp || "unlimited"}</b></div>
+      <div><div class="muted small">Valid till</div><b>${c.validTill ? fmtDay(c.validTill) : "—"}</b></div><div><div class="muted small">Status</div><b>${esc(coStatus(c))}</b></div><div><div class="muted small">Data kept</div><b>${+c.retainMonths || 6} months</b></div></div>
+      <p class="muted small" style="margin-bottom:0">Set by Geo Attendance. To change the plan, contact your service provider.</p></div>`);
     if (sel && API.ownerSet() && !API.isOwner()) { sel.disabled = true; p.querySelector("#retnote")?.insertAdjacentHTML("beforeend", " Set by the owner."); }
   };
 })();
