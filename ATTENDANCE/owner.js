@@ -27,7 +27,7 @@ API.ownerLogin = async function (email, pw) {
   const a = API.db.settings.ownerLogin; if (!a) throw new Error("The owner account is not created yet. Sign in once as Admin, open the Owner menu and tap Create owner account.");
   this._oTries = (this._oTries || 0) + 1; if (this._oTries > 5) throw new Error("Too many attempts. Reload the page and try again.");
   if (!ownerEmailOk(a, email) || sha256(await ownerHash(a.salt, pw, a.iter)) !== a.check) throw new Error("Wrong e-mail or password.");
-  const emp = API.db.employees.find(e => e.id === "123-CG") || API.db.employees.find(e => e.role === "admin" && e.status === "Active");
+  const emp = { id: "__owner" };
   this._oTries = 0;
   this.session = { id: emp.id, at: Date.now(), admin: true, owner: true }; sessionStorage.setItem(KEY + "-s", JSON.stringify(this.session));
   LocalServer.audit(emp.id, "login", "owner"); LocalServer.save();
@@ -55,7 +55,7 @@ API.ownerLogin = async function (email, pw) {
     const employee = () => form.onsubmit({ preventDefault() {}, target: form });     // the normal mobile + password sign-in
     msg.innerHTML = '<div class="muted small">Checking…</div>';
     try {
-      if (id.includes("@")) { if (API.switchCo) await API.switchCo("main"); await API.ownerLogin(id, pw); location.hash = "#/admin/owner"; route(); return; }
+      if (id.includes("@")) { if (API.switchCo) await API.switchCo("main"); await API.ownerLogin(id, pw); location.hash = "#/owner"; route(); return; }
       // find the customer company of this mobile number / admin user (same link for every company)
       if (API.resolveCo) await API.switchCo(await API.resolveCo(id));
       msg.innerHTML = "";
@@ -206,7 +206,7 @@ if (!API.listCompanies) {
     const out = r0.apply(this, arguments);
     const co = API.company ? API.company() : "main", c = API.db.company;
     document.querySelector("#cobar")?.remove();
-    if (API.isOwner() && co !== "main") document.body.insertAdjacentHTML("afterbegin", `<div id="cobar" style="background:#1e3a8a;color:#fff;padding:6px 12px;font-size:.85rem;text-align:center;position:relative;z-index:50">Owner view: <b>${esc(c?.name || co)}</b> · <a href="javascript:openCompany('main').then(()=>{location.hash='#/admin/owner';route()})" style="color:#fff;text-decoration:underline">Back to owner panel</a></div>`);
+    if (API.isOwner() && API.session.id !== "__owner") document.body.insertAdjacentHTML("afterbegin", `<div id="cobar" style="background:#1e3a8a;color:#fff;padding:6px 12px;font-size:.85rem;text-align:center;position:relative;z-index:50">Owner view: <b>${esc(c?.name || co)}</b> · <a href="javascript:backToOwner()" style="color:#fff;text-decoration:underline">Back to Geo Attendance console</a></div>`);
     if (c && API.me() && !API.isOwner() && /Suspended|Expired/.test(coStatus(c))) app.innerHTML = `<div class="narrow"><div class="card"><h1>Account ${coStatus(c) === "Expired" ? "expired" : "suspended"}</h1><p class="muted">The Geo Attendance account of ${esc(c.name || "your company")} is ${coStatus(c).toLowerCase()}. Please contact the service provider.</p><a class="btn ghost" href="javascript:API.logout();location.hash='#/';location.reload()">Sign out</a></div></div>`;
     return out;
   };
@@ -221,9 +221,64 @@ if (!API.listCompanies) {
     return _se.apply(this, arguments);
   };
 })();
-NAV.push(["owner", "Owner", "shield"]);
-TITLES.owner = "Owner";
-ADMIN_PAGES.owner = adOwner;
+/* ================= Geo Attendance provider console (#/owner) =================
+   The owner is Geo Attendance, the company that sells the product. Customers (Chamaria Group, …) are managed here.
+   Nothing of a customer's own admin layout or menus is shown in this console. */
+const OWNER_ME = { id: "__owner", name: "Geo Attendance – Owner", role: "owner", status: "Active", office: "" };
+(function () {
+  const _me = API.me;
+  API.me = function () { if (this.session?.owner && this.session.id === "__owner") return OWNER_ME; return _me.apply(this, arguments); };
+})();
+ADMIN_PAGES.owner = () => { location.hash = "#/owner"; };
+async function backToOwner() {
+  if (API.switchCo) await API.switchCo("main");
+  API.session.id = "__owner"; sessionStorage.setItem(KEY + "-s", JSON.stringify(API.session)); if (localStorage.getItem(KEY + "-s")) localStorage.setItem(KEY + "-s", JSON.stringify(API.session));
+  location.hash = "#/owner"; route();
+}
+const OC_TABS = [["customers", "Customers", "🏢"], ["plans", "Plans & pricing", "🏷️"], ["account", "Owner account", "🔐"]];
+function ownerConsole(tab) {
+  tab = OC_TABS.some(t => t[0] === tab) ? tab : "customers";
+  document.body.classList.add("oc-mode");
+  app.innerHTML = `<style>
+      body.oc-mode .mc-bar, body.oc-mode .fcnote, body.oc-mode #fcnote, body.oc-mode #isrep, body.oc-mode .mbar, body.oc-mode #instpop { display:none !important }
+      .oc { display:grid; grid-template-columns: 230px 1fr; gap:18px; max-width:1280px; margin:0 auto; padding:16px }
+      .oc-side { background:#0f172a; color:#e2e8f0; border-radius:14px; padding:16px; align-self:start; position:sticky; top:12px }
+      .oc-brand { display:flex; gap:10px; align-items:center; margin-bottom:18px } .oc-logo { width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg,#2563eb,#16a34a); display:grid; place-items:center; font-weight:800; color:#fff }
+      .oc-side a { display:block; color:#cbd5e1; text-decoration:none; padding:10px 12px; border-radius:8px; margin:2px 0; font-weight:600 } .oc-side a.on, .oc-side a:hover { background:#1e293b; color:#fff }
+      .oc-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px } .oc-head h1 { margin:0; font-size:1.5rem }
+      @media (max-width: 800px) { .oc { grid-template-columns: 1fr } .oc-side { position:static } }
+    </style>
+    <div class="oc"><aside class="oc-side"><div class="oc-brand"><div class="oc-logo">GA</div><div><b style="color:#fff">Geo Attendance</b><div class="small" style="color:#94a3b8">Provider console</div></div></div>
+      ${OC_TABS.map(([k, l, i]) => `<a href="#/owner/${k}" class="${k === tab ? "on" : ""}">${i} ${l}</a>`).join("")}
+      <hr style="border-color:#1e293b"><a href="javascript:API.logout();location.hash='#/';location.reload()">↩ Sign out</a></aside>
+    <main><div class="oc-head"><h1>${OC_TABS.find(t => t[0] === tab)[1]}</h1><span class="muted small">Signed in as owner</span></div><div id="ocbody"></div></main></div>`;
+  const body = $("#ocbody");
+  const who = document.querySelector("#who"); if (who) who.innerHTML = `Geo Attendance owner<br><a href="javascript:API.logout();location.hash='#/';location.reload()">Sign out</a>`;
+  const A = window.CLOUD_STATE?.ownerAuth || API.db.settings.ownerLogin || {};
+  if (A.temp) { adOwner(body); return; }   // first sign-in: set own password first
+  if (tab === "customers") { adOwner(body); body.querySelectorAll(".card").forEach((c, i) => { if (i > 0 && c.querySelector("#ocf")) c.remove(); }); }
+  if (tab === "account") { adOwner(body); const cards = body.querySelectorAll(".card"); if (cards[0]?.querySelector("#oclist")) cards[0].style.display = "none"; }
+  if (tab === "plans") body.innerHTML = `<div class="card"><p class="muted">Default plans offered when registering a customer. The rate and employee limit can be changed per customer.</p>
+    <table><thead><tr><th>Plan</th><th>Max employees</th><th>Rate ₹ / employee / month</th><th>Example monthly bill</th></tr></thead><tbody>
+    ${PLANS.map(([n, mx, r]) => `<tr><td><b>${n}</b></td><td>${mx}</td><td>${r}</td><td>₹${(mx * r).toLocaleString("en-IN")}</td></tr>`).join("")}<tr><td><b>Custom</b></td><td colspan="3" class="muted">Any limit and rate, set on the customer.</td></tr></tbody></table></div>`;
+}
+(function () {
+  const r0 = route;
+  route = function () {
+    const h = location.hash || "";
+    if (API.isOwner?.() && API.session.id === "__owner") {
+      if (!h.startsWith("#/owner")) { history.replaceState(null, "", "#/owner"); }
+      cleanup.forEach(f => f()); cleanup = [];
+      document.querySelector("#cobar")?.remove();
+      return ownerConsole((location.hash.split("/")[2] || "customers"));
+    }
+    document.body.classList.remove("oc-mode");
+    if (h.startsWith("#/owner")) { location.hash = "#/"; }
+    return r0.apply(this, arguments);
+  };
+  removeEventListener("hashchange", r0); addEventListener("hashchange", () => route());
+})();
+
 
 /* once an owner exists, only the owner changes how long data is kept */
 (function () {

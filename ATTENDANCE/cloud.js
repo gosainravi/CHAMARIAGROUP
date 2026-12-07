@@ -260,8 +260,7 @@ function start() {
     await setDoc(ref(`adminSessions/${S.uid}`), { h, owner: true, at: Date.now() });
     this._oTries = 0; S.admin = true;
     await adminSubs(); seedServer();
-    const emp = D().employees.find(e => e.id === "123-CG") || D().employees.find(e => e.role === "admin" && e.status === "Active");
-    if (!emp) throw new Error("No active admin employee found.");
+    const emp = { id: "__owner" };   // the owner is Geo Attendance (the provider), not an employee of any customer
     this.session = { id: emp.id, at: Date.now(), admin: true, owner: true }; sessionStorage.setItem(KEY + "-s", JSON.stringify(this.session));
     S.empId = emp.id; LocalServer.audit(emp.id, "login", "owner"); await flush().catch(() => {});
     return emp;
@@ -346,7 +345,8 @@ function start() {
     S.uid = u.uid;
     await loadPublic();
     S.ready = true; window.cloudReady = true;
-    const sess = API.session, me = sess && D().employees.find(e => e.id === sess.id);
+    const sess = API.session, me = sess && (D().employees.find(e => e.id === sess.id) || (sess.owner ? { id: "__owner" } : null));
+    if (sess?.owner && sess.id !== "__owner" && !D().employees.some(e => e.id === sess.id)) sess.id = "__owner";
     if (me) {
       S.empId = me.id;
       const adm = await getDoc(ref(`adminSessions/${u.uid}`)).catch(() => null);
