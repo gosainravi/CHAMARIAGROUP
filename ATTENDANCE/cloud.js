@@ -71,7 +71,15 @@ function start() {
     // full mobile numbers live in admin-only contacts/{empId}; the public employee record has only hash + last 4
     db.employees.forEach(e => { if (/^\d{10}$/.test(e.mobile || "")) out.set(`contacts/${e.id}`, { empId: e.id, mobile: e.mobile }); });
     if (CO !== "main") db.employees.forEach(e => { if (/^\d{10}$/.test(e.mobile || "")) out.set(`@dir/${dirKey(e.mobile)}`, { co: CO }); });
-    db.employees.forEach(e => { if (e.device) out.set(`bindings/${e.id}`, multiPhone(e) ? { uid: e.device, multi: true, uids: [...new Set([e.device, ...(e.devices || [])])], at: e.deviceAt || Date.now() } : { uid: e.device, at: e.deviceAt || Date.now() }); });
+    db.employees.forEach(e => {
+      // multi-phone user whose link already exists on the server: only ADD this phone to the list (the server allows exactly that)
+      const sb = S.bindings[e.id];
+      if (e.device && sb && sb.multi && multiPhone(e)) {
+        const uids = [...new Set([...(sb.uids || [sb.uid]), e.device, ...(e.devices || [])])];
+        out.set(`bindings/${e.id}`, { ...clean(sb), uids: uids.length <= 6 ? uids : (sb.uids || [sb.uid]) }); return;
+      }
+      if (e.device) out.set(`bindings/${e.id}`, multiPhone(e) ? { uid: e.device, multi: true, uids: [...new Set([e.device, ...(e.devices || [])])], at: e.deviceAt || Date.now() } : { uid: e.device, at: e.deviceAt || Date.now() });
+    });
     return out;
   }
   const mayWrite = (path, obj) => {
