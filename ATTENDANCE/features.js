@@ -12,7 +12,7 @@
   db.remarks ||= {};           // remarks[empId|day] = text
   db.leaveTypes ||= LEAVE_TYPES.map(([code, name, quota]) => ({ code, name, quota, carry: code === "EL", maxCarry: code === "EL" ? 30 : 0 }));
   db.ot ||= { name: "Standard overtime", short: "OT", type: "hours", minMinutes: 30, hoursPerLeave: 8, active: true };
-  st.empTypes ||= ["Permanent", "Contract", "Intern", "Consultant"];
+  st.empTypes ||= ["Permanent – Sitting User", "Permanent – Mobile/Field User", "Contractual", "Intern", "Consultant"];
   st.customFields ||= [];
   st.retention ||= { photoDays: 365, sampleDays: 90 };
   st.dateFmt ||= "DD-MM-YYYY";
@@ -96,9 +96,22 @@ const _punch = API.punch.bind(API);
 API.punch = function (type, o) { if (expired(API.me())) throw new Error("Your access has expired. Contact Admin."); return _punch(type, o); };
 
 /* ================= Employee form extras ================= */
+/* user types (Dec 2026): Permanent is split into Sitting and Mobile/Field; a person's old value stays until Admin picks a new one */
+var EMP_TYPES = ["Permanent – Sitting User", "Permanent – Mobile/Field User", "Contractual", "Intern", "Consultant"];
+function migrateEmpTypes() {   // the old default list becomes the new one, once
+  const st = API.db.settings;
+  if (!st.empTypes2 && JSON.stringify(st.empTypes) === JSON.stringify(["Permanent", "Contract", "Intern", "Consultant"])) { st.empTypes = EMP_TYPES.slice(); st.empTypes2 = true; if (isAdminRole(API.me()?.role)) LocalServer.save(); }
+}
+function empTypeOptions(cur) {
+  migrateEmpTypes();
+  const L = API.db.settings.empTypes || EMP_TYPES, perm = L.filter(t => /^Permanent\b/.test(t)), rest = L.filter(t => !/^Permanent\b/.test(t));
+  const o = t => `<option value="${esc(t)}" ${t === cur ? "selected" : ""}>${esc(t.replace(/^Permanent\s*[–-]\s*/, ""))}</option>`;
+  return (cur && !L.includes(cur) ? `<option value="${esc(cur)}" selected>${esc(cur)} (old – please choose)</option>` : !cur ? `<option value="" selected>— choose —</option>` : "")
+    + (perm.length ? `<optgroup label="Permanent">${perm.map(o).join("")}</optgroup>` : "") + rest.map(t => `<option value="${esc(t)}" ${t === cur ? "selected" : ""}>${esc(t)}</option>`).join("");
+}
 window.empExtraFields = emp => {
   const S = API.db.settings;
-  return `<div><label>Employee type</label><select name="empType">${S.empTypes.map(t => `<option ${t === emp.empType ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>
+  return `<div><label>Employee type</label><select name="empType">${empTypeOptions(emp.empType)}</select></div>
     <div><label>Default shift</label><select name="shift">${API.db.shifts.map(s => `<option value="${s.id}" ${s.id === emp.shift ? "selected" : ""}>${esc(s.name)} (${s.start}–${s.end})</option>`).join("")}</select></div>
     <div><label>Access expiry (blank = never)</label><input type="date" name="accessExpiry" value="${esc(emp.accessExpiry || "")}"></div>
     ${S.customFields.map(f => `<div><label>${esc(f)}</label><input name="cf_${esc(f)}" value="${esc(emp["cf_" + f] || "")}"></div>`).join("")}`;
@@ -347,6 +360,7 @@ const moduleOf = a => /^punch|face-(mismatch|enrolled)/.test(a) ? "Attendance" :
 
 /* ================= Settings ================= */
 function adSettings(p) {
+  migrateEmpTypes();
   const S = API.db.settings, OWN = !!API.session?.owner;   // retention: only the Geo Attendance owner may change it
   const sec = (t, body) => `<div class="card"><h2>${t}</h2>${body}</div>`;
   p.innerHTML = `<div class="setgrid">
