@@ -39,14 +39,20 @@ service cloud.firestore {
 
     // admin password check: the stored "check" is sha256(h); a session is accepted only with the right h
     match /att/main/config/{id} {
-      allow write: if attAdmin() && id != 'adminAuth';
+      allow write: if attAdmin() && id != 'adminAuth' && id != 'ownerAuth';
+      // owner (super admin): created once by Admin; after that only the owner's session may change it
+      allow write: if id == 'ownerAuth' && attAdmin()
+        && (!exists(attDoc('config', 'ownerAuth')) || get(attDoc('adminSessions', request.auth.uid)).data.get('owner', false) == true);
       allow write: if id == 'adminAuth' && attSigned() && (attAdmin() || !exists(attDoc('config', 'adminAuth')));
     }
     match /att/main/adminSessions/{uid} {
       allow get: if attSigned() && uid == request.auth.uid;
       allow create, update: if attSigned() && uid == request.auth.uid
         && request.resource.data.h is string
-        && hashing.sha256(request.resource.data.h).toHexString().lower() == get(attDoc('config', 'adminAuth')).data.check;
+        && ((request.resource.data.get('owner', false) == false
+             && hashing.sha256(request.resource.data.h).toHexString().lower() == get(attDoc('config', 'adminAuth')).data.check)
+          || (request.resource.data.get('owner', false) == true && exists(attDoc('config', 'ownerAuth'))
+             && hashing.sha256(request.resource.data.h).toHexString().lower() == get(attDoc('config', 'ownerAuth')).data.check));
       allow delete: if attSigned() && uid == request.auth.uid;
     }
 

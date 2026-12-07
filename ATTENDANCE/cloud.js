@@ -110,6 +110,7 @@ function start() {
       let coll = parts[0];
       if (coll === "config") {
         if (id === "adminAuth") { S.adminAuth = c.type === "removed" ? null : c.doc.data(); return; }
+        if (id === "ownerAuth") { S.ownerAuth = c.type === "removed" ? null : c.doc.data(); return; }
         if (id === "bootstrap" || c.type === "removed") return;
         const d = c.doc.data(); if (id === "settings" && db.settings?.adminLogin) d.adminLogin = db.settings.adminLogin;
         db[id] = d; S.sent.set(path, stable(c.type === "removed" ? null : (() => { const x = clean(d); delete x.adminLogin; return x; })())); return;
@@ -230,6 +231,31 @@ function start() {
     LocalServer.audit(emp.id, "login", "admin password"); await flush().catch(() => {});
     return emp;
   };
+  /* owner (super admin): e-mail + password; only a PBKDF2 hash is stored in config/ownerAuth */
+  API.ownerSet = () => !!S.ownerAuth;
+  API.setOwnerLogin = async function (email, pw) {
+    if (!S.admin) throw new Error("Sign in as Admin first.");
+    if (S.ownerAuth && !API.isOwner()) throw new Error("Only the owner can change the owner login.");
+    email = String(email).trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Enter a valid e-mail.");
+    if (String(pw).length < 8) throw new Error("Password must be at least 8 characters.");
+    const salt = uid() + uid(), h = await ownerHash(salt, pw), o = { email, salt, iter: OWNER_ITER, check: sha256(h), at: Date.now() };
+    await setDoc(ref("config/ownerAuth"), o); S.ownerAuth = o;
+    if (API.isOwner()) await setDoc(ref(`adminSessions/${S.uid}`), { h, owner: true, at: Date.now() });
+  };
+  API.ownerLogin = async function (email, pw) {
+    const a = S.ownerAuth; if (!a) throw new Error("The owner account is not set up yet.");
+    this._oTries = (this._oTries || 0) + 1; if (this._oTries > 5) throw new Error("Too many attempts. Reload the page and try again.");
+    const h = await ownerHash(a.salt, pw, a.iter);
+    if (String(email).trim().toLowerCase() !== a.email || sha256(h) !== a.check) throw new Error("Wrong e-mail or password.");
+    await setDoc(ref(`adminSessions/${S.uid}`), { h, owner: true, at: Date.now() });
+    this._oTries = 0; S.admin = true;
+    await adminSubs(); seedServer();
+    const emp = D().employees.find(e => e.id === "123-CG") || D().employees.find(e => e.role === "admin" && e.status === "Active");
+    if (!emp) throw new Error("No active admin employee found.");
+    this.session = { id: emp.id, at: Date.now(), admin: true, owner: true }; sessionStorage.setItem(KEY + "-s", JSON.stringify(this.session));
+    S.empId = emp.id; LocalServer.audit(emp.id, "login", "owner"); await flush().catch(() => {});
+    return emp;
+  };
   const _logout = API.logout.bind(API);
   API.logout = function () {
     if (S.admin && S.uid) deleteDoc(ref(`adminSessions/${S.uid}`)).catch(() => {});
@@ -275,7 +301,7 @@ function start() {
     if (me) {
       S.empId = me.id;
       const adm = await getDoc(ref(`adminSessions/${u.uid}`)).catch(() => null);
-      if (adm?.exists()) { S.admin = true; await adminSubs(); seedServer(); importSoon(null); flush().catch(() => {}); }
+      if (adm?.exists()) { S.admin = true; if (!adm.data().owner && API.session) API.session.owner = false; await adminSubs(); seedServer(); importSoon(null); flush().catch(() => {}); }
       else if (S.bindings[me.id]?.uid === u.uid || (S.bindings[me.id]?.uids || []).includes(u.uid)) { await empSubs(me.id); importSoon(me.id); }
       else { API.session = null; sessionStorage.removeItem(KEY + "-s"); S.empId = null; }
     }
