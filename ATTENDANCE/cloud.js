@@ -345,8 +345,9 @@ function start() {
     S.uid = u.uid;
     await loadPublic();
     S.ready = true; window.cloudReady = true;
-    const sess = API.session, me = sess && (D().employees.find(e => e.id === sess.id) || (sess.owner ? { id: "__owner" } : null));
-    if (sess?.owner && sess.id !== "__owner" && !D().employees.some(e => e.id === sess.id)) sess.id = "__owner";
+    const sess = API.session;
+    if (sess?.owner && sess.id !== "__owner") { sess.id = "__owner"; sessionStorage.setItem(KEY + "-s", JSON.stringify(sess)); if (localStorage.getItem(KEY + "-s")) localStorage.setItem(KEY + "-s", JSON.stringify(sess)); }
+    const me = sess && (D().employees.find(e => e.id === sess.id) || (sess.owner ? { id: "__owner" } : null));
     if (me) {
       S.empId = me.id;
       const adm = await getDoc(ref(`adminSessions/${u.uid}`)).catch(() => null);
