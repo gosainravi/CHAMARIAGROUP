@@ -36,11 +36,11 @@ const XL = (() => {
 <xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf></cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   // rows: [{cells:[{v, s}], h}], widths: [n], merges: ["B1:D1"]
-  function book(sheetName, rows, widths, merges) {
+  function book(sheetName, rows, widths, merges, freezeRows = 7) {
     const sd = rows.map((r, i) => `<row r="${i + 1}"${r.h ? ` ht="${r.h}" customHeight="1"` : ""}>${(r.cells || []).map((c, j) => c == null ? "" :
       `<c r="${col(j)}${i + 1}" t="inlineStr"${c.s ? ` s="${c.s}"` : ""}><is><t xml:space="preserve">${x(c.v ?? "")}</t></is></c>`).join("")}</row>`).join("");
     const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="7" topLeftCell="B8" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>
+<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="${freezeRows}" topLeftCell="B${freezeRows + 1}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>
 <cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${sd}</sheetData>
 ${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}</worksheet>`;
     return zip([
