@@ -9,8 +9,8 @@
 "use strict";
 
 const CFG = {
-  maxAccuracyM: 20,          // reject fixes whose reported accuracy is worse than this
-  maxFixAgeMs: 20000,        // reject stale fixes
+  maxAccuracyM: 30,          // reject fixes whose reported accuracy is worse than this
+  maxFixAgeMs: 30000,        // reject stale fixes
   maxSpeedMps: 70,           // jump faster than ~250 km/h between fixes = suspicious
   gapMs: 5 * 60 * 1000,      // no location for 5 min = tracking gap
   sampleEveryMs: 60 * 1000,  // store a location sample at most once a minute (plus on every transition)
@@ -24,6 +24,19 @@ const isAdminRole = r => r === "admin" || r === "hr";
 const roleName = r => (ROLES.find(x => x[0] === r) || [r, r])[1];
 
 /* ---------- Geometry ---------- */
+/* Site fence: circle (radius, the original) or rectangle (shape "rect": width x length in m, rotation, extra margin) */
+function rectDims(o) { const pad = +o.rectPad || 0, th = (+o.rectAngle || 0) * Math.PI / 180; return { hw: (+o.rectW || 0) / 2 + pad, hh: (+o.rectL || 0) / 2 + pad, ca: Math.cos(th), sa: Math.sin(th) }; }
+function inFence(fix, o) {
+  if (!fix || !o) return false;
+  if (o.shape !== "rect") return distanceM(fix, o) <= o.radius;
+  const R = rectDims(o), dx = (fix.lng - o.lng) * Math.cos(o.lat * Math.PI / 180) * 111320, dy = (fix.lat - o.lat) * 110540;
+  return Math.abs(dx * R.ca + dy * R.sa) <= R.hw && Math.abs(dy * R.ca - dx * R.sa) <= R.hh;
+}
+function rectCorners(o) {
+  const R = rectDims(o), k = Math.cos(o.lat * Math.PI / 180) * 111320;
+  return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => { const u = a * R.hw, v = b * R.hh; return [o.lat + (u * R.sa + v * R.ca) / 110540, o.lng + (u * R.ca - v * R.sa) / k]; });
+}
+function fenceText(o) { return o.shape === "rect" ? `boundary ${+o.rectW || 0}x${+o.rectL || 0} m${+o.rectPad ? ` +${+o.rectPad} m` : ""}` : `radius ${o.radius} m`; }
 function distanceM(a, b) {
   const R = 6371008.8, r = Math.PI / 180;
   const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
@@ -58,8 +71,8 @@ function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, ph
   if (!(fix.accuracy > 0) || fix.accuracy > CFG.maxAccuracyM)
     return { ok: false, reason: `GPS accuracy is too poor (±${Math.round(fix.accuracy || 0)} m, need ±${CFG.maxAccuracyM} m or better). Move near a window or step outside the building lobby and try again.` };
   const dist = distanceM(fix, office);
-  if (dist > office.radius)
-    return { ok: false, dist, reason: `You are ${Math.round(dist)} m from ${office.name}. You must be physically present inside the authorized office premises to mark attendance.` };
+  if (!inFence(fix, office))
+    return { ok: false, dist, reason: `You are ${office.shape === "rect" ? "outside the boundary of" : Math.round(dist) + " m from"} ${office.name}. You must be physically present inside the authorized office premises to mark attendance.` };
   const flags = spoofFlags(fix, prevFix);
   if (flags.some(x => x.startsWith("Impossible"))) return { ok: false, dist, flags, reason: "Location looks spoofed and was rejected: " + flags.join("; ") };
   if (emp?.noCam !== "1" && (!photo || !/^data:image\/jpeg;base64,/.test(photo) || photo.length < 4000)) return { ok: false, dist, reason: "A live camera photo is required." };
@@ -265,7 +278,7 @@ const API = {
     const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || lp.day !== dayKey(fix.ts)) return null;
     const office = this.officeOf(emp), dist = distanceM(fix, office);
     const usable = fix.accuracy <= Math.max(CFG.maxAccuracyM * 2, 60);
-    const inside = dist <= office.radius;
+    const inside = inFence(fix, office);
     const day = lp.day, evs = this.events(emp.id, day);
     const last = [...evs].reverse().find(e => ["IN", "ENTRY", "EXIT", "GAP_START", "GAP_END"].includes(e.kind));
     const lastSample = this.db.samples.filter(s => s.empId === emp.id).at(-1);
@@ -330,6 +343,7 @@ const API = {
   },
   saveOffice(o) {
     this.requireAdmin();
+    if (o.shape === "rect") { if (!(o.rectW >= 5 && o.rectL >= 5)) throw new Error("Boundary width and length must be at least 5 m."); const R = rectDims(o); o.radius = Math.max(10, Math.ceil(Math.hypot(R.hw, R.hh))); }
     if (!o.name || !isFinite(o.lat) || !isFinite(o.lng) || !(o.radius >= 10)) throw new Error("Name, location and a radius of at least 10 m are required.");
     if (!o.id) o.id = "OF" + uid().slice(-5).toUpperCase();
     const i = this.db.offices.findIndex(x => x.id === o.id);

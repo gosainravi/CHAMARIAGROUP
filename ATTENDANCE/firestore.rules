@@ -26,10 +26,11 @@ service cloud.firestore {
       let o = get(attDoc(co, 'offices', d.office)).data;
       let dx = (d.lng - o.lng) * o.cosLat * 111320.0;
       let dy = (d.lat - o.lat) * 110540.0;
-      return dx * dx + dy * dy <= o.radius * o.radius;
+      return (o.get('shape', 'circle') != 'rect' && dx * dx + dy * dy <= o.radius * o.radius)
+        || (o.get('shape', 'circle') == 'rect' && math.abs(dx * o.ca + dy * o.sa) <= o.hw && math.abs(dy * o.ca - dx * o.sa) <= o.hh);
     }
     function goodPunch(co, d) {
-      return d.accuracy is number && d.accuracy > 0 && d.accuracy <= 20
+      return d.accuracy is number && d.accuracy > 0 && d.accuracy <= 30
         && d.ts is number && d.ts > request.time.toMillis() - 300000 && d.ts < request.time.toMillis() + 120000
         && exists(attDoc(co, 'offices', d.office)) && insideOffice(co, d);
     }

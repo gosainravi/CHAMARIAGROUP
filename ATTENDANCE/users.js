@@ -144,7 +144,7 @@ function userForm(e, isNew) {
         <div><label>Employee code*</label><input name="id" value="${esc(e.id || nextId())}" ${isNew ? "" : "readonly"} required></div>
         <div><label>Home site*</label><select name="office">${D.offices.map(o => `<option value="${o.id}" ${o.id === e.office ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></div>
         <div style="grid-column:1/-1"><label>Allowed sites for attendance <small class="muted">(tick one or more; the home site is always allowed)</small></label>
-          <div class="row" style="gap:16px;flex-wrap:wrap">${D.offices.filter(o => o.active !== false).map(o => `<label class="rad"><input type="checkbox" name="sites" value="${o.id}" ${o.id === e.office || String(e.otherSites || "").split(",").includes(o.id) ? "checked" : ""}> ${esc(o.name)} <small class="muted">(${o.radius} m)</small></label>`).join("")}</div></div>
+          <div class="row" style="gap:16px;flex-wrap:wrap">${D.offices.filter(o => o.active !== false).map(o => `<label class="rad"><input type="checkbox" name="sites" value="${o.id}" ${o.id === e.office || String(e.otherSites || "").split(",").includes(o.id) ? "checked" : ""}> ${esc(o.name)} <small class="muted">(${o.shape === "rect" ? "boundary" : o.radius + " m"})</small></label>`).join("")}</div></div>
         <div><label>Access expires on</label><input type="date" name="accessExpiry" value="${esc(e.accessExpiry || "")}"></div>
         <div><label>Reporting manager</label><select name="manager"><option value="">—</option>${D.employees.filter(x => x.id !== e.id && x.status === "Active").map(x => `<option value="${x.id}" ${x.id === e.manager ? "selected" : ""}>${esc(x.name)} (${esc(x.id)})</option>`).join("")}</select></div>
         <div><label>Joining date</label><input type="date" name="joinDate" value="${esc(e.joinDate || dayKey(Date.now()))}"></div>
@@ -296,7 +296,7 @@ function userPerms(t, e) {
   t.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Assigned sites</h3><button class="btn red sm" id="asg">Assign sites</button></div>
     <p class="muted small">The user can punch by phone (GPS) inside any assigned site's geo-fence, and on machines installed at these sites.</p>
     <table class="tbl"><thead><tr><th>Site</th><th>Permission type</th><th>Radius</th><th>Machines here</th><th>Action</th></tr></thead><tbody>
-    ${sitesOf(e).map((sid, i) => { const o = D.offices.find(x => x.id === sid); return `<tr><td>${esc(o?.name || sid)}</td><td>${i ? "Other site" : "Home site"}</td><td>${o ? o.radius + " m" : "—"}</td><td>${D.devices.filter(d => d.office === sid).map(d => esc(d.name)).join(", ") || "—"}</td><td>${i ? `<button class="btn ghost sm" data-rm="${esc(sid)}">Remove</button>` : "—"}</td></tr>`; }).join("")}</tbody></table></div>`;
+    ${sitesOf(e).map((sid, i) => { const o = D.offices.find(x => x.id === sid); return `<tr><td>${esc(o?.name || sid)}</td><td>${i ? "Other site" : "Home site"}</td><td>${o ? fenceText(o) : "—"}</td><td>${D.devices.filter(d => d.office === sid).map(d => esc(d.name)).join(", ") || "—"}</td><td>${i ? `<button class="btn ghost sm" data-rm="${esc(sid)}">Remove</button>` : "—"}</td></tr>`; }).join("")}</tbody></table></div>`;
   const save = list => { API.saveEmployee({ id: e.id, mobile: e.mobile, acc_mobile: e.acc_mobile, otherSites: list.join(",") }, false); route(); };
   t.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => save(other.filter(s => s !== b.dataset.rm)));
   $("#asg", t).onclick = () => {

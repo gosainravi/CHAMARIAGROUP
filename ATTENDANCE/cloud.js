@@ -64,7 +64,7 @@ function start() {
     for (const [k, v] of Object.entries(db)) {
       if (PER_EMP[k]) v.forEach(it => it.empId && out.set(`${PER_EMP[k]}/${keyOf(k, it)}`, it));
       else if (k === "employees") v.forEach(e => out.set(`employees/${e.id}`, serverEmployee(e)));
-      else if (k === "offices") v.forEach(o => out.set(`offices/${o.id}`, { ...o, cosLat: Math.cos(o.lat * Math.PI / 180) }));
+      else if (k === "offices") v.forEach(o => out.set(`offices/${o.id}`, { ...o, cosLat: Math.cos(o.lat * Math.PI / 180), ...(o.shape === "rect" ? rectDims(o) : {}) }));
       else if (Array.isArray(v)) v.forEach(it => out.set(`${k}/${keyOf(k, it)}`, it));
       else if (v && typeof v === "object") { const c = clean(v); if (k === "settings") delete c.adminLogin; out.set(`config/${k}`, c); }
     }

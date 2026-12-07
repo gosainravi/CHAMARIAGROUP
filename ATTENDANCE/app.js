@@ -96,7 +96,7 @@ function viewEmployee() {
     const f = G.fix, fresh = f && Date.now() - G.lastTs < CFG.maxFixAgeMs;
     const dist = f && office ? distanceM(f, office) : null;
     const goodAcc = f && f.accuracy <= CFG.maxAccuracyM;
-    const inside = dist != null && dist <= office.radius;
+    const inside = dist != null && inFence(f, office);
     const can = fresh && goodAcc && inside;
     let st, dot, msg = "";
     if (!office) { st = "No office assigned"; dot = "bad"; msg = "Ask Admin to assign your office location."; }
@@ -108,7 +108,7 @@ function viewEmployee() {
     const inEv = [...evs].reverse().find(e => e.kind === "IN"), outEv = [...evs].reverse().find(e => e.kind === "OUT");
     app.innerHTML = `<div class="narrow">${empNav("")}
       <div class="card"><div class="status"><span class="dot ${dot}"></span><div style="flex:1"><div style="font-weight:800;font-size:1.15rem">${st}</div>
-        <div class="muted small">${office ? esc(office.name) : ""}${dist != null ? ` · ${dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(2) + " km"} from office (fence ${office.radius} m)` : ""}${f ? ` · ±${Math.round(f.accuracy)} m` : ""}</div></div></div>
+        <div class="muted small">${office ? esc(office.name) : ""}${dist != null ? ` · ${dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(2) + " km"} from office (${fenceText(office)})` : ""}${f ? ` · ±${Math.round(f.accuracy)} m` : ""}</div></div></div>
         ${msg ? `<p class="${dot === "ok" ? "muted" : ""}" style="margin:12px 0 0;${dot === "bad" ? "color:var(--bad);font-weight:600" : ""}">${esc(msg)}</p>` : ""}
       </div>
       <div class="card" style="text-align:center">
@@ -161,7 +161,7 @@ function geoGate() {
   if (!f || Date.now() - G.lastTs > CFG.maxFixAgeMs) return { ok: false, text: "Finding your location…" };
   const d = distanceM(f, office);
   if (f.accuracy > CFG.maxAccuracyM) return { ok: false, text: `GPS accuracy ±${Math.round(f.accuracy)} m — move near a window` };
-  if (d > office.radius) return { ok: false, text: `Outside office · ${d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(2) + " km"} away` };
+  if (!inFence(f, office)) return { ok: false, text: `Outside office · ${d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(2) + " km"} away` };
   return { ok: true, text: `Inside office · ${Math.round(d)} m from centre` };
 }
 
@@ -346,7 +346,7 @@ function empForm(emp, isNew) {
 function adOffices(p) {
   const O = API.db.offices;
   p.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Office geo-fences</h2><button class="btn red" id="add">Add office</button></div>
-  ${O.map((o, i) => `<div class="card row" style="justify-content:space-between"><div><b>${esc(o.name)}</b> <span class="pill ${o.active ? "ok" : "grey"}">${o.active ? "Active" : "Inactive"}</span><div class="muted small">${esc(o.address)} · ${o.lat.toFixed(6)}, ${o.lng.toFixed(6)} · radius ${o.radius} m · ${o.start}–${o.end} · ${API.db.employees.filter(e => e.office === o.id).length} employees</div></div><button class="btn ghost sm" data-i="${i}">Edit</button></div>`).join("")}`;
+  ${O.map((o, i) => `<div class="card row" style="justify-content:space-between"><div><b>${esc(o.name)}</b> <span class="pill ${o.active ? "ok" : "grey"}">${o.active ? "Active" : "Inactive"}</span><div class="muted small">${esc(o.address)} · ${o.lat.toFixed(6)}, ${o.lng.toFixed(6)} · ${fenceText(o)} · ${o.start}–${o.end} · ${API.db.employees.filter(e => e.office === o.id).length} employees</div></div><button class="btn ghost sm" data-i="${i}">Edit</button></div>`).join("")}`;
   $("#add").onclick = () => officeForm({ name: "", address: "", lat: 28.6139, lng: 77.2090, radius: 50, start: "10:00", end: "19:00", active: true });
   p.onclick = e => { const b = e.target.closest("[data-i]"); if (b) officeForm({ ...O[b.dataset.i] }); };
 }
@@ -354,28 +354,47 @@ function officeForm(o) {
   const m = modal(`<h2>${o.id ? "Edit" : "Add"} office</h2><form id="of"><div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
     <div><label>Office name</label><input name="name" value="${esc(o.name)}" required></div><div><label>Address</label><input name="address" value="${esc(o.address)}"></div>
     <div><label>Latitude</label><input name="lat" value="${o.lat}" inputmode="decimal"></div><div><label>Longitude</label><input name="lng" value="${o.lng}" inputmode="decimal"></div>
-    <div><label>Geo-fence radius (m)</label><input name="radius" type="number" min="10" max="2000" value="${o.radius}"></div>
+    <div><label>Geo-fence type</label><select name="shape"><option value="circle" ${o.shape !== "rect" ? "selected" : ""}>Radius (circle)</option><option value="rect" ${o.shape === "rect" ? "selected" : ""}>Boundary (square / rectangle)</option></select></div>
+    <div class="fc-c"><label>Geo-fence radius (m)</label><input name="radius" type="number" min="10" max="2000" value="${o.radius}"></div>
+    <div class="fc-r"><label>Boundary width (m)</label><input name="rectW" type="number" min="5" max="3000" value="${o.rectW || 60}"></div>
+    <div class="fc-r"><label>Boundary length (m)</label><input name="rectL" type="number" min="5" max="3000" value="${o.rectL || 40}"></div>
+    <div class="fc-r"><label>Rotate (degrees)</label><input name="rectAngle" type="number" min="-90" max="90" step="1" value="${o.rectAngle || 0}"></div>
+    <div class="fc-r"><label>Extra area around boundary (m)</label><input name="rectPad" type="number" min="0" max="200" value="${o.rectPad || 0}"></div>
     <div><label>Status</label><select name="active"><option value="1" ${o.active ? "selected" : ""}>Active</option><option value="" ${o.active ? "" : "selected"}>Inactive</option></select></div>
     <div><label>Work starts</label><input name="start" type="time" value="${o.start}"></div><div><label>Work ends</label><input name="end" type="time" value="${o.end}"></div></div>
     <p class="muted small" style="margin:10px 0 0">Click the map or drag the pin to set the office centre. <button type="button" class="btn ghost sm" id="here">Use my current location</button></p>
     <div id="map"></div><div id="om"></div>
     <div class="row" style="margin-top:14px"><button class="btn red">Save</button><button type="button" class="btn ghost" data-close>Cancel</button></div></form>`);
   const f = $("#of", m);
+  let draw = () => { const isR = f.shape.value === "rect"; m.querySelectorAll(".fc-r").forEach(x => x.style.display = isR ? "" : "none"); m.querySelectorAll(".fc-c").forEach(x => x.style.display = isR ? "none" : ""); };
+  f.shape.onchange = () => draw(); draw();
   if (!window.L) { $("#map", m).innerHTML = '<p class="muted" style="padding:12px">Map could not load (offline). Enter latitude/longitude directly.</p>'; }
   else {
     const map = L.map($("#map", m)).setView([o.lat, o.lng], 18);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 20, maxNativeZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
     const pin = L.marker([o.lat, o.lng], { draggable: true }).addTo(map), circ = L.circle([o.lat, o.lng], { radius: o.radius, color: "#E01828" }).addTo(map);
-    const set = (lat, lng) => { f.lat.value = lat.toFixed(6); f.lng.value = lng.toFixed(6); pin.setLatLng([lat, lng]); circ.setLatLng([lat, lng]); };
+    const set = (lat, lng) => { f.lat.value = lat.toFixed(6); f.lng.value = lng.toFixed(6); pin.setLatLng([lat, lng]); circ.setLatLng([lat, lng]); draw(); };
     map.on("click", e => set(e.latlng.lat, e.latlng.lng)); pin.on("dragend", () => { const p = pin.getLatLng(); set(p.lat, p.lng); });
-    f.radius.oninput = () => circ.setRadius(+f.radius.value || 10);
+    const rect = L.polygon([[o.lat, o.lng]], { color: "#E01828", dashArray: "6 4" }), core = L.polygon([[o.lat, o.lng]], { color: "#E01828", weight: 2, fill: false });
+    const vals = () => ({ lat: +f.lat.value, lng: +f.lng.value, shape: "rect", rectW: +f.rectW.value, rectL: +f.rectL.value, rectAngle: +f.rectAngle.value, rectPad: +f.rectPad.value });
+    draw = () => {
+      const isR = f.shape.value === "rect";
+      m.querySelectorAll(".fc-r").forEach(x => x.style.display = isR ? "" : "none"); m.querySelectorAll(".fc-c").forEach(x => x.style.display = isR ? "none" : "");
+      if (isR) { map.removeLayer(circ); rect.setLatLngs(rectCorners(vals())).addTo(map); core.setLatLngs(rectCorners({ ...vals(), rectPad: 0 })).addTo(map); }
+      else { map.removeLayer(rect); map.removeLayer(core); circ.addTo(map).setRadius(+f.radius.value || 10); }
+    };
+    f.radius.oninput = draw; ["shape", "rectW", "rectL", "rectAngle", "rectPad"].forEach(n => f[n].oninput = f[n].onchange = draw); draw();
     [f.lat, f.lng].forEach(i => i.onchange = () => { const a = +f.lat.value, b = +f.lng.value; if (isFinite(a) && isFinite(b)) { set(a, b); map.panTo([a, b]); } });
     $("#here", m).onclick = () => navigator.geolocation.getCurrentPosition(p => { set(p.coords.latitude, p.coords.longitude); map.setView([p.coords.latitude, p.coords.longitude], 19); }, e => alert(e.message), { enableHighAccuracy: true });
     setTimeout(() => map.invalidateSize(), 50);
   }
   f.onsubmit = e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(f));
-    try { API.saveOffice({ ...o, ...d, lat: +d.lat, lng: +d.lng, radius: +d.radius, active: !!d.active }); m.remove(); route(); }
+    try { const RK = ["rectW", "rectL", "rectAngle", "rectPad"], isR = d.shape === "rect";
+      const r = isR ? { shape: "rect", rectW: +d.rectW, rectL: +d.rectL, rectAngle: +d.rectAngle || 0, rectPad: +d.rectPad || 0 } : {};
+      const base = { ...o }; if (!isR) { RK.forEach(k => delete base[k]); delete base.shape; }
+      RK.forEach(k => delete d[k]); delete d.shape;
+      API.saveOffice({ ...base, ...d, ...r, lat: +d.lat, lng: +d.lng, radius: isR ? 10 : +d.radius, active: !!d.active }); m.remove(); route(); }
     catch (err) { $("#om", m).innerHTML = `<div class="err">${esc(err.message)}</div>`; }
   };
 }
