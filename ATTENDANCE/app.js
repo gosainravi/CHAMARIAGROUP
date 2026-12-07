@@ -372,7 +372,13 @@ function officeForm(o) {
   if (!window.L) { $("#map", m).innerHTML = '<p class="muted" style="padding:12px">Map could not load (offline). Enter latitude/longitude directly.</p>'; }
   else {
     const map = L.map($("#map", m)).setView([o.lat, o.lng], 18);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 20, maxNativeZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+    const street = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 20, maxNativeZoom: 19, attribution: "© OpenStreetMap" });
+    const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19, attribution: "Imagery © Esri" });
+    const labels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19 });
+    const hybrid = L.layerGroup([sat, labels]);
+    (localStorage.getItem("cg-mapview") === "sat" ? hybrid : street).addTo(map);
+    L.control.layers({ "Map": street, "Satellite": hybrid }, null, { collapsed: false }).addTo(map);
+    map.on("baselayerchange", e => localStorage.setItem("cg-mapview", e.layer === hybrid ? "sat" : "map"));
     const pin = L.marker([o.lat, o.lng], { draggable: true }).addTo(map), circ = L.circle([o.lat, o.lng], { radius: o.radius, color: "#E01828" }).addTo(map);
     const set = (lat, lng) => { f.lat.value = lat.toFixed(6); f.lng.value = lng.toFixed(6); pin.setLatLng([lat, lng]); circ.setLatLng([lat, lng]); draw(); };
     // draw mode: click the corners of the area on the map; the smallest rectangle around them becomes the fence
