@@ -13,6 +13,7 @@ const CFG = {
   maxFixAgeMs: 30000,        // reject stale fixes
   maxSpeedMps: 70,           // jump faster than ~250 km/h between fixes = suspicious
   gapMs: 5 * 60 * 1000,      // no location for 5 min = tracking gap
+  tripMoveM: 50,              // live tracking: store a trail point only after moving this far
   sampleEveryMs: 60 * 1000,  // store a location sample at most once a minute (plus on every transition)
   lateGraceMin: 10, earlyGraceMin: 10,
   faceMaxDistance: 0.5      // face descriptor distance: lower = stricter (0.6 is the library default)
@@ -324,21 +325,25 @@ const API = {
   track(fix, prevFix) {
     const emp = this.me(); if (!emp) return null;
     const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || lp.day !== dayKey(fix.ts)) return null;
-    if (anyWhere(emp)) return null;   // works from anywhere: no geo-fence exits / out-of-office tracking
+    const live = isLive(emp), free = anyWhere(emp);
+    if (free && !live) return null;   // works from anywhere: no geo-fence exits / out-of-office tracking
     const office = this.officeOf(emp), dist = distanceM(fix, office);
     const usable = fix.accuracy <= Math.max(CFG.maxAccuracyM * 2, 60);
     const inside = inFence(fix, office);
     const day = lp.day, evs = this.events(emp.id, day);
     const last = [...evs].reverse().find(e => ["IN", "ENTRY", "EXIT", "GAP_START", "GAP_END"].includes(e.kind));
     const lastSample = this.db.samples.filter(s => s.empId === emp.id).at(-1);
+    // last time this phone had a location (live users store points only when moving, so samples alone can't tell)
+    const seenKey = "cg-seen-" + emp.id, seen = Math.max(lastSample?.ts || 0, +localStorage.getItem(seenKey) || 0);
+    localStorage.setItem(seenKey, String(fix.ts));
     let changed = null;
     const push = (kind, extra = {}) => { const e = { id: uid(), empId: emp.id, day, kind, ts: fix.ts, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(dist), ...extra }; this.db.events.push(e); changed = e; return e; };
-    if (lastSample && fix.ts - lastSample.ts > CFG.gapMs && last?.kind !== "GAP_START") {
-      push("GAP_START", { ts: lastSample.ts + 1 });
-      LocalServer.notify("GAP", emp.id, `${emp.name}: no location from ${tm(lastSample.ts)} to ${tm(fix.ts)}`);
+    if (!free && seen && fix.ts - seen > CFG.gapMs && last?.kind !== "GAP_START") {
+      push("GAP_START", { ts: seen + 1 });
+      LocalServer.notify("GAP", emp.id, `${emp.name}: no location from ${tm(seen)} to ${tm(fix.ts)}`);
     }
     const lastNow = [...this.events(emp.id, day)].reverse().find(e => ["IN", "ENTRY", "EXIT", "GAP_START", "GAP_END"].includes(e.kind));
-    if (!usable) { /* poor fix: don't flip state on it */ }
+    if (!usable || free) { /* poor fix: don't flip state on it; "anywhere" users have no geo-fence state */ }
     else if (lastNow?.kind === "GAP_START") push("GAP_END", { state: inside ? "inside" : "outside" });
     else {
       const wasInside = lastNow && lastNow.kind !== "EXIT" && !(lastNow.kind === "GAP_END" && lastNow.state === "outside");
@@ -347,7 +352,12 @@ const API = {
     }
     const flags = spoofFlags(fix, prevFix);
     if (flags.length && !this._flagged) { this._flagged = true; LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${flags.join("; ")}`); }
-    if (changed || !lastSample || fix.ts - lastSample.ts >= CFG.sampleEveryMs) {
+    // live tracking is trip based: a point is stored only after moving 50 m or more from the last stored point
+    // (walking, road, bus, train); staying within 50 m of one place stores nothing
+    const moved = lastSample ? distanceM(fix, lastSample) : Infinity;
+    const keep = live ? (changed || !lastSample || (fix.accuracy <= 50 && moved >= Math.max(CFG.tripMoveM, fix.accuracy)))
+      : (changed || !lastSample || fix.ts - lastSample.ts >= CFG.sampleEveryMs);
+    if (keep) {
       this.db.samples.push({ empId: emp.id, day, ts: fix.ts, lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(dist), inside, flags });
       if (this.db.samples.length > 20000) this.db.samples.splice(0, 5000);
     }

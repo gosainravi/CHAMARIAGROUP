@@ -304,7 +304,7 @@ function showDetail(r) {
     <h3 style="margin-top:16px">Photos</h3><div class="photos">${ph.map(e => e.photo ? `<figure><img src="${e.photo}" alt=""><figcaption>${e.kind} ${tm(e.ts)} · ${e.dist} m · ±${e.accuracy} m</figcaption></figure>` : `<figure><figcaption>${e.kind} ${tm(e.ts)}: photo purged (demo storage full)</figcaption></figure>`).join("") || '<span class="muted">None</span>'}</div>
     <h3 style="margin-top:16px">Exit / re-entry history</h3>${timeline(r.evs)}
     <h3 style="margin-top:16px">${isLive(r.e) ? "Live tracking" : "Location history"} (${samples.length} points)</h3>
-    ${isLive(r.e) ? `<div id="trkmap" style="height:300px;border-radius:12px;margin:6px 0 10px"></div>` : ""}${isLive(r.e) ? `<p class="muted small">Live tracking on: the trail is kept for ${liveDays()} days (more with a live tracking package). Punch time and place are kept as per the data retention.</p>` : ""}
+    ${isLive(r.e) ? `<div id="trkmap" style="height:300px;border-radius:12px;margin:6px 0 10px"></div><p class="small" id="triplist"></p>` : ""}${isLive(r.e) ? `<p class="muted small">Live tracking on: points are saved only while travelling (moved 50 m or more), nothing while staying in one place. Kept for ${liveDays()} days (more with a live tracking package). Punch time and place are kept as per the data retention.</p>` : ""}
     <div class="scroll" style="max-height:240px"><table class="tbl"><thead><tr><th>Time</th><th>Lat, Lng</th><th>Accuracy</th><th>Distance</th><th>Inside</th></tr></thead><tbody>
     ${samples.map(s => `<tr><td>${tm(s.ts)}</td><td>${s.lat.toFixed(6)}, ${s.lng.toFixed(6)}</td><td>±${s.accuracy} m</td><td>${s.dist} m</td><td>${s.inside ? "Yes" : "No"}${s.flags?.length ? ` <span class="pill bad">${esc(s.flags.join("; "))}</span>` : ""}</td></tr>`).join("") || "<tr><td colspan=5 class=muted>No samples</td></tr>"}</tbody></table></div>
     <h3 style="margin-top:16px">Punch details</h3><div class="scroll" style="max-height:200px"><table class="tbl"><thead><tr><th>Event</th><th>Source</th><th>Lat, Lng</th><th>Device</th><th>IP</th></tr></thead><tbody>
@@ -315,7 +315,12 @@ function showDetail(r) {
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
     const o = r.office, fs = { color: "#E01828", weight: 1, fillOpacity: .05 };
     if (o) (o.shape === "quad" ? L.polygon(quadOuter(o), fs) : o.shape === "rect" ? L.polygon(rectCorners(o), fs) : L.circle([o.lat, o.lng], { radius: o.radius, ...fs })).addTo(map);
-    if (pts.length) L.polyline(pts, { color: "#2563eb", weight: 3 }).addTo(map);
+    // trips: consecutive travel points; a pause of 10+ minutes (stayed within 50 m) starts a new trip
+    const trips = []; samples.forEach((s, i) => { if (!i || s.ts - samples[i - 1].ts > 600000) trips.push([]); trips.at(-1).push(s); });
+    const TC = ["#2563eb", "#9333ea", "#0891b2", "#ea580c", "#16a34a"];
+    trips.forEach((t, i) => { const km = t.slice(1).reduce((a, s, j) => a + distanceM(t[j], s), 0) / 1000;
+      L.polyline(t.map(s => [s.lat, s.lng]), { color: TC[i % TC.length], weight: 4 }).bindTooltip(`Trip ${i + 1}: ${tm(t[0].ts)} → ${tm(t.at(-1).ts)} · ${km.toFixed(1)} km`).addTo(map); });
+    const tl = md.querySelector("#triplist"); if (tl) tl.innerHTML = trips.length ? trips.map((t, i) => `Trip ${i + 1}: ${tm(t[0].ts)} → ${tm(t.at(-1).ts)} · ${(t.slice(1).reduce((a, s, j) => a + distanceM(t[j], s), 0) / 1000).toFixed(1)} km`).join("<br>") : "No travel recorded (stayed in one place).";
     samples.forEach(s => L.circleMarker([s.lat, s.lng], { radius: 3, color: "#2563eb", fillOpacity: 1 }).bindTooltip(tm(s.ts)).addTo(map));
     const P = r.evs.filter(e => (e.kind === "IN" || e.kind === "OUT") && e.lat != null);
     P.forEach(e => L.circleMarker([e.lat, e.lng], { radius: 7, color: e.kind === "IN" ? "#16a34a" : "#E01828", fillOpacity: .9 }).bindTooltip(`${e.kind} ${tm(e.ts)}`).addTo(map));
