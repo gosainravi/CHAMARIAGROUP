@@ -363,6 +363,7 @@ function officeForm(o) {
     <div><label>Status</label><select name="active"><option value="1" ${o.active ? "selected" : ""}>Active</option><option value="" ${o.active ? "" : "selected"}>Inactive</option></select></div>
     <div><label>Work starts</label><input name="start" type="time" value="${o.start}"></div><div><label>Work ends</label><input name="end" type="time" value="${o.end}"></div></div>
     <p class="muted small" style="margin:10px 0 0">Click the map or drag the pin to set the office centre. <button type="button" class="btn ghost sm" id="here">Use my current location</button></p>
+    <p class="small" style="margin:6px 0 0"><button type="button" class="btn ghost sm" id="drawb">✏️ Draw boundary on map</button> <button type="button" class="btn ghost sm" id="drawx">Clear drawing</button> <span class="muted" id="drawh"></span></p>
     <div id="map"></div><div id="om"></div>
     <div class="row" style="margin-top:14px"><button class="btn red">Save</button><button type="button" class="btn ghost" data-close>Cancel</button></div></form>`);
   const f = $("#of", m);
@@ -374,7 +375,34 @@ function officeForm(o) {
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 20, maxNativeZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
     const pin = L.marker([o.lat, o.lng], { draggable: true }).addTo(map), circ = L.circle([o.lat, o.lng], { radius: o.radius, color: "#E01828" }).addTo(map);
     const set = (lat, lng) => { f.lat.value = lat.toFixed(6); f.lng.value = lng.toFixed(6); pin.setLatLng([lat, lng]); circ.setLatLng([lat, lng]); draw(); };
-    map.on("click", e => set(e.latlng.lat, e.latlng.lng)); pin.on("dragend", () => { const p = pin.getLatLng(); set(p.lat, p.lng); });
+    // draw mode: click the corners of the area on the map; the smallest rectangle around them becomes the fence
+    let pts = null; const trace = L.polyline([], { color: "#2563eb", weight: 2 }).addTo(map), dots = L.layerGroup().addTo(map);
+    const dbtn = $("#drawb", m), dhint = $("#drawh", m);
+    const endDraw = () => { pts = null; trace.setLatLngs([]); dots.clearLayers(); dbtn.textContent = "✏️ Draw boundary on map"; dhint.textContent = ""; map.getContainer().style.cursor = ""; };
+    const fitRect = P => {
+      const lat0 = P[0].lat, k = Math.cos(lat0 * Math.PI / 180) * 111320;
+      const xy = P.map(p => [(p.lng - P[0].lng) * k, (p.lat - lat0) * 110540]);
+      let best = null;
+      for (let a = -90; a < 90; a += 0.5) {
+        const t = a * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+        const U = xy.map(([x, y]) => x * c + y * s), V = xy.map(([x, y]) => y * c - x * s);
+        const u0 = Math.min(...U), u1 = Math.max(...U), v0 = Math.min(...V), v1 = Math.max(...V), A = (u1 - u0) * (v1 - v0);
+        if (!best || A < best.A - 1e-6) best = { A, a, c, s, u: (u0 + u1) / 2, v: (v0 + v1) / 2, w: u1 - u0, l: v1 - v0 };
+      }
+      const dx = best.u * best.c - best.v * best.s, dy = best.u * best.s + best.v * best.c;
+      f.shape.value = "rect"; f.rectW.value = Math.max(5, Math.ceil(best.w)); f.rectL.value = Math.max(5, Math.ceil(best.l)); f.rectAngle.value = Math.round(best.a * 2) / 2;
+      set(lat0 + dy / 110540, P[0].lng + dx / k);
+    };
+    dbtn.onclick = () => {
+      if (!pts) { pts = []; dbtn.textContent = "✔ Finish drawing"; dhint.textContent = "Click each corner of the site boundary on the map (at least 3), then press Finish."; map.getContainer().style.cursor = "crosshair"; return; }
+      if (pts.length >= 3) fitRect(pts); else if (pts.length) alert("Click at least 3 corners.");
+      if (pts.length >= 3 || !pts.length) endDraw();
+    };
+    $("#drawx", m).onclick = endDraw;
+    map.on("click", e => {
+      if (pts) { pts.push(e.latlng); trace.setLatLngs([...pts, pts[0]]); L.circleMarker(e.latlng, { radius: 5, color: "#2563eb", fillOpacity: 1 }).addTo(dots); return; }
+      set(e.latlng.lat, e.latlng.lng);
+    }); pin.on("dragend", () => { const p = pin.getLatLng(); set(p.lat, p.lng); });
     const rect = L.polygon([[o.lat, o.lng]], { color: "#E01828", dashArray: "6 4" }), core = L.polygon([[o.lat, o.lng]], { color: "#E01828", weight: 2, fill: false });
     const vals = () => ({ lat: +f.lat.value, lng: +f.lng.value, shape: "rect", rectW: +f.rectW.value, rectL: +f.rectL.value, rectAngle: +f.rectAngle.value, rectPad: +f.rectPad.value });
     draw = () => {
