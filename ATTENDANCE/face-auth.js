@@ -88,7 +88,11 @@ function askOwnPwd(emp, forced) {
 /* ---------- face match on punch ---------- */
 const FACE = {
   mode: () => API.db.settings.faceMode || "block",           // block | flag | off
-  MATCH: 0.55, LEARN_MAX: 0.45, NEW_MIN: 0.25, KEEP: 16,
+  // match % (Admin setting, default 50% as asked by the company in Dec 2026; 75% = face distance 0.60, the usual "same person" limit)
+  pct: () => Math.min(95, Math.max(50, +(API.db.settings.faceMatchPct || 50))),
+  get MATCH() { return +(2.4 * (1 - this.pct() / 100)).toFixed(3); },
+  score: d => Math.max(0, Math.round(100 * (1 - d / 2.4))),
+  LEARN_MAX: 0.45, NEW_MIN: 0.25, KEEP: 16,
   // reference faces live on the employee record ("face": flat list of 128-number descriptors) — the only
   // face field an employee may write on the server
   refs(emp) {
@@ -124,7 +128,7 @@ const FACE = {
         best = Math.min(...refs.map(r => faceDistance(r, d)));
         if (best > FACE.MATCH) {
           LocalServer.notify("SPOOF", emp.id, `${emp.name}: face did not match the registered face (${type === "IN" ? "check-in" : "check-out"})`);
-          if (mode === "block") { LocalServer.audit(emp.id, "face-mismatch", best.toFixed(2)); LocalServer.save(); throw new Error("Face does not match the registered person. Only the registered employee can mark attendance. Try again facing the camera in good light; if your look has changed a lot, ask Admin to reset your face."); }
+          if (mode === "block") { LocalServer.audit(emp.id, "face-mismatch", FACE.score(best) + "% (need " + FACE.pct() + "%)"); LocalServer.save(); throw new Error("Face does not match the registered person. Only the registered employee can mark attendance. Try again facing the camera in good light; if your look has changed a lot, ask Admin to reset your face."); }
           note = "Face did not match";
         } else if (best <= FACE.LEARN_MAX && best >= FACE.NEW_MIN && refs.length < FACE.KEEP) learn = true;   // learn a new look (e.g. spectacles off)
       }
@@ -145,7 +149,9 @@ const FACE = {
       <option value="block" ${FACE.mode() === "block" ? "selected" : ""}>Block if the face does not match (recommended)</option>
       <option value="flag" ${FACE.mode() === "flag" ? "selected" : ""}>Allow, but flag and alert Admin</option>
       <option value="off" ${FACE.mode() === "off" ? "selected" : ""}>Off (photo only)</option></select>
+      <label>Face match needed to allow attendance</label><select id="fpct">${[50, 55, 60, 65, 70, 75, 80, 85, 90].map(v => `<option value="${v}" ${FACE.pct() === v ? "selected" : ""}>${v}%${v === 50 ? " (current default, lenient)" : v === 75 ? " (recommended)" : ""}</option>`).join("")}</select>
       <p class="muted small">The first check-in photo registers the face. Spectacles on/off are learnt automatically. Reset a person's face from User management.</p>`);
+    $("#fpct")?.addEventListener("change", e => { API.requireAdmin(); S.faceMatchPct = +e.target.value; API.saveSettings ? API.saveSettings(S) : LocalServer.save(); });
     $("#fmode")?.addEventListener("change", e => { API.requireAdmin(); S.faceMode = e.target.value; API.saveSettings ? API.saveSettings(S) : LocalServer.save(); });
   };
   if (ADMIN_PAGES.settings) ADMIN_PAGES.settings = q => adSettings(q);

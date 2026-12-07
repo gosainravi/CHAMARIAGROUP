@@ -62,7 +62,7 @@ function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, ph
     return { ok: false, dist, reason: `You are ${Math.round(dist)} m from ${office.name}. You must be physically present inside the authorized office premises to mark attendance.` };
   const flags = spoofFlags(fix, prevFix);
   if (flags.some(x => x.startsWith("Impossible"))) return { ok: false, dist, flags, reason: "Location looks spoofed and was rejected: " + flags.join("; ") };
-  if (!photo || !/^data:image\/jpeg;base64,/.test(photo) || photo.length < 4000) return { ok: false, dist, reason: "A live camera photo is required." };
+  if (emp?.noCam !== "1" && (!photo || !/^data:image\/jpeg;base64,/.test(photo) || photo.length < 4000)) return { ok: false, dist, reason: "A live camera photo is required." };
   // IN and OUT alternate; any number of pairs per day. Day = first check-in to last check-out.
   const isIn = !!lastPunch && lastPunch.type === "IN" && lastPunch.day === dayKey(now);
   if (type === "IN" && isIn) return { ok: false, dist, reason: "You are already checked in. Check out first." };

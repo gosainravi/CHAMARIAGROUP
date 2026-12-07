@@ -195,6 +195,8 @@ async function faceOf(canvas) {
 
 /* ---------- Live camera capture (no gallery uploads) ---------- */
 async function capturePhoto(label) {
+  // Admin exception: this user may punch without the camera (e.g. broken camera); location is still checked
+  if (API.me()?.noCam === "1") { const g = geoGate(); if (!g.ok) throw new Error(g.text); if (!confirm(label + " now? (camera not required for you)")) throw new Error("Cancelled — attendance not marked."); return { photo: null, fix: G.fix, face: null }; }
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera.");
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
     .catch(e => { throw new Error(e.name === "NotAllowedError" ? "Camera permission denied. Allow camera for this site and try again." : "Camera unavailable: " + e.message); });
