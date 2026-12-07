@@ -394,6 +394,12 @@ function officeForm(o) {
         mk.on("drag", () => { const ll = mk.getLatLng(); Q[i] = [ll.lat, ll.lng]; paintQuad(); });
         mk.on("dragend", () => { Q = sortQuad(Q); centre(); drawQuad(); });
       });
+      if (Q.length === 4) {   // centre handle: drag it to move the whole boundary
+        const c0 = quadCentre(Q), start = Q.map(p => [...p]);
+        const mv = L.marker(c0, { draggable: true, title: "Drag to move the whole boundary", icon: L.divIcon({ className: "", html: `<div style="width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid #E01828;box-shadow:0 0 4px #0008;display:grid;place-items:center;font-size:18px;color:#E01828;cursor:move">✥</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(qDots);
+        mv.on("drag", () => { const ll = mv.getLatLng(), dl = ll.lat - c0[0], dg = ll.lng - c0[1]; Q = start.map(p => [p[0] + dl, p[1] + dg]); paintQuad(); });
+        mv.on("dragend", () => { centre(); drawQuad(); });
+      }
       paintQuad();
     };
     const centre = () => { if (Q.length === 4) { const c = quadCentre(Q); f.lat.value = c[0].toFixed(6); f.lng.value = c[1].toFixed(6); } };
@@ -402,7 +408,7 @@ function officeForm(o) {
       const ok = quadConvex(Q);
       qCore.setStyle({ color: ok ? "#E01828" : "#f59e0b" }).setLatLngs(Q);
       if (ok && (+f.rectPad.value || 0) > 0) qOuter.setLatLngs(quadOuter(quadObj())).addTo(map); else map.removeLayer(qOuter);
-      hint.textContent = ok ? "Drag any blue corner to adjust the boundary." : "The corners cross or dent inwards; drag them to make a proper 4-sided shape.";
+      hint.textContent = ok ? "Drag a blue corner to reshape, or the ✥ centre to move the whole boundary." : "The corners cross or dent inwards; drag them to make a proper 4-sided shape.";
     };
     $("#drawb", m).onclick = () => { Q = []; drawQuad(); };
     map.on("click", e => {
