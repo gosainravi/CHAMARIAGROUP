@@ -1,112 +1,131 @@
-  match /databases/{database}/documents {
-
-    function attDoc(c, id) { return /databases/$(database)/documents/att/main/$(c)/$(id); }
+    function attDoc(co, c, id) { return /databases/$(database)/documents/att/$(co)/$(c)/$(id); }
+    // owner (super user): an owner session lives in att/main/adminSessions/{uid} with owner == true
+    function attOwner() {
+      return request.auth != null && exists(attDoc('main', 'adminSessions', request.auth.uid))
+        && get(attDoc('main', 'adminSessions', request.auth.uid)).data.get('owner', false) == true;
+    }
     function attSigned() { return request.auth != null; }
-    function attAdmin() {
-      return attSigned() && exists(attDoc('adminSessions', request.auth.uid));
+    function attAdmin(co) {
+      return attSigned() && (exists(attDoc(co, 'adminSessions', request.auth.uid)) || attOwner());
     }
-    function mine(empId) {
-      return attSigned() && exists(attDoc('bindings', empId))
-        && (get(attDoc('bindings', empId)).data.uid == request.auth.uid
-            || (get(attDoc('bindings', empId)).data.get('multi', false) == true
-                && request.auth.uid in get(attDoc('bindings', empId)).data.get('uids', [])));
+    function mine(co, empId) {
+      return attSigned() && exists(attDoc(co, 'bindings', empId))
+        && (get(attDoc(co, 'bindings', empId)).data.uid == request.auth.uid
+            || (get(attDoc(co, 'bindings', empId)).data.get('multi', false) == true
+                && request.auth.uid in get(attDoc(co, 'bindings', empId)).data.get('uids', [])));
     }
-    function insideOffice(d) {
-      let o = get(attDoc('offices', d.office)).data;
+    function insideOffice(co, d) {
+      let o = get(attDoc(co, 'offices', d.office)).data;
       let dx = (d.lng - o.lng) * o.cosLat * 111320.0;
       let dy = (d.lat - o.lat) * 110540.0;
       return dx * dx + dy * dy <= o.radius * o.radius;
     }
-    function goodPunch(d) {
+    function goodPunch(co, d) {
       return d.accuracy is number && d.accuracy > 0 && d.accuracy <= 20
         && d.ts is number && d.ts > request.time.toMillis() - 300000 && d.ts < request.time.toMillis() + 120000
-        && exists(attDoc('offices', d.office)) && insideOffice(d);
+        && exists(attDoc(co, 'offices', d.office)) && insideOffice(co, d);
     }
 
     // ---- shared lists: any phone of the app may read; only Admin writes ----
-    match /att/main/{coll}/{id} {
+    match /att/{co}/{coll}/{id} {
       allow read: if attSigned() && coll in ['employees', 'offices', 'config', 'holidays', 'leaveTypes', 'shifts',
                                               'accessPoints', 'doorSchedules', 'accessGroups', 'bindings'];
-      allow read, write: if attAdmin() && !(coll in ['adminSessions', 'bindings', 'config']);   // includes attEvents/attSamples/attLeaves
-      allow read: if attAdmin();
+      allow read, write: if attAdmin(co) && !(coll in ['adminSessions', 'bindings', 'config']);   // includes attEvents/attSamples/attLeaves
+      allow read: if attAdmin(co);
     }
 
     // admin password check: the stored "check" is sha256(h); a session is accepted only with the right h
-    match /att/main/config/{id} {
-      allow write: if attAdmin() && id != 'adminAuth' && id != 'ownerAuth';
+    match /att/{co}/config/{id} {
+      allow write: if attAdmin(co) && !(id in ['adminAuth', 'ownerAuth', 'company']);
+      // the company's plan / status / limits: owner only
+      allow write: if id == 'company' && attOwner();
       // owner (super admin): created once by Admin; after that only the owner's session may change it
       // first owner sign-in may create it, but only with the built-in temporary hash
-      allow create: if id == 'ownerAuth' && attSigned() && request.resource.data.temp == true
+      allow create: if co == 'main' && id == 'ownerAuth' && attSigned() && request.resource.data.temp == true
         && request.resource.data.check == '2247c81797b17e00e32f63313b257642089337319eecc7dfe632621abd97c8eb';
-      allow write: if id == 'ownerAuth' && attAdmin()
-        && (!exists(attDoc('config', 'ownerAuth')) || get(attDoc('adminSessions', request.auth.uid)).data.get('owner', false) == true);
-      allow write: if id == 'adminAuth' && attSigned() && (attAdmin() || !exists(attDoc('config', 'adminAuth')));
+      allow write: if co == 'main' && id == 'ownerAuth' && attAdmin(co)
+        && (!exists(attDoc(co, 'config', 'ownerAuth')) || get(attDoc(co, 'adminSessions', request.auth.uid)).data.get('owner', false) == true);
+      allow write: if id == 'adminAuth' && attSigned() && (attAdmin(co) || (co == 'main' && !exists(attDoc(co, 'config', 'adminAuth'))));
     }
-    match /att/main/adminSessions/{uid} {
+    match /att/{co}/adminSessions/{uid} {
       allow get: if attSigned() && uid == request.auth.uid;
       allow create, update: if attSigned() && uid == request.auth.uid
         && request.resource.data.h is string
         && ((request.resource.data.get('owner', false) == false
-             && hashing.sha256(request.resource.data.h).toHexString().lower() == get(attDoc('config', 'adminAuth')).data.check)
-          || (request.resource.data.get('owner', false) == true && exists(attDoc('config', 'ownerAuth'))
-             && hashing.sha256(request.resource.data.h).toHexString().lower() == get(attDoc('config', 'ownerAuth')).data.check));
+             && hashing.sha256(request.resource.data.h).toHexString().lower() == get(attDoc(co, 'config', 'adminAuth')).data.check)
+          || (request.resource.data.get('owner', false) == true && exists(attDoc(co, 'config', 'ownerAuth'))
+             && hashing.sha256(request.resource.data.h).toHexString().lower() == get(attDoc(co, 'config', 'ownerAuth')).data.check));
       allow delete: if attSigned() && uid == request.auth.uid;
     }
 
     // phone binding: an employee's first sign-in links the phone once; only Admin removes it
-    match /att/main/bindings/{empId} {
+    match /att/{co}/bindings/{empId} {
       allow create: if attSigned() && request.resource.data.uid == request.auth.uid
-        && exists(attDoc('employees', empId));
-      allow update: if mine(empId) && request.resource.data.uid == resource.data.uid;
+        && exists(attDoc(co, 'employees', empId));
+      allow update: if mine(co, empId) && request.resource.data.uid == resource.data.uid;
       // multi-phone user (set by Admin): a new phone may add only itself, up to 5 phones
       allow update: if attSigned() && resource.data.get('multi', false) == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uids', 'at'])
         && request.resource.data.uids.hasAll(resource.data.get('uids', []))
         && request.auth.uid in request.resource.data.uids
         && request.resource.data.uids.size() <= 6;
-      allow delete, create, update: if attAdmin();
+      allow delete, create, update: if attAdmin(co);
     }
 
     // own employee record: only phone / face enrolment fields
-    match /att/main/employees/{empId} {
-      allow update: if mine(empId)
+    match /att/{co}/employees/{empId} {
+      allow update: if mine(co, empId)
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['device', 'devices', 'deviceInfo', 'deviceAt', 'face', 'facePhoto', 'faceAt', 'photo', 'lastSeen', 'mobileHash', 'mobileLast4']);
     }
 
     // full mobile number: Admin only (read/write via the generic block above); an employee may store
     // their own number once it matches the hash Admin registered
-    match /att/main/contacts/{empId} {
-      allow create, update: if mine(empId) && request.resource.data.mobile is string
+    match /att/{co}/contacts/{empId} {
+      allow create, update: if mine(co, empId) && request.resource.data.mobile is string
         && hashing.sha256('cg-att:' + request.resource.data.mobile).toHexString().lower()
-           == get(attDoc('employees', empId)).data.mobileHash;
+           == get(attDoc(co, 'employees', empId)).data.mobileHash;
     }
 
     // anyone signed in may leave notes and audit lines (e.g. a blocked sign-in)
-    match /att/main/notes/{id} { allow create: if attSigned(); }
-    match /att/main/audit/{id} { allow create: if attSigned(); }
+    match /att/{co}/notes/{id} { allow create: if attSigned(); }
+    match /att/{co}/audit/{id} { allow create: if attSigned(); }
 
     // attendance records: att/main/attEvents|attSamples|attLeaves/{id}, each with empId
     // (flat collections: this project's Firestore edition does not support collection-group queries)
-    match /att/main/attEvents/{id} {
-      allow get, list: if mine(resource.data.empId);
-      allow create: if mine(request.resource.data.empId)
+    match /att/{co}/attEvents/{id} {
+      allow get, list: if mine(co, resource.data.empId);
+      allow create: if mine(co, request.resource.data.empId)
         && (request.resource.data.kind in ['EXIT', 'ENTRY', 'GAP_START', 'GAP_END']
-            || (request.resource.data.kind in ['IN', 'OUT'] && goodPunch(request.resource.data))
+            || (request.resource.data.kind in ['IN', 'OUT'] && goodPunch(co, request.resource.data))
             // records the phone kept before the shared server existed: flagged, and only from the past
             || (request.resource.data.imported == true && request.resource.data.ts is number
                 && request.resource.data.ts < request.time.toMillis()
                 && request.resource.data.kind in ['IN', 'OUT', 'EXIT', 'ENTRY', 'GAP_START', 'GAP_END']));
-      allow update: if mine(resource.data.empId) && request.resource.data.empId == resource.data.empId
+      allow update: if mine(co, resource.data.empId) && request.resource.data.empId == resource.data.empId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo', 'photoReplaced'])
         && request.resource.data.photo == null;
     }
-    match /att/main/attSamples/{id} {
-      allow get, list: if mine(resource.data.empId);
-      allow create: if mine(request.resource.data.empId);
+    match /att/{co}/attSamples/{id} {
+      allow get, list: if mine(co, resource.data.empId);
+      allow create: if mine(co, request.resource.data.empId);
     }
-    match /att/main/attLeaves/{id} {
-      allow get, list: if mine(resource.data.empId);
-      allow create: if mine(request.resource.data.empId) && request.resource.data.status == 'Pending';
+    match /att/{co}/attRegs/{id} {
+      allow get, list: if mine(co, resource.data.empId);
+      allow create: if mine(co, request.resource.data.empId) && request.resource.data.status == 'Pending';
     }
-  }
+    match /att/{co}/attLeaves/{id} {
+      allow get, list: if mine(co, resource.data.empId);
+      allow create: if mine(co, request.resource.data.empId) && request.resource.data.status == 'Pending';
+    }
+
+    // customer companies (owner panel)
+    match /attCompanies/{co} { allow read, write: if attOwner(); }
+    // sign-in directory: sha256("dir:" + mobile or admin user) -> {co}; no listing
+    match /attDir/{k} {
+      allow get: if attSigned();
+      allow create: if request.resource.data.co is string && attAdmin(request.resource.data.co);
+      allow update: if attOwner() || (attAdmin(resource.data.co) && request.resource.data.co == resource.data.co);
+      allow delete: if attOwner() || attAdmin(resource.data.co);
+    }
+

@@ -3,7 +3,7 @@
    so the oldest day drops off day by day. Employees, sites and settings are never deleted.
    The audit log is always kept for at least 12 months. */
 const RETAIN = {
-  months: () => [3, 6, 12].includes(+API.db.settings.retainMonths) ? +API.db.settings.retainMonths : 6,
+  months: () => { const v = +(API.db.company?.retainMonths || API.db.settings.retainMonths); return [3, 6, 12].includes(v) ? v : 6; },
   cutoffDay(m = RETAIN.months()) { const d = new Date(); d.setMonth(d.getMonth() - m); return dayKey(d.getTime()); },
   cutoffTs(m) { return new Date(RETAIN.cutoffDay(m) + "T00:00").getTime(); },
   // remove old records from this browser's copy

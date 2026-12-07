@@ -20,7 +20,9 @@ function start() {
   }, "attendance");
   const auth = getAuth(fb), fs = getFirestore(fb);
   if (Q.has("emu")) { connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true }); connectFirestoreEmulator(fs, "127.0.0.1", 8080); }
-  const R = ["att", "main"];
+  // each customer company has its own data root att/{co}; "main" = Chamaria Group (customer #1)
+  let CO = (() => { try { const x = JSON.parse(sessionStorage.getItem(KEY + "-s") || localStorage.getItem(KEY + "-s") || "null"); if (x?.owner) return "main"; } catch (e) {} return localStorage.getItem("cg-att-co") || "main"; })();
+  let R = ["att", CO];
   const TOP = ["employees", "offices", "notes", "devices", "syncLogs", "audit", "shifts", "accessPoints", "doorSchedules", "cards", "accessGroups"];
   const KEYED = { holidays: "date", leaveTypes: "code" };
   const PER_EMP = { events: "attEvents", samples: "attSamples", leaves: "attLeaves", regs: "attRegs" };
@@ -35,7 +37,8 @@ function start() {
   const clean = o => JSON.parse(JSON.stringify(o));
   const D = () => LocalServer.db;
   const keyOf = (coll, it) => String(KEYED[coll] ? it[KEYED[coll]] : (it.id || (it._k ||= uid())));
-  const ref = path => doc(fs, ...R, ...path.split("/"));
+  const ref = path => path.startsWith("@dir/") ? doc(fs, "attDir", path.slice(5)) : doc(fs, ...R, ...path.split("/"));
+  const dirKey = id => { id = String(id).trim().toLowerCase(); const d = id.replace(/\D/g, ""); if (/^[+\d\s-]+$/.test(id) && d.length >= 10) id = d.slice(-10); return sha256("dir:" + id); };
   window.deviceId = () => S.uid || "pending";   // this phone = its anonymous Firebase ID
   // data retention: delete server records older than cutoff (ms), at most "max" per run; Admin only
   window.cloudPurge = async function (cutoff, auditCutoff, max = 450) {
@@ -67,10 +70,13 @@ function start() {
     }
     // full mobile numbers live in admin-only contacts/{empId}; the public employee record has only hash + last 4
     db.employees.forEach(e => { if (/^\d{10}$/.test(e.mobile || "")) out.set(`contacts/${e.id}`, { empId: e.id, mobile: e.mobile }); });
+    if (CO !== "main") db.employees.forEach(e => { if (/^\d{10}$/.test(e.mobile || "")) out.set(`@dir/${dirKey(e.mobile)}`, { co: CO }); });
     db.employees.forEach(e => { if (e.device) out.set(`bindings/${e.id}`, multiPhone(e) ? { uid: e.device, multi: true, uids: [...new Set([e.device, ...(e.devices || [])])], at: e.deviceAt || Date.now() } : { uid: e.device, at: e.deviceAt || Date.now() }); });
     return out;
   }
   const mayWrite = (path, obj) => {
+    if (path === "config/company") return !!API.session?.owner;
+    if (path.startsWith("@dir/")) return S.admin;
     if (S.admin) return true;
     const me = S.empId;
     return !!me && (path === `employees/${me}` || path === `bindings/${me}` || path === `contacts/${me}` || (/^att(Events|Samples|Leaves)\//.test(path) && obj?.empId === me) || /^(notes|audit)\//.test(path));
@@ -90,7 +96,7 @@ function start() {
     }
     for (const path of [...S.sent.keys()]) if (!now.has(path)) {
       S.sent.delete(path);
-      if (!S.admin || /^(attEvents|attSamples|audit)\//.test(path)) continue;   // punches and audit are never deleted
+      if (!S.admin || /^(attEvents|attSamples|audit|@dir)\//.test(path) || path === "config/company") continue;   // punches and audit are never deleted
       jobs.push(deleteDoc(ref(path)).catch(e => { throw Object.assign(e, { path }); }));
     }
     const p = Promise.allSettled(jobs).then(rs => { const bad = rs.find(r => r.status === "rejected"); if (bad) { console.warn("server refused", bad.reason.path, bad.reason.message); throw bad.reason; } });
@@ -172,15 +178,15 @@ function start() {
     if (old.length) { db.events.sort((a, b) => a.ts - b.ts); LocalServer.audit(onlyEmp || S.empId, "import", `${old.length} old records from this phone`); }
     return old.length;
   }
-  const importSoon = id => setTimeout(() => { if (importOld(id)) flush().catch(e => console.warn("import", e.message)); }, 2500);
+  const importSoon = id => CO === "main" && setTimeout(() => { if (importOld(id)) flush().catch(e => console.warn("import", e.message)); }, 2500);
 
   function seedServer() {
     const db = D();
     // owner account: created once from the built-in temporary hash (the owner changes the password on first sign-in)
-    if (!S.ownerAuth && typeof OWNER_SEED !== "undefined") setDoc(ref("config/ownerAuth"), OWNER_SEED).then(() => { S.ownerAuth = { ...OWNER_SEED }; }).catch(e => console.warn("owner seed", e.message));
-    for (const k of ["offices", "shifts", "accessPoints", "doorSchedules", "holidays", "leaveTypes"])
+    if (CO === "main" && !S.ownerAuth && typeof OWNER_SEED !== "undefined") setDoc(ref("config/ownerAuth"), OWNER_SEED).then(() => { S.ownerAuth = { ...OWNER_SEED }; }).catch(e => console.warn("owner seed", e.message));
+    for (const k of CO === "main" ? ["offices", "shifts", "accessPoints", "doorSchedules", "holidays", "leaveTypes"] : ["shifts", "doorSchedules", "holidays", "leaveTypes"])
       (DEMO_DB[k] || []).forEach(it => { if (!db[k].some(x => keyOf(k, x) === keyOf(k, it))) db[k].push(clean(it)); });
-    (typeof SEED_USERS !== "undefined" ? SEED_USERS : []).forEach(s => { if (!db.employees.some(e => e.id === s.id)) db.employees.push({ ...clean(s), mobile: "", createdAt: Date.now(), shift: s.office === "EVP" ? "EVPG" : s.shift }); });
+    (typeof SEED_USERS !== "undefined" && CO === "main" ? SEED_USERS : []).forEach(s => { if (!db.employees.some(e => e.id === s.id)) db.employees.push({ ...clean(s), mobile: "", createdAt: Date.now(), shift: s.office === "EVP" ? "EVPG" : s.shift }); });
     db.employees.forEach(e => { if (!e.mobile) delete e.mobile; });
     // Dec 2026: every shift and site runs 10:00 AM – 7:00 PM (once)
     if (!db.settings.shift1000) {
@@ -259,6 +265,45 @@ function start() {
     this.session = { id: emp.id, at: Date.now(), admin: true, owner: true }; sessionStorage.setItem(KEY + "-s", JSON.stringify(this.session));
     S.empId = emp.id; LocalServer.audit(emp.id, "login", "owner"); await flush().catch(() => {});
     return emp;
+  };
+  /* ---------- customer companies ---------- */
+  API.company = () => CO;
+  API.resolveCo = async id => { const d = await getDoc(doc(fs, "attDir", dirKey(id))).catch(() => null); return d?.exists() ? d.data().co : "main"; };
+  API.switchCo = async function (co) {
+    if (!co || co === CO) return;
+    [S.subs, S.adminSubs, S.empSubs].forEach(b => b.forEach(u => u())); S.subs = []; S.adminSubs = []; S.empSubs = [];
+    S.sent.clear(); S.bindings = {}; S.contacts = {}; S.adminAuth = null; S.empId = null;
+    CO = co; R = ["att", co]; if (!API.session?.owner) localStorage.setItem("cg-att-co", co);
+    await loadPublic();
+    if (S.admin && API.session?.owner) await adminSubs();
+  };
+  const isOwnerS = () => !!(S.admin && API.session?.owner);
+  API.listCompanies = async function () {
+    if (!isOwnerS()) throw new Error("Owner only.");
+    const snap = await getDocs(collection(fs, "attCompanies"));
+    return snap.docs.map(d => ({ ...d.data(), code: d.id }));
+  };
+  const pubCompany = c => ({ name: c.name, status: c.status, plan: c.plan, maxEmp: +c.maxEmp || 0, validTill: c.validTill || "", retainMonths: +c.retainMonths || 6 });
+  API.saveCompany = async function (c, adminPw) {
+    if (!isOwnerS()) throw new Error("Owner only.");
+    const co = c.code; if (!/^[a-z0-9]{2,12}$/.test(co)) throw new Error("Company code: 2–12 small letters or digits.");
+    await setDoc(doc(fs, "attCompanies", co), { ...clean(c), updatedAt: Date.now() });
+    await setDoc(doc(fs, "att", co, "config", "company"), pubCompany(c));
+    if (co === CO) D().company = pubCompany(c);
+    const mob = String(c.adminMobile || "").replace(/\D/g, "").slice(-10);
+    if (adminPw) {
+      if (mob.length !== 10) throw new Error("Admin mobile must be 10 digits.");
+      if (String(adminPw).length < 6) throw new Error("Admin password: at least 6 characters.");
+      const salt = uid() + uid(), h = await API._hash(salt, adminPw);
+      await setDoc(doc(fs, "att", co, "config", "adminAuth"), { user: mob, salt, check: sha256(h), at: Date.now() });
+      if (co !== "main") {
+        const id = (c.adminId || co.toUpperCase() + "-ADM");
+        await setDoc(doc(fs, "att", co, "employees", id), { id, name: c.adminName || "Admin", role: "admin", status: "Active", dept: "Admin", designation: "Admin",
+          mobileHash: sha256("cg-att:" + mob), mobileLast4: mob.slice(-4), acc_mobile: "1", createdAt: Date.now() }, { merge: true });
+        await setDoc(doc(fs, "att", co, "contacts", id), { empId: id, mobile: mob });
+        await setDoc(doc(fs, "attDir", dirKey(mob)), { co });
+      }
+    }
   };
   const _logout = API.logout.bind(API);
   API.logout = function () {
