@@ -18,13 +18,14 @@ function reportIssue() {
 }
 (function () {
   // a "Report an issue" link on the check-in page and on My profile
+  // placed once just above the page area (outside the part that redraws), so the screen never jumps
   const put = () => {
-    const me = API.me(); if (!me) return;
-    if (!/^#\/(profile)?$/.test(location.hash || "#/")) return;
-    const n = app.querySelector(".narrow") || app; if (!n || n.querySelector("#isrep")) return;
-    n.insertAdjacentHTML("afterbegin", `<div id="isrep" style="text-align:right;margin:0 0 8px"><a href="javascript:reportIssue()" class="btn ghost sm">⚠️ Report an issue</a></div>`);
+    let b = document.getElementById("isrep");
+    if (!b) { app.insertAdjacentHTML("beforebegin", `<div id="isrep" style="display:none;max-width:560px;margin:8px auto 0;padding:0 16px;text-align:right"><a href="javascript:reportIssue()" class="btn ghost sm">⚠️ Report an issue</a></div>`); b = document.getElementById("isrep"); }
+    const on = !!API.me() && !API.session?.owner && /^#\/(profile)?$/.test(location.hash || "#/");
+    const d = on ? "" : "none"; if (b.style.display !== d) b.style.display = d;
   };
-  setInterval(put, 1000); setTimeout(put, 400);
+  setInterval(put, 1000); setTimeout(put, 400); addEventListener("hashchange", () => setTimeout(put, 0));
 })();
 
 /* Admin › Reported issues */
