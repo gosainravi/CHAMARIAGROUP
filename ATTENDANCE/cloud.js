@@ -246,10 +246,11 @@ function start() {
     if (API.isOwner()) await setDoc(ref(`adminSessions/${S.uid}`), { h, owner: true, at: Date.now() });
   };
   API.ownerLogin = async function (email, pw) {
-    const a = S.ownerAuth; if (!a) throw new Error("The owner account is not created yet. Sign in once as Admin, open the Owner menu and tap Create owner account.");
+    const a = S.ownerAuth || (typeof OWNER_SEED !== "undefined" ? OWNER_SEED : null); if (!a) throw new Error("The owner account is not created yet. Sign in once as Admin, open the Owner menu and tap Create owner account.");
     this._oTries = (this._oTries || 0) + 1; if (this._oTries > 5) throw new Error("Too many attempts. Reload the page and try again.");
     const h = await ownerHash(a.salt, pw, a.iter);
     if (!ownerEmailOk(a, email) || sha256(h) !== a.check) throw new Error("Wrong e-mail or password.");
+    if (!S.ownerAuth) { await setDoc(ref("config/ownerAuth"), OWNER_SEED); S.ownerAuth = { ...OWNER_SEED }; }
     await setDoc(ref(`adminSessions/${S.uid}`), { h, owner: true, at: Date.now() });
     this._oTries = 0; S.admin = true;
     await adminSubs(); seedServer();

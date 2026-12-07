@@ -35,6 +35,9 @@
     match /att/main/config/{id} {
       allow write: if attAdmin() && id != 'adminAuth' && id != 'ownerAuth';
       // owner (super admin): created once by Admin; after that only the owner's session may change it
+      // first owner sign-in may create it, but only with the built-in temporary hash
+      allow create: if id == 'ownerAuth' && attSigned() && request.resource.data.temp == true
+        && request.resource.data.check == '2247c81797b17e00e32f63313b257642089337319eecc7dfe632621abd97c8eb';
       allow write: if id == 'ownerAuth' && attAdmin()
         && (!exists(attDoc('config', 'ownerAuth')) || get(attDoc('adminSessions', request.auth.uid)).data.get('owner', false) == true);
       allow write: if id == 'adminAuth' && attSigned() && (attAdmin() || !exists(attDoc('config', 'adminAuth')));
