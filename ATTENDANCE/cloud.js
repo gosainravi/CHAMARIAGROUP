@@ -8,7 +8,7 @@
    Turn on with ?cloud=1 (remembered on this phone); ?cloud=0 goes back to the browser-only demo. ?emu=1 uses local emulators. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
-import { getFirestore, collection, doc, setDoc, deleteDoc, getDoc, onSnapshot, query, where, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, getDoc, getDocs, limit, onSnapshot, query, where, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
 
 if (typeof CLOUD !== "undefined" && CLOUD) start();
 
@@ -37,6 +37,18 @@ function start() {
   const keyOf = (coll, it) => String(KEYED[coll] ? it[KEYED[coll]] : (it.id || (it._k ||= uid())));
   const ref = path => doc(fs, ...R, ...path.split("/"));
   window.deviceId = () => S.uid || "pending";   // this phone = its anonymous Firebase ID
+  // data retention: delete server records older than cutoff (ms), at most "max" per run; Admin only
+  window.cloudPurge = async function (cutoff, auditCutoff, max = 450) {
+    if (!S.admin || !S.ready) return 0;
+    let n = 0;
+    for (const [c, cut] of [["attEvents", cutoff], ["attSamples", cutoff], ["attRegs", cutoff], ["attLeaves", cutoff], ["notes", cutoff], ["audit", auditCutoff]]) {
+      if (n >= max) break;
+      const snap = await getDocs(query(C(c), where("ts", "<", cut), limit(max - n))).catch(e => { console.warn("purge", c, e.message); return null; });
+      if (!snap) continue;
+      await Promise.all(snap.docs.map(d => deleteDoc(d.ref).then(() => { n++; S.sent.delete(d.ref.path.split("/").slice(2).join("/")); }).catch(() => {})));
+    }
+    return n;
+  };
 
   function serverEmployee(e) {
     const o = clean(e);
