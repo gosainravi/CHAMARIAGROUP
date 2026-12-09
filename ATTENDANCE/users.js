@@ -168,7 +168,7 @@ function userForm(e, isNew) {
       <h3>GPS access</h3>${onoff("gps")}
       <h3>Lock to a single phone</h3>${onoff("single")}
       <h3>Allow to add / update own profile picture</h3><div class="seg"><label><input type="radio" name="photoEdit" value="1" ${e.photoEdit === "1" ? "checked" : ""}> Yes</label><label><input type="radio" name="photoEdit" value="0" ${e.photoEdit === "1" ? "" : "checked"}> No</label></div>
-      ${isNew ? `<h3>Welcome message</h3><label class="rad"><input type="checkbox" id="wwa" checked> Send welcome on WhatsApp</label> <label class="rad"><input type="checkbox" id="wem"> Send welcome email</label>` : ""}
+      ${isNew ? `<h3>Welcome message</h3><label class="rad"><input type="checkbox" id="wem"> Send welcome email</label>` : ""}
     </div></div>
     <div id="um"></div><div class="row" style="margin-top:12px"><button class="btn red">${isNew ? "Save & next: permissions" : "Save changes"}</button><a class="btn ghost" href="#/admin/employees">Cancel</a></div></form>`;
 }
@@ -194,7 +194,6 @@ function bindUserForm(p, e, isNew) {
       API.saveEmployee(d, isNew);
       if (isNew) {
         const msg = `Welcome to Chamaria Group attendance, ${d.name}. Open ${location.origin + location.pathname} and sign in with your mobile number ${d.mobile}.`;
-        if ($("#wwa", p)?.checked && d.mobile) open(`https://wa.me/91${d.mobile}?text=${encodeURIComponent(msg)}`, "_blank");
         if ($("#wem", p)?.checked && d.email) open(`mailto:${d.email}?subject=${encodeURIComponent("Chamaria Group attendance")}&body=${encodeURIComponent(msg)}`);
         location.hash = `#/admin/user/${encodeURIComponent(d.id)}/permissions`;
       } else { location.hash = "#/admin/employees"; }   // back to All users after saving
