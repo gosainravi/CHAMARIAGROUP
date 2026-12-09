@@ -513,6 +513,13 @@ function download(name, data, type) { const a = document.createElement("a"); a.h
 const tableHtml = r => `<table class="tbl" border="1"><thead><tr>${r.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${r.rows.map(x => `<tr>${x.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${r.head.length}">No records</td></tr>`}</tbody></table>`;
 const toMin = hhmm => { const [h, m] = (hhmm || "0:0").split(":").map(Number); return h * 60 + m; };
 const minOf = ts => { const d = new Date(ts); return d.getHours() * 60 + d.getMinutes(); };
+/* Late grace (Admin → Settings → "Late grace in reports"):
+   off   = no grace anywhere: 10:01 = 1 min late
+   full  = within grace is on time; after grace, late is counted from shift start (10:12 = 12 min)
+   after = within grace is on time; only minutes after the grace are late (10:12 = 2 min) */
+const graceMode = () => API.db.settings.graceMode || "full";
+const graceOf = sh => graceMode() === "off" ? 0 : +(sh?.grace ?? CFG.lateGraceMin) || 0;
+const lateMinsOf = (ts, sh) => { const raw = minOf(ts) - toMin(sh.start), g = graceOf(sh); return raw <= g ? 0 : graceMode() === "after" ? raw - g : raw; };
 function buildReport(type, from, to, dep, emp) {
   const days = []; for (let d = new Date(from + "T12:00"); dayKey(d) <= to && days.length < 370; d.setDate(d.getDate() + 1)) days.push(dayKey(d));
   const all = days.flatMap(d => dayRows(d)).filter(r => (!dep || r.e.dept === dep) && (!emp || r.e.id === emp) && r.e.status === "Active");
@@ -520,7 +527,7 @@ function buildReport(type, from, to, dep, emp) {
   const base = r => [r.day, r.e.id, r.e.name, r.e.dept];
   const H = ["Date", "Emp ID", "Name", "Department"];
   const sumBy = (key, rows) => { const g = {}; rows.forEach(r => { const k = key(r); (g[k] ||= { k, days: 0, present: 0, inside: 0, outside: 0, unknown: 0, late: 0 }); const x = g[k]; x.days++; if (r.s.firstIn) x.present++; x.inside += r.s.inside; x.outside += r.s.outside; x.unknown += r.s.unknown; if (isLate(r)) x.late++; }); return Object.values(g); };
-  const isLate = r => r.s.firstIn && r.office && minOf(r.s.firstIn) > toMin(r.office.start) + CFG.lateGraceMin;
+  const isLate = r => r.s.firstIn && r.office && minOf(r.s.firstIn) > toMin(r.office.start) + (graceMode() === "off" ? 0 : CFG.lateGraceMin);
   const isEarly = r => r.s.lastOut && r.office && minOf(r.s.lastOut) < toMin(r.office.end) - CFG.earlyGraceMin;
   switch (type) {
     case "daily": case "employee": return { title, head: [...H, "First in", "Last out", "Inside", "Outside", "Not tracked", "GPS off", "Exits", "Status", "Sources"], rows: all.map(r => [...base(r), tm(r.s.firstIn), tm(r.s.lastOut), dur(r.s.inside), dur(r.s.outside), dur(r.s.unknown), dur(r.s.gpsOff), r.s.exits, r.s.status, [...new Set(r.evs.map(e => e.source))].join("+")]) };

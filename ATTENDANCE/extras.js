@@ -107,7 +107,7 @@ function dayCounts(day) {
   const rows = dayRows(day).filter(r => r.e.status === "Active"), c = { on: 0, late: 0, abs: 0, leave: 0 };
   rows.forEach(r => { const s = API.dayStatus(r.e, day);
     if (s === "Leave") c.leave++;
-    else if (r.s.firstIn) { const sh = r.shift && r.shift !== "OFF" ? r.shift : null; if (sh && minOf(r.s.firstIn) > toMin(sh.start) + (sh.grace ?? CFG.lateGraceMin)) c.late++; else c.on++; }
+    else if (r.s.firstIn) { const sh = r.shift && r.shift !== "OFF" ? r.shift : null; if (sh && minOf(r.s.firstIn) > toMin(sh.start) + graceOf(sh)) c.late++; else c.on++; }
     else if (!["Week Off", "Holiday"].includes(s) && day < dayKey(Date.now())) c.abs++; });
   return c;
 }

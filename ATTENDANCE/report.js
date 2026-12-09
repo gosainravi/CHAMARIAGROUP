@@ -76,7 +76,7 @@ function detailedDay(e, d) {
     const om = Math.round((s.outside || 0) / 60000); if (om > 0) { out.outM = om; out.outside = rptDur(om); }
     const gm = Math.round((s.gpsOff || 0) / 60000); if (gm > 0) { out.gpsM = gm; out.gps = rptDur(gm); }
     if (!off && !hol && sh) {
-      const lateM = minOf(s.firstIn) - toMin(sh.start), earlyM = lastOut ? toMin(sh.end) - minOf(lastOut) : 0;
+      const lateM = lateMinsOf(s.firstIn, sh), earlyM = lastOut ? toMin(sh.end) - minOf(lastOut) : 0;
       if (lateM > 0) { out.late = rptDur(lateM); out.lateM = lateM; }
       // Early By is optional: shown and totalled only for users marked "Early exit tracked"
       if (earlyM > 0 && e.earlyTrack === "1") { out.early = rptDur(earlyM); out.earlyM = earlyM; }

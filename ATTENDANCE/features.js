@@ -255,7 +255,7 @@ function attDaily(p, { day = dayKey(Date.now()), dep = "", q = "" } = {}) {
   // P / A with an automatic remark; late in-time and early out-time shown in red
   const isToday = day === dayKey(Date.now());
   const shOf = r => r.shift && r.shift !== "OFF" ? r.shift : null;
-  const lateOf = r => { const sh = shOf(r); return !!(sh && r.s.firstIn && minOf(r.s.firstIn) > toMin(sh.start) + (sh.grace ?? CFG.lateGraceMin)); };
+  const lateOf = r => { const sh = shOf(r); return !!(sh && r.s.firstIn && minOf(r.s.firstIn) > toMin(sh.start) + graceOf(sh)); };
   const earlyOf = () => false;   // early exit is not calculated in daily attendance (Dec 2026)
   const statusOf = r => {
     const s = API.dayStatus(r.e, day);
@@ -366,6 +366,11 @@ function adSettings(p) {
   p.innerHTML = `<div class="setgrid">
     ${sec("General & date format", `<label>Company name</label><input id="cn" value="${esc(S.company || "Chamaria Group")}"><label>Date format</label><select id="df">${["DD-MM-YYYY", "MM/DD/YYYY", "YYYY-MM-DD"].map(f => `<option ${f === S.dateFmt ? "selected" : ""}>${f}</option>`).join("")}</select>`)}
     ${sec("Attendance settings", `<div class="grid2"><div><label>Late after (grace, minutes)</label><input type="number" id="gi" min="0" value="${S.graceIn}"></div><div><label>Early exit before (minutes)</label><input type="number" id="go" min="0" value="${S.graceOut}"></div></div>
+      <label>Late grace in reports</label><select id="gm">
+        <option value="off" ${(S.graceMode || "full") === "off" ? "selected" : ""}>Off – no grace (10:01 = 1 min late)</option>
+        <option value="full" ${(S.graceMode || "full") === "full" ? "selected" : ""}>On – late after grace, counted from shift start (10:12 = 12 min late)</option>
+        <option value="after" ${S.graceMode === "after" ? "selected" : ""}>On – only minutes after grace are late (10:12 = 2 min late)</option></select>
+      <p class="muted small">Grace minutes come from each shift (Shift setup) or the value above. Applies to Excel report, dashboards and the employee's Late coming card.</p>
       <label>Weekly off days</label><div class="row">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => `<label class="opt" style="margin:0"><input type="checkbox" class="wo" value="${i}" ${S.weekOff.includes(i) ? "checked" : ""}> ${d}</label>`).join("")}</div>
       <p class="muted small">Check-in rules: one check-in per day, repeat check-outs allowed (last counts), geo-fence radius set per site.</p>`)}
     ${sec("Role management", `<table class="tbl"><thead><tr><th>Role</th><th>Can do</th><th>Users</th></tr></thead><tbody>
@@ -384,7 +389,7 @@ function adSettings(p) {
   $("#save").onclick = () => {
     if (API.me().role !== "admin") return alert("Only Admin can change settings.");
     const lines = id => $(id).value.split("\n").map(s => s.trim()).filter(Boolean);
-    Object.assign(S, { company: $("#cn").value, dateFmt: $("#df").value, graceIn: +$("#gi").value || 0, graceOut: +$("#go").value || 0,
+    Object.assign(S, { company: $("#cn").value, dateFmt: $("#df").value, graceIn: +$("#gi").value || 0, graceOut: +$("#go").value || 0, graceMode: $("#gm").value,
       weekOff: [...p.querySelectorAll(".wo:checked")].map(c => +c.value), empTypes: lines("#et").length ? lines("#et") : S.empTypes, customFields: lines("#cf"),
       ...(OWN ? { retention: { photoDays: Math.max(30, +$("#rp").value || 365), sampleDays: Math.max(7, +$("#rs").value || 90) } } : {}) });
     CFG.lateGraceMin = S.graceIn; CFG.earlyGraceMin = S.graceOut;

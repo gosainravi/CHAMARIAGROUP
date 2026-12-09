@@ -48,7 +48,7 @@ function viewMc(page) {
     const draw = (sid, day) => {
       const rows = dayRows(day).filter(r => ids.has(r.e.id) && r.e.status === "Active" && (!sid || (r.shift && r.shift.id === sid)));
       let on = 0, late = 0, out = 0;
-      rows.forEach(r => { if (API.dayStatus(r.e, day) === "Leave") return out++; if (!r.s.firstIn) return out++; const sh = r.shift && r.shift !== "OFF" ? r.shift : null; if (sh && minOf(r.s.firstIn) > toMin(sh.start) + (sh.grace ?? CFG.lateGraceMin)) late++; else on++; });
+      rows.forEach(r => { if (API.dayStatus(r.e, day) === "Leave") return out++; if (!r.s.firstIn) return out++; const sh = r.shift && r.shift !== "OFF" ? r.shift : null; if (sh && minOf(r.s.firstIn) > toMin(sh.start) + graceOf(sh)) late++; else on++; });
       const sh = shifts.find(s => s.id === sid);
       $("#mcd").innerHTML = `${sh ? `<p class="muted small" style="text-align:center">${sh.start} – ${sh.end}</p>` : ""}<div class="card" style="display:flex;justify-content:space-between;align-items:center"><span>Total employees</span><b style="font-size:26px">${rows.length}</b></div>
         <div class="mc-stats"><div><span class="muted small">On time</span><b style="color:#16a34a">${on}</b></div><div><span class="muted small">Late</span><b style="color:#d97706">${late}</b></div><div><span class="muted small">Not in</span><b style="color:#dc2626">${out}</b></div></div>
