@@ -25,7 +25,7 @@ const XL = (() => {
   }
   const x = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const col = n => { let s = ""; for (n++; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
-  // styles: 0 plain · 1 bold · 2 bordered+wrap · 3 bold bordered+wrap · 4 bordered+wrap, yellow (holiday) · 5 bordered+wrap, light pink (leave, not punched, late coming, early checkout)
+  // styles: 0 plain · 1 bold · 2 bordered+wrap · 3 bold bordered+wrap · 4 bordered+wrap, yellow (week off) · 5 bordered+wrap, light pink (holiday, leave, not punched, late coming, early checkout)
   const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
 <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFD6E0"/><bgColor indexed="64"/></patternFill></fill></fills>
@@ -138,9 +138,9 @@ function detailedReport(from, to, emps) {
       });
       lateCells = [C(hm(lateTot)), C(hm(A * months.length)), C(hm(lateNet)), C(r1(penalty))];
     }
-    // colours: holiday = yellow (whole day); leave / not punched = light pink (whole day);
+    // colours: week off = yellow (whole day); holiday / leave / not punched = light pink (whole day);
     // late coming = InTime + Late By pink; early checkout = OutTime + Early By pink
-    const whole = per.map(x => x.status === "CH" ? 4 : (x.status === "L" || (x.status === "A" && x.inT === "--")) ? 5 : 0);
+    const whole = per.map(x => x.status === "WO" ? 4 : (x.status === "CH" || x.status === "L" || (x.status === "A" && x.inT === "--")) ? 5 : 0);
     const Y = (v, i, k) => ({ v, s: whole[i] || ((k === "inT" || k === "late") && per[i].lateM > 0) || ((k === "outT" || k === "early") && per[i].earlyAll > 0) ? (whole[i] || 5) : 2 });
     rows.push({ h: 30, cells: [C(e.name + (e.status !== "Active" ? " (Deactivated)" : "")), C(e.id), C(e.email || ""), C(emailOf(e.manager)), C(e.empType || e.dept || ""), C(summary), ...days.map((_, i) => Y("", i)), ...lateCells] });
     LINES.forEach(([label, k]) => rows.push({ cells: [null, null, null, null, null, C(label), ...per.map((x, i) => Y(x[k], i, k))] }));
