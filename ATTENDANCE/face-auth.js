@@ -89,10 +89,11 @@ function askOwnPwd(emp, forced) {
 const FACE = {
   mode: () => API.db.settings.faceMode || "block",           // block | flag | off
   // match % (Admin setting, default 50% = face distance 0.60, the usual "same person" limit; higher % = stricter)
-  pct: () => Math.min(95, Math.max(50, +(API.db.settings.faceMatchPct || 50))),
+  // new scale from 10 Dec 2026 (old faceMatchPct values meant something else, so a new key is used): 50 = same person (0.60) … 65 = very strict (0.42)
+  pct: () => Math.min(65, Math.max(50, +(API.db.settings.faceMatchPct2 || 50))),
   get MATCH() { return +(1.2 * (1 - this.pct() / 100)).toFixed(3); },
   // check-in and check-out are allowed from a 50% face match (company decision, 9 Dec 2026); calibration still uses pct()
-  punchPct: () => Math.min(FACE.pct(), Math.max(20, +(API.db.settings.facePunchPct || 50))),
+  punchPct: () => FACE.pct(),   // Admin setting applies to check-in and check-out
   matchFor(type) { return +(1.2 * (1 - this.punchPct() / 100)).toFixed(3); },
   pctFor(type) { return this.punchPct(); },
   score: d => Math.max(0, Math.round(100 * (1 - d / 1.2))),   // 50% = distance 0.60, the usual "same person" limit (was 2.4 before 10 Dec 2026: 50% then allowed 1.2, which let other people match)
@@ -154,9 +155,9 @@ const FACE = {
       <option value="block" ${FACE.mode() === "block" ? "selected" : ""}>Block if the face does not match (recommended)</option>
       <option value="flag" ${FACE.mode() === "flag" ? "selected" : ""}>Allow, but flag and alert Admin</option>
       <option value="off" ${FACE.mode() === "off" ? "selected" : ""}>Off (photo only)</option></select>
-      <label>Face match needed to allow attendance</label><select id="fpct">${[50, 55, 60, 65, 70, 75, 80, 85, 90].map(v => `<option value="${v}" ${FACE.pct() === v ? "selected" : ""}>${v}%${v === 50 ? " (current default, lenient)" : v === 75 ? " (recommended)" : ""}</option>`).join("")}</select>
+      <label>Face match needed to allow attendance</label><select id="fpct">${[50, 55, 60, 65].map(v => `<option value="${v}" ${FACE.pct() === v ? "selected" : ""}>${v}%${v === 50 ? " – same person (recommended)" : v === 65 ? " – very strict" : " – stricter"}</option>`).join("")}</select>
       <p class="muted small">The first check-in photo registers the face. Spectacles on/off are learnt automatically. Reset a person's face from User management.</p>`);
-    $("#fpct")?.addEventListener("change", e => { API.requireAdmin(); S.faceMatchPct = +e.target.value; API.saveSettings ? API.saveSettings(S) : LocalServer.save(); });
+    $("#fpct")?.addEventListener("change", e => { API.requireAdmin(); S.faceMatchPct2 = +e.target.value; API.saveSettings ? API.saveSettings(S) : LocalServer.save(); });
     $("#fmode")?.addEventListener("change", e => { API.requireAdmin(); S.faceMode = e.target.value; API.saveSettings ? API.saveSettings(S) : LocalServer.save(); });
   };
   if (ADMIN_PAGES.settings) ADMIN_PAGES.settings = q => adSettings(q);

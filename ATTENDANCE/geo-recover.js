@@ -34,7 +34,7 @@ async function geoRecover(fromUser) {
   if (!("geolocation" in navigator)) return false;
   const st = await geoPermState();
   if (st === "denied") { if (fromUser) geoHelp("blocked"); return false; }
-  if (!fromUser) { geoRestart(); return !G.err; }
+  if (!fromUser) { if (st === "prompt") return false; geoRestart(); return !G.err; }   // quiet retry never triggers the permission popup by itself
   const r = await geoAskOnce();
   if (r.ok) {
     const p = r.p; G.prev = G.fix;
