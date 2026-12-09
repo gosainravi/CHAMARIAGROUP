@@ -25,15 +25,17 @@ const XL = (() => {
   }
   const x = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const col = n => { let s = ""; for (n++; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
-  // styles: 0 plain · 1 bold · 2 bordered+wrap · 3 bold bordered+wrap
+  // styles: 0 plain · 1 bold · 2 bordered+wrap · 3 bold bordered+wrap · 4 bordered+wrap, yellow (holiday) · 5 bordered+wrap, light pink (leave, not punched, late coming, early checkout)
   const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
-<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFD6E0"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf>
-<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf></cellXfs>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="2" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf></cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   // rows: [{cells:[{v, s}], h}], widths: [n], merges: ["B1:D1"]
   function book(sheetName, rows, widths, merges, freezeRows = 7) {
@@ -41,7 +43,7 @@ const XL = (() => {
       `<c r="${col(j)}${i + 1}" t="inlineStr"${c.s ? ` s="${c.s}"` : ""}><is><t xml:space="preserve">${x(c.v ?? "")}</t></is></c>`).join("")}</row>`).join("");
     const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="${freezeRows}" topLeftCell="B${freezeRows + 1}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>
-<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${sd}</sheetData>
+<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.abs(w)}" customWidth="1"${w < 0 ? ' hidden="1"' : ""}/>`).join("")}</cols><sheetData>${sd}</sheetData>
 ${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}</worksheet>`;
     return zip([
       ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
@@ -65,7 +67,7 @@ const r1 = n => (Math.round(n * 10) / 10).toFixed(1);
 function detailedDay(e, d) {
   const today = dayKey(Date.now()), st = API.dayStatus(e, d);
   const r = dayRows(d).find(x => x.e.id === e.id), sh = shiftFor(e, d), off = sh === "OFF", hol = !!API.holiday(d);
-  const out = { status: "--", inT: "--", outT: "--", dur: "--", late: "--", early: "--", ot: "--", shift: off ? (e.shift || API.db.shifts[0]?.id || "WO") : sh?.id || "--", P: 0, A: 0, L: 0, mins: 0, lateM: 0, earlyM: 0, outside: "--", outM: 0, gps: "--", gpsM: 0 };
+  const out = { earlyAll: 0, status: "--", inT: "--", outT: "--", dur: "--", late: "--", early: "--", ot: "--", shift: off ? (e.shift || API.db.shifts[0]?.id || "WO") : sh?.id || "--", P: 0, A: 0, L: 0, mins: 0, lateM: 0, earlyM: 0, outside: "--", outM: 0, gps: "--", gpsM: 0 };
   if (!st || d > today) return out;
   const present = st === "Present" && r?.s.firstIn;
   if (present) {
@@ -78,9 +80,10 @@ function detailedDay(e, d) {
       if (lateM > 0) { out.late = rptDur(lateM); out.lateM = lateM; }
       // Early By is optional: shown and totalled only for users marked "Early exit tracked"
       if (earlyM > 0 && e.earlyTrack === "1") { out.early = rptDur(earlyM); out.earlyM = earlyM; }
+      if (earlyM > 0) out.earlyAll = earlyM;   // counted in "Total Late Coming (Month)" for everyone
       const full = shiftMs(sh) / 60000;
       // absent: no check-out on a past day, or less than half the shift worked → day is A and its late time is not counted
-      if ((!lastOut && d < today) || (lastOut && full && span < full / 2)) { out.status = "A"; out.A = 1; out.late = "--"; out.lateM = 0; out.early = "--"; out.earlyM = 0; }
+      if ((!lastOut && d < today) || (lastOut && full && span < full / 2)) { out.status = "A"; out.A = 1; out.late = "--"; out.lateM = 0; out.early = "--"; out.earlyM = 0; out.earlyAll = 0; }
       // half day: worked clearly short of the shift (more than 1.5 h less) → first or second half missing
       else if (lastOut && full && span < full - 90) { out.status = Math.max(lateM, 0) >= Math.max(earlyM, 0) ? "A:P" : "P:A"; out.P = 0.5; out.A = 0.5; }
       else { out.status = "P"; out.P = 1; }
@@ -115,8 +118,9 @@ function detailedReport(from, to, emps) {
     const summary = `Total Work Duration: ${r1(sum("mins") / 60)}) (Present: ${r1(sum("P"))}) (Absent: ${r1(sum("A"))}) (Late By Hrs: ${r1(sum("lateM") / 60)}) (Early Exit By Hrs: ${r1(sum("earlyM") / 60)}) (Leaves Taken: ${r1(sum("L"))}) (Outside Office Hrs: ${r1(sum("outM") / 60)}) (GPS Off Hrs: ${r1(sum("gpsM") / 60)})`;
     // late coming: only for users with a late coming rule (directly or through a user group)
     const rule = typeof lateRuleOf === "function" ? lateRuleOf(e) : null;
-    const byMonth = {}; per.forEach((x, i) => { const m = days[i].slice(0, 7); byMonth[m] = (byMonth[m] || 0) + x.lateM; });
-    const months = Object.keys(byMonth), lateTot = sum("lateM"), hm = m => rptDur(m) === "--" ? "0 min" : rptDur(m);
+    // Total Late Coming (Month) = late coming minutes + early going minutes
+    const byMonth = {}; per.forEach((x, i) => { const m = days[i].slice(0, 7); byMonth[m] = (byMonth[m] || 0) + x.lateM + x.earlyAll; });
+    const months = Object.keys(byMonth), lateTot = sum("lateM") + sum("earlyAll"), hm = m => rptDur(m) === "--" ? "0 min" : rptDur(m);
     let lateCells = [C(hm(lateTot)), C("No rule"), C("--"), C("--")];
     if (rule) {
       const A = +rule.allowMin || 0, step = +rule.step || 0, run = +rule.streakDays || 5, pen = +rule.penalty || 0;
@@ -134,12 +138,16 @@ function detailedReport(from, to, emps) {
       });
       lateCells = [C(hm(lateTot)), C(hm(A * months.length)), C(hm(lateNet)), C(r1(penalty))];
     }
-    rows.push({ h: 30, cells: [C(e.name + (e.status !== "Active" ? " (Deactivated)" : "")), C(e.id), C(e.email || ""), C(emailOf(e.manager)), C(e.empType || e.dept || ""), C(summary), ...days.map(() => C("")), ...lateCells] });
-    LINES.forEach(([label, k]) => rows.push({ cells: [null, null, null, null, null, C(label), ...per.map(x => C(x[k]))] }));
+    // colours: holiday = yellow (whole day); leave / not punched = light pink (whole day);
+    // late coming = InTime + Late By pink; early checkout = OutTime + Early By pink
+    const whole = per.map(x => x.status === "CH" ? 4 : (x.status === "L" || (x.status === "A" && x.inT === "--")) ? 5 : 0);
+    const Y = (v, i, k) => ({ v, s: whole[i] || ((k === "inT" || k === "late") && per[i].lateM > 0) || ((k === "outT" || k === "early") && per[i].earlyAll > 0) ? (whole[i] || 5) : 2 });
+    rows.push({ h: 30, cells: [C(e.name + (e.status !== "Active" ? " (Deactivated)" : "")), C(e.id), C(e.email || ""), C(emailOf(e.manager)), C(e.empType || e.dept || ""), C(summary), ...days.map((_, i) => Y("", i)), ...lateCells] });
+    LINES.forEach(([label, k]) => rows.push({ cells: [null, null, null, null, null, C(label), ...per.map((x, i) => Y(x[k], i, k))] }));
     rows.push({}, {});
   }
   const merges = ["B1:D1", "B2:D2", "B3:D3", "B4:D4"];
-  return { name: `${type.replace(/ /g, "_")}_${from}_to_${to}.xlsx`, blob: XL.book("Sheet1", rows, [30, 30, 40, 40, 20, 60, ...days.map(() => 20), 26, 28, 26, 24], merges) };
+  return { name: `${type.replace(/ /g, "_")}_${from}_to_${to}.xlsx`, blob: XL.book("Sheet1", rows, [30, 30, -40, -40, 20, 60, ...days.map(() => 20), 26, 28, 26, 24], merges) };
 }
 
 /* ---------- button on Admin › Reports ---------- */
