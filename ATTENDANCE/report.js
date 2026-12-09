@@ -131,8 +131,8 @@ function detailedReport(from, to, emps) {
       const used = {}, streak = {}; let penalty = 0;
       per.forEach((x, i) => {
         const m = days[i].slice(0, 7); if (!x.P) return;
-        const late = x.lateM > 0 ? x.lateM : 0; used[m] = (used[m] || 0) + late;
-        if (late && used[m] > A) { penalty += pen; streak[m] = 0; return; }
+        const late = x.lateM > 0 ? x.lateM : 0, lateEarly = late + (x.earlyAll || 0); used[m] = (used[m] || 0) + lateEarly;   // same total as "Total Late Coming" (late + early going)
+        if (lateEarly && used[m] > A) { penalty += pen; streak[m] = 0; return; }
         if (late > step) { streak[m] = (streak[m] || 0) + 1; if (streak[m] === run) { penalty += pen; streak[m] = 0; } }
         else streak[m] = 0;
       });

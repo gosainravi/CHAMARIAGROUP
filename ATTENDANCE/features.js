@@ -372,7 +372,7 @@ function adSettings(p) {
         <option value="after" ${S.graceMode === "after" ? "selected" : ""}>On – only minutes after grace are late (10:12 = 2 min late)</option></select>
       <p class="muted small">Grace minutes come from each shift (Shift setup) or the value above. Applies to Excel report, dashboards and the employee's Late coming card.</p>
       <label>Weekly off days</label><div class="row">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => `<label class="opt" style="margin:0"><input type="checkbox" class="wo" value="${i}" ${S.weekOff.includes(i) ? "checked" : ""}> ${d}</label>`).join("")}</div>
-      <p class="muted small">Check-in rules: one check-in per day, repeat check-outs allowed (last counts), geo-fence radius set per site.</p>`)}
+      <p class="muted small">Check-in rules: check-in and check-out alternate, any number of pairs per day; the day counts from the first check-in to the last check-out. Geo-fence is set per site.</p>`)}
     ${sec("Role management", `<table class="tbl"><thead><tr><th>Role</th><th>Can do</th><th>Users</th></tr></thead><tbody>
       <tr><td>Admin</td><td>Everything, including settings</td><td>${API.db.employees.filter(e => e.role === "admin").length}</td></tr>
       <tr><td>HR</td><td>All admin pages: users, attendance, leaves, shifts, reports</td><td>${API.db.employees.filter(e => e.role === "hr").length}</td></tr>
