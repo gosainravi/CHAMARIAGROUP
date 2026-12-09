@@ -10,7 +10,7 @@
 
 const CFG = {
   maxAccuracyM: 50,          // reject fixes whose reported accuracy is worse than this
-  maxFixAgeMs: 30000,        // reject stale fixes
+  maxFixAgeMs: 60000,        // reject stale fixes
   maxSpeedMps: 70,           // jump faster than ~250 km/h between fixes = suspicious
   gapMs: 5 * 60 * 1000,      // no location for 5 min = tracking gap
   tripMoveM: 50,              // live tracking: store a trail point only after moving this far
