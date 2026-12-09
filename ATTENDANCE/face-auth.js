@@ -136,12 +136,13 @@ const FACE = {
           LocalServer.notify("SPOOF", emp.id, `${emp.name}: face did not match the registered face (${type === "IN" ? "check-in" : "check-out"})`);
           if (mode === "block") { LocalServer.audit(emp.id, "face-mismatch", FACE.score(best) + "% (need " + FACE.pctFor(type) + "%)"); LocalServer.save(); throw new Error("Face does not match the registered person. Only the registered employee can mark attendance. Try again facing the camera in good light; if your look has changed a lot, ask Admin to reset your face."); }
           note = "Face did not match";
-        } else if (best <= FACE.LEARN_MAX && best >= FACE.NEW_MIN && refs.length < FACE.KEEP) learn = true;   // learn a new look (e.g. spectacles off)
+        } else if (best <= FACE.LEARN_MAX && best >= FACE.NEW_MIN && faceDistance(refs[0], d) <= FACE.MATCH) learn = true;   // learn a new look (spectacles off, beard, weight); never drifts away from the first registered face
       }
     }
     const r = await _punch.call(API, type, opts);
     if (enrol) FACE.setRefs(emp, [d], opts.photo);
-    else if (learn) FACE.setRefs(emp, [...FACE.refs(emp), d]);
+    else if (learn) { const refs = FACE.refs(emp);   // rolling (10 Dec 2026): when full, the oldest learnt look makes room; the first registered face always stays
+      FACE.setRefs(emp, refs.length < FACE.KEEP ? [...refs, d] : [refs[0], ...refs.slice(2), d]); }
     if (note) LocalServer.audit(emp.id, "face-note", note);
     return r;
   };
