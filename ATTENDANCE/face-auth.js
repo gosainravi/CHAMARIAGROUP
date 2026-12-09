@@ -91,8 +91,8 @@ const FACE = {
   // match % (Admin setting, default 50% as asked by the company in Dec 2026; 75% = face distance 0.60, the usual "same person" limit)
   pct: () => Math.min(95, Math.max(50, +(API.db.settings.faceMatchPct || 50))),
   get MATCH() { return +(2.4 * (1 - this.pct() / 100)).toFixed(3); },
-  // check-in and check-out are allowed from a 30% face match (company decision, Dec 2026); calibration still uses pct()
-  punchPct: () => Math.min(FACE.pct(), Math.max(20, +(API.db.settings.facePunchPct || 30))),
+  // check-in and check-out are allowed from a 50% face match (company decision, 9 Dec 2026); calibration still uses pct()
+  punchPct: () => Math.min(FACE.pct(), Math.max(20, +(API.db.settings.facePunchPct || 50))),
   matchFor(type) { return +(2.4 * (1 - this.punchPct() / 100)).toFixed(3); },
   pctFor(type) { return this.punchPct(); },
   score: d => Math.max(0, Math.round(100 * (1 - d / 2.4))),
