@@ -128,7 +128,9 @@ function viewEmployee() {
       ${historyCard(me.id)}
     </div>`;
     if (html === draw._last && $("#punch")) return;   // nothing changed → don't rebuild (stops the screen jumping)
-    const y = scrollY, open = $("details.card")?.open; draw._last = html; app.innerHTML = html; scrollTo(0, y);
+    const y = scrollY, keep = ["#instcard", "#fcnote"].map(q => app.querySelector(q)).filter(Boolean); draw._last = html; app.innerHTML = html;
+    const nw = app.querySelector(".narrow"); if (nw) keep.reverse().forEach(k => nw.prepend(k));   // keep the banners in place so the page doesn't jump
+    scrollTo(0, y);
     $("#punch").onclick = () => doPunch(checkedIn ? "OUT" : "IN");
   };
   startGeo(draw); draw();

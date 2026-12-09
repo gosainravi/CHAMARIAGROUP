@@ -294,7 +294,7 @@ async function faceCalibrate() {
     const r = base.apply(this, a); fcBanner(); return r;
   };
   function fcBanner() {
-    const me = API.me(); if (!me || FACE.mode() === "off" || FACE.refs(me).length >= 6 || !/^#\/?$/.test(location.hash || "#/")) return;
+    const me = API.me(); if (!me || me.noCam === "1" || FACE.mode() === "off" || FACE.refs(me).length >= 6 || !/^#\/?$/.test(location.hash || "#/")) return;
     const n = app.querySelector(".narrow") || app; if (n.querySelector("#fcnote")) return;
     const none = FACE.refs(me).length < 6;
     n.insertAdjacentHTML("afterbegin", none
@@ -383,7 +383,7 @@ try { route(); } catch (e) {}
   .cam .ftxt{display:block;font-size:.78rem;font-weight:700;margin-top:3px}
   .cam.face-ok .ftxt{color:#DCFCE7}.cam.face-no .ftxt{color:#fff}</style>`);
   const watch = box => {
-    const me = API.me(); if (!me || FACE.mode() === "off" || box.id !== "cam") return;
+    const me = API.me(); if (!me || me.noCam === "1" || FACE.mode() === "off" || box.id !== "cam") return;
     const refs = FACE.refs(me); if (!refs.length) return;          // first punch registers the face; nothing to compare yet
     const v = box.querySelector("video"), btn = box.querySelector('[data-a="c"]'); if (!v || !btn) return;
     const f = document.createElement("small"); f.className = "ftxt"; f.textContent = "Checking face…"; btn.append(f);
