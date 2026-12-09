@@ -91,6 +91,10 @@ const FACE = {
   // match % (Admin setting, default 50% as asked by the company in Dec 2026; 75% = face distance 0.60, the usual "same person" limit)
   pct: () => Math.min(95, Math.max(50, +(API.db.settings.faceMatchPct || 50))),
   get MATCH() { return +(2.4 * (1 - this.pct() / 100)).toFixed(3); },
+  // check-in and check-out are allowed from a 30% face match (company decision, Dec 2026); calibration still uses pct()
+  punchPct: () => Math.min(FACE.pct(), Math.max(20, +(API.db.settings.facePunchPct || 30))),
+  matchFor(type) { return +(2.4 * (1 - this.punchPct() / 100)).toFixed(3); },
+  pctFor(type) { return this.punchPct(); },
   score: d => Math.max(0, Math.round(100 * (1 - d / 2.4))),
   LEARN_MAX: 0.45, NEW_MIN: 0.25, KEEP: 16,
   // reference faces live on the employee record ("face": flat list of 128-number descriptors) — the only
@@ -126,9 +130,9 @@ const FACE = {
       if (!refs.length) enrol = true;
       else {
         best = Math.min(...refs.map(r => faceDistance(r, d)));
-        if (best > FACE.MATCH) {
+        if (best > FACE.matchFor(type)) {
           LocalServer.notify("SPOOF", emp.id, `${emp.name}: face did not match the registered face (${type === "IN" ? "check-in" : "check-out"})`);
-          if (mode === "block") { LocalServer.audit(emp.id, "face-mismatch", FACE.score(best) + "% (need " + FACE.pct() + "%)"); LocalServer.save(); throw new Error("Face does not match the registered person. Only the registered employee can mark attendance. Try again facing the camera in good light; if your look has changed a lot, ask Admin to reset your face."); }
+          if (mode === "block") { LocalServer.audit(emp.id, "face-mismatch", FACE.score(best) + "% (need " + FACE.pctFor(type) + "%)"); LocalServer.save(); throw new Error("Face does not match the registered person. Only the registered employee can mark attendance. Try again facing the camera in good light; if your look has changed a lot, ask Admin to reset your face."); }
           note = "Face did not match";
         } else if (best <= FACE.LEARN_MAX && best >= FACE.NEW_MIN && refs.length < FACE.KEEP) learn = true;   // learn a new look (e.g. spectacles off)
       }
@@ -395,7 +399,7 @@ try { route(); } catch (e) {}
         try {
           const w = Math.min(480, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
           const d = await faceOf(FACE.canvasOf(v, w, h)), best = Math.min(...refs.map(r => faceDistance(r, d)));
-          const ok = best <= FACE.MATCH;
+          const ok = best <= FACE.matchFor(/OUT/i.test(btn.textContent) ? "OUT" : "IN");
           box.classList.toggle("face-ok", ok); box.classList.toggle("face-no", !ok);
           f.textContent = ok ? "✓ Face matched" : "Face not matched · not the registered person";
         } catch (e) { box.classList.remove("face-ok"); box.classList.add("face-no"); f.textContent = /No face/.test(e.message) ? "No face seen · look at the camera" : e.message.replace(/\.$/, ""); }
