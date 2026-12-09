@@ -18,7 +18,7 @@ const cycleOf = day => { const y = +day.slice(0, 4), m = +day.slice(5, 7); const
 const daysBetween = (a, b) => { const out = []; for (let d = new Date(a + "T12:00"); dayKey(d) <= b && out.length < 400; d.setDate(d.getDate() + 1)) out.push(dayKey(d)); return out; };
 Object.assign(API, {
   quota(emp, t) { const v = emp[t + "Q"]; return v === "" || v == null ? LEAVE_TYPES.find(x => x[0] === t)[2] : +v; },
-  leaveUsed(empId, t, cyc) { return API.db.leaves.filter(l => l.empId === empId && l.type === t && l.status === "Approved" && l.from >= cyc.from && l.from <= cyc.to).reduce((s, l) => s + l.days, 0); },
+  leaveUsed(empId, t, cyc) { return API.db.leaves.filter(l => l.empId === empId && l.type === t && lvActive(l) && l.from >= cyc.from && l.from <= cyc.to).reduce((s, l) => s + l.days, 0); },
   applyLeave({ type, from, to, reason }) {
     const me = API.me(); if (!me) throw new Error("Sign in first.");
     if (!from || !to || to < from) throw new Error("Choose a valid from and to date.");
@@ -26,8 +26,8 @@ Object.assign(API, {
     if (!days) throw new Error("Those dates are all Sundays or holidays.");
     const cyc = cycleOf(from), left = API.quota(me, type) - API.leaveUsed(me.id, type, cyc);
     if (days > left) throw new Error(`Only ${left} day(s) of this leave left.`);
-    if (API.db.leaves.some(l => l.empId === me.id && l.status !== "Rejected" && l.status !== "Cancelled" && !(to < l.from || from > l.to))) throw new Error("You already have leave on these dates.");
-    API.db.leaves.push({ id: uid(), empId: me.id, type, from, to, days, reason: String(reason || "").slice(0, 300), status: "Pending", ts: Date.now() });
+    if (API.db.leaves.some(l => l.empId === me.id && lvActive(l) && !(to < l.from || from > l.to))) throw new Error("You already have leave on these dates.");
+    API.db.leaves.push({ id: uid(), empId: me.id, type, from, to, days, reason: String(reason || "").slice(0, 300), status: "Pending", ts: Date.now(), mgr: me.manager || "" });
     LocalServer.notify("LEAVE", me.id, `${me.name} applied for ${days} day(s) ${type} from ${from}`); LocalServer.save();
   },
   setLeave(id, status) {
@@ -37,7 +37,7 @@ Object.assign(API, {
     l.status = status; l.by = me.id; l.at = Date.now(); LocalServer.audit(me.id, "leave-" + status, id); LocalServer.save();
   },
   holiday(day) { return API.db.holidays.find(h => h.date === day) || null; },
-  leaveOn(empId, day) { return API.db.leaves.find(l => l.empId === empId && l.status === "Approved" && day >= l.from && day <= l.to) || null; },
+  leaveOn(empId, day) { return API.db.leaves.find(l => l.empId === empId && lvActive(l) && day >= l.from && day <= l.to) || null; },
   dayStatus(emp, day) {
     const today = dayKey(Date.now());
     if (day > today) return null;
@@ -110,9 +110,9 @@ function viewLeaves() {
       <div><label>From</label><input type="date" name="from" required></div><div><label>To</label><input type="date" name="to" required></div></div>
       <label>Reason</label><input name="reason" maxlength="300"><div id="lm"></div><button class="btn red" style="margin-top:12px">Apply</button></form></div>
     <div class="card"><h2>Applied leaves</h2>${mine.map(l => `<div class="acc"><div style="flex:1"><b>${LEAVE_TYPES.find(x => x[0] === l.type)[1]} · ${l.days} day(s)</b><div class="muted small">${l.from}${l.to !== l.from ? " to " + l.to : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
-      <span class="pill ${l.status === "Approved" ? "ok" : l.status === "Pending" ? "warn" : "grey"}">${l.status}</span>${l.status === "Pending" ? ` <button class="btn ghost sm" data-c="${l.id}">Cancel</button>` : ""}</div>`).join("") || `<p class="muted">No leave applied.</p>`}</div></div>`;
+      <span class="pill ${l.status === "Approved" ? "ok" : l.status === "Pending" ? "warn" : "grey"}">${l.status}</span>${l.wdReq ? ` <span class="pill warn">Withdrawal asked</span>` : lvActive(l) && dayKey(Date.now()) < l.from ? ` <button class="btn ghost sm" data-c="${l.id}">Withdraw</button>` : ""}</div>`).join("") || `<p class="muted">No leave applied.</p>`}</div></div>`;
   $("#lf").onsubmit = e => { e.preventDefault(); try { API.applyLeave(Object.fromEntries(new FormData(e.target))); viewLeaves(); } catch (err) { $("#lm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
-  app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { API.setLeave(b.dataset.c, "Cancelled"); viewLeaves(); });
+  app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { if (!confirm("Ask Admin / your reporting manager to withdraw this leave?")) return; try { API.requestWithdraw(b.dataset.c); viewLeaves(); } catch (err) { alert(err.message); } });
 }
 
 /* ---------- Holidays ---------- */
@@ -139,15 +139,48 @@ function viewProfile() {
     <p class="muted small">Photo is your latest check-in photo. Ask Admin to correct any details.</p></div></div>`;
 }
 
+/* ---------- Leave flow (10 Dec 2026) ----------
+   A leave counts as soon as it is applied (Pending or Approved); approval by Admin or the reporting manager is optional.
+   Withdrawal: the employee asks before the leave starts; Admin or the reporting manager allows it, then the leave is removed. */
+function lvActive(l) { return l.status === "Approved" || l.status === "Pending"; }
+function lvCanDecide(l, me = API.me()) { return !!me && (isAdminRole(me.role) || API.db.employees.find(e => e.id === l.empId)?.manager === me.id); }
+API.requestWithdraw = function (id) {
+  const l = API.db.leaves.find(x => x.id === id), me = API.me();
+  if (!l || l.empId !== me?.id) throw new Error("Only your own leave can be withdrawn.");
+  if (!lvActive(l)) throw new Error("This leave is not active.");
+  if (dayKey(Date.now()) >= l.from) throw new Error("A leave can be withdrawn only before the leave day.");
+  l.wdReq = Date.now();
+  LocalServer.notify("LEAVE", me.id, `${me.name} asked to withdraw ${l.type} leave from ${l.from}`); LocalServer.save();
+};
+API.decideWithdraw = function (id, ok) {
+  const l = API.db.leaves.find(x => x.id === id), me = API.me();
+  if (!l || !lvCanDecide(l, me)) throw new Error("Only Admin or the reporting manager can withdraw a leave.");
+  if (ok && dayKey(Date.now()) >= l.from) throw new Error("The leave day has started, so it can't be withdrawn.");
+  if (ok) l.status = "Withdrawn";
+  l.wdReq = null; l.wdBy = me.id; l.wdAt = Date.now();
+  LocalServer.audit(me.id, ok ? "leave-withdrawn" : "leave-withdraw-refused", id); LocalServer.save();
+};
+// buttons for Admin / manager lists: answer a withdrawal request, or withdraw a future leave directly
+function wdButtons(l) {
+  if (!lvCanDecide(l) || !lvActive(l) || dayKey(Date.now()) >= l.from) return "";
+  return l.wdReq ? `<span class="pill warn">Withdrawal asked</span> <button class="btn sm" data-w="1" data-id="${l.id}">Allow withdrawal</button> <button class="btn ghost sm" data-w="0" data-id="${l.id}">Refuse</button>`
+    : `<button class="btn ghost sm" data-w="1" data-id="${l.id}">Withdraw</button>`;
+}
+function wdClick(e, redraw) {
+  const b = e.target.closest("[data-w]"); if (!b) return;
+  if (b.dataset.w === "1" && !confirm("Withdraw this leave? It will be removed from attendance.")) return;
+  try { API.decideWithdraw(b.dataset.id, b.dataset.w === "1"); redraw(); } catch (err) { alert(err.message); }
+}
+
 /* ---------- Admin: leave approvals + holiday list ---------- */
 TABS.splice(4, 0, ["leaves", "Leaves"], ["holidays", "Holidays"]);
 function adLeaves(p) {
   const L = [...API.db.leaves].sort((a, b) => (a.status === "Pending" ? 0 : 1) - (b.status === "Pending" ? 0 : 1) || b.ts - a.ts);
   p.innerHTML = `<div class="scroll"><table class="tbl"><thead><tr><th>Employee</th><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Status</th><th></th></tr></thead><tbody>
     ${L.map(l => { const e = API.db.employees.find(x => x.id === l.empId); return `<tr><td>${esc(e?.name || l.empId)}</td><td>${l.type}</td><td>${l.from}</td><td>${l.to}</td><td>${l.days}</td><td>${esc(l.reason)}</td><td><span class="pill ${l.status === "Approved" ? "ok" : l.status === "Pending" ? "warn" : "grey"}">${l.status}</span></td>
-      <td>${l.status === "Pending" ? `<button class="btn sm" data-a="Approved" data-id="${l.id}">Approve</button> <button class="btn ghost sm" data-a="Rejected" data-id="${l.id}">Reject</button>` : ""}</td></tr>`; }).join("") || "<tr><td colspan=8 class=muted>No leave requests.</td></tr>"}</tbody></table></div>
+      <td>${l.status === "Pending" ? `<button class="btn sm" data-a="Approved" data-id="${l.id}">Approve</button> <button class="btn ghost sm" data-a="Rejected" data-id="${l.id}">Reject</button> ` : ""}${wdButtons(l)}</td></tr>`; }).join("") || "<tr><td colspan=8 class=muted>No leave requests.</td></tr>"}</tbody></table></div>
     <p class="muted small">Yearly quotas default to Sick 6 · Casual 9 · Earned 21. Change them per employee in Employees → Edit.</p>`;
-  p.querySelector("tbody").onclick = e => { const b = e.target.closest("[data-a]"); if (b) { API.setLeave(b.dataset.id, b.dataset.a); route(); } };
+  p.querySelector("tbody").onclick = e => { const b = e.target.closest("[data-a]"); if (b) { API.setLeave(b.dataset.id, b.dataset.a); route(); } wdClick(e, route); };
 }
 function adHolidays(p) {
   const { cyc, html } = holidayList();

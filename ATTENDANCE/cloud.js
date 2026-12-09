@@ -179,6 +179,9 @@ function start() {
   }
   function empSubs(id) {
     S.empSubs.forEach(u => u()); S.empSubs = [];
+    // reporting manager: the team's leaves (each leave carries mgr = the manager's id) – own bag, so a refusal doesn't retry the user's own records
+    (S.mgrSubs || []).forEach(u => u()); S.mgrSubs = [];
+    if (D().employees.some(e => e.manager === id)) listen(query(C("attLeaves"), where("mgr", "==", id)), S.mgrSubs);
     return Promise.all(Object.values(PER_EMP).map(n => listen(query(C(n), where("empId", "==", id)), S.empSubs)));
   }
   function adminSubs() {

@@ -11,7 +11,7 @@ let LV_TAB = "setup", LV_SUB = "types";
 const _adLeaveRequests = adLeaves;
 adLeaves = function (p) {
   const tabs = [["setup", "Leave setup"], ["holidays", "Holiday setup"], ["requests", "Leave requests"], ["reports", "Leave reports"], ["eoc", "End-of-cycle process"]];
-  const pend = API.db.leaves.filter(l => l.status === "Pending").length;
+  const pend = API.db.leaves.filter(l => l.status === "Pending" || (l.wdReq && lvActive(l))).length;   // incl. withdrawal requests
   p.innerHTML = `<div class="card lvbox" style="padding:0;overflow:hidden"><nav class="tabs" style="margin:0;padding:0 14px">${tabs.map(([k, l]) => `<a href="javascript:void 0" data-lv="${k}" class="${k === LV_TAB ? "on" : ""}">${l}${k === "requests" && pend ? ` <span class="pill warn">${pend}</span>` : ""}</a>`).join("")}</nav><div id="lvb" style="padding:16px"></div></div>`;
   p.querySelectorAll("[data-lv]").forEach(a => a.onclick = () => { LV_TAB = a.dataset.lv; adLeaves(p); });
   const b = $("#lvb", p);

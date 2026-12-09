@@ -89,6 +89,24 @@ function spoofFlags(fix, prev) {
   return f;
 }
 
+/* overnight check-out (10 Dec 2026): a check-in with no check-out can be closed after midnight –
+   until 06:00 next morning (night shift: shift end + 3 h). That check-out belongs to the check-in's day,
+   so 9 Dec 10:00 AM → 10 Dec 1:00 AM is 15 h on 9 Dec. After the cut-off the next punch is a new day's check-in. */
+function overnightDay(emp, lp, now = Date.now()) {
+  if (!emp || !lp || lp.type !== "IN") return null;
+  const y = new Date(dayKey(now) + "T12:00"); y.setDate(y.getDate() - 1);
+  if (lp.day !== dayKey(y.getTime())) return null;
+  const sh = typeof shiftFor === "function" ? shiftFor(emp, lp.day) : null;
+  const night = sh && sh !== "OFF" && toMin(sh.end) <= toMin(sh.start);
+  const cut = night ? Math.min(toMin(sh.end) + 180, 720) : 360, n = new Date(now);
+  return n.getHours() * 60 + n.getMinutes() < cut ? lp.day : null;
+}
+// the day whose check-in is still open (today's, or yesterday's before the cut-off), else null
+function openDay(emp, now = Date.now()) {
+  const lp = emp && API.lastPunch(emp.id); if (!lp || lp.type !== "IN") return null;
+  return lp.day === dayKey(now) ? lp.day : overnightDay(emp, lp, now);
+}
+
 /* ---------- The server-side rule set (must run on the server in production) ---------- */
 function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, photo, now }) {
   if (!emp || emp.status !== "Active") return { ok: false, reason: "Employee account is not active." };
@@ -104,7 +122,7 @@ function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, ph
   if (flags.some(x => x.startsWith("Impossible"))) return { ok: false, dist, flags, reason: "Location looks spoofed and was rejected: " + flags.join("; ") };
   if (emp?.noCam !== "1" && (!photo || !/^data:image\/jpeg;base64,/.test(photo) || photo.length < 4000)) return { ok: false, dist, reason: "A live camera photo is required." };
   // IN and OUT alternate; any number of pairs per day. Day = first check-in to last check-out.
-  const isIn = !!lastPunch && lastPunch.type === "IN" && lastPunch.day === dayKey(now);
+  const isIn = !!lastPunch && lastPunch.type === "IN" && (lastPunch.day === dayKey(now) || !!overnightDay(emp, lastPunch, now));
   if (type === "IN" && isIn) return { ok: false, dist, reason: "You are already checked in. Check out first." };
   if (type === "OUT" && !isIn) return { ok: false, dist, reason: inToday ? "You are already checked out. Check in again first." : "You can't check out without checking in today." };
   if (lastPunch && now - lastPunch.ts < 2000) return { ok: false, dist, reason: "Duplicate punch blocked — wait 2 seconds." };
@@ -311,7 +329,7 @@ const API = {
     const v = validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, photo, now });
     LocalServer.audit(emp?.id, "punch-" + type, v.ok ? "accepted" : "rejected: " + v.reason);
     if (!v.ok) { if (v.flags?.length) LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${v.flags.join("; ")}`); LocalServer.save(); throw new Error(v.reason); }
-    const ev = { id: uid(), empId: emp.id, day: dayKey(now), kind: type, type, ts: now, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags, ...(anyWhere(emp) && !inFence(fix, office) ? { anywhere: true } : {}) };
+    const ev = { id: uid(), empId: emp.id, day: type === "OUT" && lastPunch?.type === "IN" && lastPunch.day !== dayKey(now) ? lastPunch.day : dayKey(now), kind: type, type, ts: now, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags, ...(anyWhere(emp) && !inFence(fix, office) ? { anywhere: true } : {}) };
     this.db.events.push(ev);
     // photo retention: keep only the day's first check-in and last check-out photo
     if (type === "OUT") this.db.events.forEach(e => { if (e !== ev && e.empId === emp.id && e.day === ev.day && e.kind === "OUT" && e.photo) { e.photo = null; e.photoReplaced = true; } });

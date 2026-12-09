@@ -76,7 +76,9 @@ function detailedDay(e, d) {
     const om = Math.round((s.outside || 0) / 60000); if (om > 0) { out.outM = om; out.outside = rptDur(om); }
     const gm = Math.round((s.gpsOff || 0) / 60000); if (gm > 0) { out.gpsM = gm; out.gps = rptDur(gm); }
     if (!off && !hol && sh) {
-      const lateM = lateMinsOf(s.firstIn, sh), earlyM = lastOut ? toMin(sh.end) - minOf(lastOut) : 0;
+      const lateM = lateMinsOf(s.firstIn, sh), night = toMin(sh.end) <= toMin(sh.start), nextDay = lastOut && dayKey(lastOut) > d;
+      // check-out after midnight: day shift = no early going; night shift = compare with the shift end next morning
+      const earlyM = !lastOut ? 0 : nextDay ? (night ? toMin(sh.end) - minOf(lastOut) : 0) : night ? 1440 - minOf(lastOut) + toMin(sh.end) : toMin(sh.end) - minOf(lastOut);
       if (lateM > 0) { out.late = rptDur(lateM); out.lateM = lateM; }
       // Early By is optional: shown and totalled only for users marked "Early exit tracked"
       if (earlyM > 0 && e.earlyTrack === "1") { out.early = rptDur(earlyM); out.earlyM = earlyM; }
@@ -112,9 +114,11 @@ function detailedReport(from, to, emps) {
     {}, {},
     { cells: ["User", "Employee Code", "User Email", "Reporting Manager Email", "Employee Type", "Days", ...days.map(rptDate), "Total Late Coming (Month)", "Allowed Late Coming (Month)", "Final Late Coming (Month)", "Half Day Penalty (Days)"].map(B) }
   ];
-  const LINES = [["Status", "status"], ["InTime", "inT"], ["OutTime", "outT"], ["Duration", "dur"], ["Late By", "late"], ["Early By", "early"], ["OT", "ot"], ["Outside Office", "outside"], ["GPS Off", "gps"], ["Shift", "shift"]];
+  const LINES = [["Status", "status"], ["InTime", "inT"], ["OutTime", "outT"], ["Duration", "dur"], ["Late By", "late"], ["Early By", "early"], ["OT", "ot"], ["Outside Office", "outside"], ["GPS Off", "gps"], ["Shift", "shift"], ["OD", "od"], ["STL", "stl"]];
   for (const e of emps) {
     const per = days.map(d => detailedDay(e, d)), sum = k => per.reduce((s, x) => s + x[k], 0);
+    // OD and short leave: shown on their own lines only, not used in the attendance calculation
+    per.forEach((x, i) => { const L = k => (API.db.outduty || []).filter(o => o.empId === e.id && o.day === days[i] && (o.kind === "STL" ? "STL" : "OD") === k && !["Rejected", "Cancelled"].includes(o.status)).map(o => `${o.fromT}–${o.toT}`).join(", ") || "--"; x.od = L("OD"); x.stl = L("STL"); });
     const summary = `Total Work Duration: ${r1(sum("mins") / 60)}) (Present: ${r1(sum("P"))}) (Absent: ${r1(sum("A"))}) (Late By Hrs: ${r1(sum("lateM") / 60)}) (Early Exit By Hrs: ${r1(sum("earlyM") / 60)}) (Leaves Taken: ${r1(sum("L"))}) (Outside Office Hrs: ${r1(sum("outM") / 60)}) (GPS Off Hrs: ${r1(sum("gpsM") / 60)})`;
     // late coming: only for users with a late coming rule (directly or through a user group)
     const rule = typeof lateRuleOf === "function" ? lateRuleOf(e) : null;

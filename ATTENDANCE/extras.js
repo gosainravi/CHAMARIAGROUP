@@ -191,7 +191,7 @@ function markLeaveForm(e, d, done) {
     <div class="row" style="margin-top:12px"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn red">Mark leave</button></div></form>`);
   $("#mlf", m).onsubmit = ev => { ev.preventDefault(); try {
     API.requireAdmin(); const f = Object.fromEntries(new FormData(ev.target));
-    if (API.db.leaves.some(l => l.empId === e.id && !["Rejected", "Cancelled"].includes(l.status) && !(f.to < l.from || d > l.to))) throw new Error("A leave already covers these dates.");
+    if (API.db.leaves.some(l => l.empId === e.id && lvActive(l) && !(f.to < l.from || d > l.to))) throw new Error("A leave already covers these dates.");
     API.db.leaves.push({ id: uid(), empId: e.id, type: f.type, from: d, to: f.to, days: daysBetween(d, f.to).length, reason: f.reason, status: "Approved", ts: Date.now(), by: API.me().id, byAdmin: true });
     LocalServer.audit(API.me().id, "leave-mark", e.id + " " + d); LocalServer.save(); m.remove(); done();
   } catch (x) { $("#mle", m).innerHTML = `<div class="err">${esc(x.message)}</div>`; } };

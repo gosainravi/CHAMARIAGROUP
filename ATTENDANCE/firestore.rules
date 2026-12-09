@@ -135,8 +135,14 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'by', 'byName', 'at']);
     }
     match /att/{co}/attLeaves/{id} {
-      allow get, list: if mine(co, resource.data.empId);
+      allow get, list: if mine(co, resource.data.empId) || mine(co, resource.data.get('mgr', '-'));
       allow create: if mine(co, request.resource.data.empId) && request.resource.data.status == 'Pending';
+      // employee asks to withdraw his own leave (Admin / reporting manager decides)
+      allow update: if mine(co, resource.data.empId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['wdReq']);
+      // reporting manager approves / rejects / withdraws a team member's leave
+      allow update: if mine(co, resource.data.get('mgr', '-')) && request.resource.data.empId == resource.data.empId
+        && request.resource.data.get('mgr', '-') == resource.data.get('mgr', '-')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'by', 'at', 'mgrOk', 'reason', 'wdReq', 'wdBy', 'wdAt']);
     }
 
     // customer companies (owner panel)

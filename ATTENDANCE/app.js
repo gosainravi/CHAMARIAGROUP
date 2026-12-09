@@ -91,8 +91,8 @@ function viewEmployee() {
   const me = API.me(), office = API.officeOf(me);
   if (!window.isSecureContext) { app.innerHTML = `<div class="narrow"><div class="err">Attendance needs a secure (https) page for GPS and camera.</div></div>`; return; }
   const draw = () => {
-    const today = dayKey(Date.now()), evs = API.events(me.id, today), s = summarise(evs, Date.now());
-    const lp = API.lastPunch(me.id), checkedIn = lp?.type === "IN" && lp.day === today, doneIn = !!evs.some(e => e.kind === "IN");
+    const today = openDay(me) || dayKey(Date.now()), evs = API.events(me.id, today), s = summarise(evs, Date.now());   // after midnight: yesterday's open check-in
+    const checkedIn = !!openDay(me), doneIn = !!evs.some(e => e.kind === "IN");
     const f = G.fix, fresh = f && Date.now() - G.lastTs < CFG.maxFixAgeMs;
     const dist = f && office ? distanceM(f, office) : null;
     const goodAcc = f && f.accuracy <= CFG.maxAccuracyM;

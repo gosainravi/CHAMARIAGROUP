@@ -413,12 +413,13 @@ API.setLeave = function (id, status) {
 };
 function viewTeam() {
   const me = API.me(), T = team(me), today = dayKey(Date.now()), rows = dayRows(today).filter(r => T.some(t => t.id === r.e.id));
-  const pend = API.db.leaves.filter(l => l.status === "Pending" && T.some(t => t.id === l.empId));
+  const pend = API.db.leaves.filter(l => (l.status === "Pending" || (l.wdReq && lvActive(l))) && T.some(t => t.id === l.empId));
   app.innerHTML = `<div class="narrow">${empNav("team")}
     <div class="card"><h2>Today · ${T.length} team members</h2>${rows.map(r => `<div class="acc"><div style="flex:1"><b>${esc(r.e.name)}</b><div class="muted small">${r.s.firstIn ? `In ${tm(r.s.firstIn)}${r.s.lastOut ? " · Out " + tm(r.s.lastOut) : ""}` : "Not checked in"}</div></div><span class="pill ${r.s.firstIn ? "ok" : "grey"}">${API.dayStatus(r.e, today) || "—"}</span></div>`).join("") || '<p class="muted">No team members.</p>'}</div>
     <div class="card"><h2>Leave requests</h2>${pend.map(l => `<div class="acc"><div style="flex:1"><b>${esc(API.db.employees.find(e => e.id === l.empId)?.name)}</b><div class="muted small">${l.type} · ${l.days} day(s) · ${fmtDay(l.from)}${l.to !== l.from ? " to " + fmtDay(l.to) : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
-      <button class="btn sm" data-a="Approved" data-id="${l.id}">Approve</button> <button class="btn ghost sm" data-a="Rejected" data-id="${l.id}">Reject</button></div>`).join("") || '<p class="muted">No pending requests.</p>'}</div></div>`;
+      ${l.status === "Pending" ? `<button class="btn sm" data-a="Approved" data-id="${l.id}">Approve</button> <button class="btn ghost sm" data-a="Rejected" data-id="${l.id}">Reject</button>` : ""} ${wdButtons(l)}</div>`).join("") || '<p class="muted">No pending requests.</p>'}</div></div>`;
   app.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { API.setLeave(b.dataset.id, b.dataset.a); viewTeam(); });
+  app.querySelectorAll("[data-w]").forEach(b => b.onclick = e => wdClick(e, viewTeam));
 }
 
 /* ================= My attendance report: use the shift for timing/overtime ================= */

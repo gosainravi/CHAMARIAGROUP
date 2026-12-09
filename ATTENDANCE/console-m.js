@@ -82,8 +82,9 @@ function viewMc(page) {
     const L = API.db.leaves.filter(l => ids.has(l.empId)).sort((a, b) => (a.status === "Pending" ? 0 : 1) - (b.status === "Pending" ? 0 : 1) || b.ts - a.ts);
     const name = id => API.db.employees.find(e => e.id === id)?.name || id;
     wrap(`${mcHead("Manager console", "Leave management")}<div class="card">${L.map(l => `<div class="mc-row"><div class="nm"><b>${esc(name(l.empId))} · ${l.type} · ${l.days} day(s)</b><small>${l.from}${l.to !== l.from ? " to " + l.to : ""}${l.reason ? " · " + esc(l.reason) : ""}</small></div>
-      ${l.status === "Pending" ? `<button class="btn sm" data-a="Approved" data-id="${l.id}">Approve</button><button class="btn ghost sm" data-a="Rejected" data-id="${l.id}">Reject</button>` : `<span class="pill ${l.status === "Approved" ? "ok" : "grey"}">${l.status}</span>`}</div>`).join("") || '<p class="muted">No leave requests from your team.</p>'}</div>`);
+      ${l.status === "Pending" ? `<button class="btn sm" data-a="Approved" data-id="${l.id}">Approve</button><button class="btn ghost sm" data-a="Rejected" data-id="${l.id}">Reject</button>${wdButtons(l)}` : `${wdButtons(l)}<span class="pill ${l.status === "Approved" ? "ok" : "grey"}">${l.status}</span>`}</div>`).join("") || '<p class="muted">No leave requests from your team.</p>'}</div>`);
     app.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { try { API.setLeave(b.dataset.id, b.dataset.a); } catch (e) { return alert(e.message); } viewMc("leaves"); });
+    app.querySelectorAll("[data-w]").forEach(b => b.onclick = e => wdClick(e, () => viewMc("leaves")));
   }
 }
 
