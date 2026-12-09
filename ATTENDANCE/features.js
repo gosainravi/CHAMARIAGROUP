@@ -367,8 +367,8 @@ function adSettings(p) {
     ${sec("General & date format", `<label>Company name</label><input id="cn" value="${esc(S.company || "Chamaria Group")}"><label>Date format</label><select id="df">${["DD-MM-YYYY", "MM/DD/YYYY", "YYYY-MM-DD"].map(f => `<option ${f === S.dateFmt ? "selected" : ""}>${f}</option>`).join("")}</select>`)}
     ${sec("Attendance settings", `<div class="grid2"><div><label>Late after (grace, minutes)</label><input type="number" id="gi" min="0" value="${S.graceIn}"></div><div><label>Early exit before (minutes)</label><input type="number" id="go" min="0" value="${S.graceOut}"></div></div>
       <label>Late grace in reports</label><select id="gm">
-        <option value="off" ${(S.graceMode || "full") === "off" ? "selected" : ""}>Off – no grace (10:01 = 1 min late)</option>
-        <option value="full" ${(S.graceMode || "full") === "full" ? "selected" : ""}>On – late after grace, counted from shift start (10:12 = 12 min late)</option>
+        <option value="off" ${(S.graceMode || "off") === "off" ? "selected" : ""}>Off – no grace (10:01 = 1 min late)</option>
+        <option value="full" ${S.graceMode === "full" ? "selected" : ""}>On – late after grace, counted from shift start (10:12 = 12 min late)</option>
         <option value="after" ${S.graceMode === "after" ? "selected" : ""}>On – only minutes after grace are late (10:12 = 2 min late)</option></select>
       <p class="muted small">Grace minutes come from each shift (Shift setup) or the value above. Applies to Excel report, dashboards and the employee's Late coming card.</p>
       <label>Weekly off days</label><div class="row">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => `<label class="opt" style="margin:0"><input type="checkbox" class="wo" value="${i}" ${S.weekOff.includes(i) ? "checked" : ""}> ${d}</label>`).join("")}</div>

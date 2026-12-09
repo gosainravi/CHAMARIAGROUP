@@ -517,7 +517,7 @@ const minOf = ts => { const d = new Date(ts); return d.getHours() * 60 + d.getMi
    off   = no grace anywhere: 10:01 = 1 min late
    full  = within grace is on time; after grace, late is counted from shift start (10:12 = 12 min)
    after = within grace is on time; only minutes after the grace are late (10:12 = 2 min) */
-const graceMode = () => API.db.settings.graceMode || "full";
+const graceMode = () => API.db.settings.graceMode || "off";   // default off (company decision 10 Dec 2026); Admin can turn it on in Settings
 const graceOf = sh => graceMode() === "off" ? 0 : +(sh?.grace ?? CFG.lateGraceMin) || 0;
 const lateMinsOf = (ts, sh) => { const raw = minOf(ts) - toMin(sh.start), g = graceOf(sh); return raw <= g ? 0 : graceMode() === "after" ? raw - g : raw; };
 function buildReport(type, from, to, dep, emp) {
