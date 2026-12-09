@@ -106,7 +106,7 @@ function viewEmployee() {
     else if (!inside) { st = "Outside Office"; dot = "bad"; msg = "You must be physically present inside the authorized office premises to mark attendance."; }
     else { st = "Inside Office"; dot = "ok"; }
     const inEv = [...evs].reverse().find(e => e.kind === "IN"), outEv = [...evs].reverse().find(e => e.kind === "OUT");
-    app.innerHTML = `<div class="narrow">${empNav("")}
+    const html = `<div class="narrow">${empNav("")}
       <div class="card"><div class="status"><span class="dot ${dot}"></span><div style="flex:1"><div style="font-weight:800;font-size:1.15rem">${st}</div>
         <div class="muted small">${office ? esc(office.name) : ""}${dist != null ? ` · ${dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(2) + " km"} from office (${fenceText(office)})` : ""}${f ? ` · ±${Math.round(f.accuracy)} m` : ""}</div></div></div>
         ${msg ? `<p class="${dot === "ok" ? "muted" : ""}" style="margin:12px 0 0;${dot === "bad" ? "color:var(--bad);font-weight:600" : ""}">${esc(msg)}</p>` : ""}
@@ -127,6 +127,8 @@ function viewEmployee() {
         <h3 style="margin-top:14px">Activity</h3>${timeline(evs, true)}</div>` : ""}
       ${historyCard(me.id)}
     </div>`;
+    if (html === draw._last && $("#punch")) return;   // nothing changed → don't rebuild (stops the screen jumping)
+    const y = scrollY, open = $("details.card")?.open; draw._last = html; app.innerHTML = html; scrollTo(0, y);
     $("#punch").onclick = () => doPunch(checkedIn ? "OUT" : "IN");
   };
   startGeo(draw); draw();
