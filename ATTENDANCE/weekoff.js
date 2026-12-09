@@ -68,6 +68,9 @@ const _adHolidaysWO = adHolidays;
 adHolidays = function (p) {
   _adHolidaysWO(p);
   p.insertAdjacentHTML("afterbegin", woCard());
+  // a visible Remove button on every holiday (the row click already removes it after a confirm)
+  p.querySelectorAll("[data-h]").forEach(el => { el.style.cursor = "default"; el.insertAdjacentHTML("beforeend", '<button class="btn ghost sm" style="color:#b91c1c;border-color:#fecaca">🗑 Remove</button>'); });
+  p.querySelectorAll(".card p.muted.small").forEach(x => { if (/Tap a holiday/.test(x.textContent)) x.textContent = "Use Remove to delete a holiday. Please check the festival dates; they move every year."; });
   p.querySelector("#woadd").onclick = () => woForm(null);
   p.querySelectorAll("[data-wo]").forEach(b => b.onclick = () => woForm(b.dataset.wo));
   p.querySelectorAll("[data-wod]").forEach(b => b.onclick = () => { if (!confirm("Delete this weekly off policy?")) return; API.requireAdmin(); woPolicies().splice(+b.dataset.wod, 1); LocalServer.save(); route(); });
