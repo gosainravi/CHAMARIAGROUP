@@ -211,9 +211,9 @@ function loadFace() {
   });
   return faceReady;
 }
-async function faceOf(canvas) {
+async function faceOf(canvas, inputSize = 416) {
   const fa = await loadFace();
-  const all = await fa.detectAllFaces(canvas, new fa.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.4 })).withFaceLandmarks().withFaceDescriptors();
+  const all = await fa.detectAllFaces(canvas, new fa.TinyFaceDetectorOptions({ inputSize, scoreThreshold: 0.4 })).withFaceLandmarks().withFaceDescriptors();
   if (all.length === 0) throw new Error("No face found. Look straight at the camera in good light.");
   if (all.length > 1) throw new Error("More than one face in the photo. Only you should be in the picture.");
   if (all[0].detection.box.width < canvas.width * 0.18) throw new Error("Face is too far away. Hold the phone closer.");

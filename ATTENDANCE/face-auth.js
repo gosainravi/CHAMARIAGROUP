@@ -123,7 +123,8 @@ const FACE = {
     const emp = API.me(), mode = FACE.mode();
     if (!emp || mode === "off" || !opts?.photo) return _punch.call(API, type, opts);
     let d, note = null, best = null, enrol = false, learn = false;
-    try { d = await FACE.descr(opts.photo); }
+    const lv = FACE.live; FACE.live = null;
+    try { d = lv && Date.now() - lv.ts < 2500 ? lv.d : await FACE.descr(opts.photo); }
     catch (e) { if (mode === "block") throw new Error(e.message + " Try again."); note = "Face not checked: " + e.message; }
     if (d) {
       const refs = FACE.refs(emp);
@@ -295,8 +296,13 @@ async function faceCalibrate() {
 (function () {
   const base = viewEmployee;
   viewEmployee = function (...a) {
-    const r = base.apply(this, a); fcBanner(); return r;
+    const r = base.apply(this, a); fcBanner(); if (API.me()?.noCam !== "1" && FACE.mode() !== "off") setTimeout(faceWarm, 300); return r;
   };
+  // load the face models and run one blank scan once, so the first real scan in the camera is quick (warm-up takes 2–3 s)
+  let warmed = null;
+  function faceWarm() {
+    warmed ||= loadFace().then(() => { const c = document.createElement("canvas"); c.width = 320; c.height = 320; c.getContext("2d").fillRect(0, 0, 320, 320); return faceOf(c, 320).catch(() => {}); }).catch(() => { warmed = null; });
+  }
   function fcBanner() {
     const me = API.me(); if (!me || me.noCam === "1" || FACE.mode() === "off" || FACE.refs(me).length >= 6 || !/^#\/?$/.test(location.hash || "#/")) return;
     const n = app.querySelector(".narrow") || app; if (n.querySelector("#fcnote")) return;
@@ -398,14 +404,15 @@ try { route(); } catch (e) {}
         busy = true;
         try {
           const w = Math.min(480, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
-          const d = await faceOf(FACE.canvasOf(v, w, h)), best = Math.min(...refs.map(r => faceDistance(r, d)));
+          const d = await faceOf(FACE.canvasOf(v, w, h), 320), best = Math.min(...refs.map(r => faceDistance(r, d)));
+          FACE.live = { d, best, ts: Date.now() };   // reused at punch time if fresh (saves a second scan)
           const ok = best <= FACE.matchFor(/OUT/i.test(btn.textContent) ? "OUT" : "IN");
           box.classList.toggle("face-ok", ok); box.classList.toggle("face-no", !ok);
           f.textContent = ok ? "✓ Face matched" : "Face not matched · not the registered person";
         } catch (e) { box.classList.remove("face-ok"); box.classList.add("face-no"); f.textContent = /No face/.test(e.message) ? "No face seen · look at the camera" : e.message.replace(/\.$/, ""); }
         busy = false;
       }
-      setTimeout(loop, 700);
+      setTimeout(loop, 250);
     };
     loadFace().then(loop).catch(() => { f.textContent = ""; });
     new MutationObserver((_, o) => { if (!document.body.contains(box)) { alive = false; o.disconnect(); } }).observe(document.body, { childList: true });
