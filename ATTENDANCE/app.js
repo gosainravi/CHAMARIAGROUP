@@ -142,19 +142,20 @@ let _lateMemo = null;
 function lateCard(me) {
   const today = dayKey(Date.now()), key = me.id + today + API.db.events.length;
   if (!_lateMemo || _lateMemo.key !== key) {
-    let late = 0, early = 0, days = 0;
+    let late = 0, early = 0, days = 0; const list = [];
     try {
       for (let d = today.slice(0, 8) + "01"; d <= today; d = dayKey(new Date(d + "T12:00").getTime() + 864e5)) {
         const x = detailedDay(me, d), l = Math.max(x.lateM, 0), e = d < today ? Math.max(x.earlyAll, 0) : 0;
-        late += l; early += e; if (l > 0 || e > 0) days++;
+        late += l; early += e; if (l > 0 || e > 0) { days++; list.push({ d, l, e, inT: x.inT, outT: x.outT }); }
       }
     } catch (e) { console.warn(e); }
-    _lateMemo = { key, late, early, days };
+    _lateMemo = { key, late, early, days, list };
   }
   const m = _lateMemo, t = m.late + m.early, hm = n => n >= 60 ? `${Math.floor(n / 60)} hr ${n % 60} min` : `${n} min`;
-  return `<div class="card"><h2>Late coming – ${new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" })} (so far)</h2>
+  return `<details class="card" style="cursor:pointer" ${window._lateOpen ? "open" : ""} ontoggle="window._lateOpen=this.open"><summary style="list-style:none"><h2>Late coming – ${new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" })} (so far)</h2>
     <div class="stat" style="color:${t ? "var(--bad)" : "inherit"}">${Math.round(t)} min</div><div class="muted small">${t ? hm(Math.round(t)) + " · " : ""}${m.days} day(s)</div>
-    <div class="grid2" style="margin-top:10px"><div class="kv"><span>Late check-in</span><b>${Math.round(m.late)} min</b></div><div class="kv"><span>Early check-out</span><b>${Math.round(m.early)} min</b></div></div></div>`;
+    <div class="grid2" style="margin-top:10px"><div class="kv"><span>Late check-in</span><b>${Math.round(m.late)} min</b></div><div class="kv"><span>Early check-out</span><b>${Math.round(m.early)} min</b></div></div>${m.list.length ? `<div class="muted small" style="margin-top:8px">Tap to see dates ▾</div>` : ""}</summary>
+    ${m.list.length ? `<table class="tbl" style="margin-top:10px"><thead><tr><th>Date</th><th>Check-in</th><th>Late</th><th>Check-out</th><th>Early</th><th>Total</th></tr></thead><tbody>${m.list.map(r => `<tr><td>${new Date(r.d + "T12:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" })}</td><td>${r.inT}</td><td style="color:${r.l ? "var(--bad)" : ""}">${r.l ? Math.round(r.l) + " min" : "-"}</td><td>${r.outT}</td><td style="color:${r.e ? "var(--bad)" : ""}">${r.e ? Math.round(r.e) + " min" : "-"}</td><td><b>${Math.round(r.l + r.e)} min</b></td></tr>`).join("")}</tbody></table>` : `<p class="muted small">No late coming this month.</p>`}</details>`;
 }
 
 function historyCard(empId) {
