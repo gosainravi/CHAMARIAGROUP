@@ -358,7 +358,10 @@ const API = {
     // short leave (STL) is personal time: no live tracking points during its from–to time
     const hm = (d => pad(d.getHours()) + ":" + pad(d.getMinutes()))(new Date(fix.ts));
     const onSTL = live && (this.db.outduty || []).some(o => o.kind === "STL" && o.empId === emp.id && o.day === day && !["Rejected", "Cancelled"].includes(o.status) && hm >= o.fromT && hm < o.toT);
-    const keep = onSTL ? false : live ? (changed || !lastSample || (fix.accuracy <= 50 && moved >= Math.max(CFG.tripMoveM, fix.accuracy)))
+    // live tracking only inside the company's official hours (the person's shift); none on week off / holiday or outside shift time
+    const shL = live && typeof shiftFor === "function" ? shiftFor(emp, day) : null;
+    const offHrs = live && (!shL || shL === "OFF" || (this.holiday && this.holiday(day)) || (shL.start <= shL.end ? (hm < shL.start || hm >= shL.end) : (hm < shL.start && hm >= shL.end)));   // night shift crosses midnight
+    const keep = onSTL || offHrs ? false : live ? (changed || !lastSample || (fix.accuracy <= 50 && moved >= Math.max(CFG.tripMoveM, fix.accuracy)))
       : (changed || !lastSample || fix.ts - lastSample.ts >= CFG.sampleEveryMs);
     if (keep) {
       this.db.samples.push({ empId: emp.id, day, ts: fix.ts, lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(dist), inside, flags });
