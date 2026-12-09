@@ -1,0 +1,61 @@
+/* Location recovery.
+   Problem: the app stays open, the user turns phone Location OFF (Chrome then reports an error and the
+   location watch stops). When Location is turned ON again, the open app kept showing the old error.
+   Fix:
+   - when the app comes back to the screen, or every 10 s while an error is showing, location is retried quietly;
+   - on CHECK IN / CHECK OUT with a location error, location is asked again: this brings the browser's
+     permission popup (if not yet decided) or the phone's "turn on location" prompt where Chrome offers it;
+     if the site is blocked, or Location stays off, a short help popup shows the steps and a "Try again" button. */
+function geoRestart() {
+  if (G.watch != null) { try { navigator.geolocation.clearWatch(G.watch); } catch (e) {} G.watch = null; }
+  ensureGeo();
+}
+function geoPermState() {
+  try { return navigator.permissions?.query({ name: "geolocation" }).then(p => p.state).catch(() => "unknown") ?? Promise.resolve("unknown"); }
+  catch (e) { return Promise.resolve("unknown"); }
+}
+/* ask for one fresh high-accuracy reading: this is what makes Chrome show its prompts */
+function geoAskOnce() {
+  return new Promise(res => navigator.geolocation.getCurrentPosition(
+    p => res({ ok: true, p }), e => res({ ok: false, code: e.code }),
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }));
+}
+function geoHelp(kind) {
+  const blocked = kind === "blocked";
+  const m = modal(`<h2>${blocked ? "Allow location for attendance" : "Turn on Location"}</h2>
+    ${blocked
+      ? `<ol><li>Tap the <b>settings / 🔒 icon</b> at the left of the address bar.</li><li>Tap <b>Permissions</b> → <b>Location</b> → <b>Allow</b>.</li><li>Tap <b>Try again</b> below.</li></ol>`
+      : `<ol><li>Pull down the phone's top bar (quick settings).</li><li>Turn <b>Location</b> ON.</li><li>Tap <b>Try again</b> below.</li></ol>`}
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn red" id="geotry">Try again</button><button class="btn ghost" data-close>Close</button></div>`);
+  m.querySelector("#geotry").onclick = async () => { m.remove(); await geoRecover(true); };
+}
+/* returns true when location is working again */
+async function geoRecover(fromUser) {
+  if (!("geolocation" in navigator)) return false;
+  const st = await geoPermState();
+  if (st === "denied") { if (fromUser) geoHelp("blocked"); return false; }
+  if (!fromUser) { geoRestart(); return !G.err; }
+  const r = await geoAskOnce();
+  if (r.ok) {
+    const p = r.p; G.prev = G.fix;
+    G.fix = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, ts: p.timestamp || Date.now(), speed: p.coords.speed };
+    G.lastTs = Date.now(); G.err = null; geoRestart(); G.onFix && G.onFix(); return true;
+  }
+  geoHelp(r.code === 1 && (await geoPermState()) === "denied" ? "blocked" : "off");
+  return false;
+}
+(function () {
+  // back on screen → retry quietly
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && G.err) geoRecover(false).then(() => G.onFix && G.onFix()); });
+  // while an error is showing and the app is open → retry quietly every 10 s
+  setInterval(() => { if (!document.hidden && G.err && API.me()) geoRecover(false).then(() => G.onFix && G.onFix()); }, 10000);
+  // CHECK IN / CHECK OUT with a location error → ask again first
+  const base = doPunch;
+  doPunch = async function (type) {
+    if (G.err) {
+      const ok = await geoRecover(true);
+      if (!ok) return;
+    }
+    return base.apply(this, arguments);
+  };
+})();

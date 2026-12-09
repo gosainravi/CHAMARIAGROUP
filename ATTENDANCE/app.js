@@ -80,7 +80,7 @@ function ensureGeo() {
     ping();
   }, e => {
     try { if (!document.hidden && (e.code === 1 || e.code === 2 || (e.code === 3 && (!G.lastTs || Date.now() - G.lastTs > 120000)))) API.markGpsOff(e.code === 1 ? "Location permission turned off" : e.code === 2 ? "GPS / location turned off" : "No GPS signal"); } catch (x) { console.warn(x); }
-    if (e.code === 1) { G.err = "Location permission denied. Allow location for this site in your browser settings, then reload."; navigator.geolocation.clearWatch(G.watch); G.watch = null; }
+    if (e.code === 1) { G.err = "Location is off or not allowed. Turn on Location, then tap CHECK IN / CHECK OUT to try again."; navigator.geolocation.clearWatch(G.watch); G.watch = null; }
     else if (!G.fix) G.err = "Still looking for GPS… make sure Location is turned on in your phone.";
     ping();
   }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
