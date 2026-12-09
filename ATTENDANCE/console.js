@@ -22,12 +22,13 @@ Object.assign(API, {
   applyLeave({ type, from, to, reason }) {
     const me = API.me(); if (!me) throw new Error("Sign in first.");
     if (!from || !to || to < from) throw new Error("Choose a valid from and to date.");
-    const days = daysBetween(from, to).filter(d => new Date(d + "T12:00").getDay() !== 0 && !API.holiday(d)).length;
-    if (!days) throw new Error("Those dates are all Sundays or holidays.");
+    // leave is applied in the system before the leave day (no back-dated leave from the app) – 10 Dec 2026
+    if (from <= dayKey(Date.now())) throw new Error("Leave must be applied before the leave day. For a past or today's date, ask Admin.");
+    const sp = leaveSpan(me, from, to); from = sp.from; to = sp.to; const days = sp.days;
     const cyc = cycleOf(from), left = API.quota(me, type) - API.leaveUsed(me.id, type, cyc);
     if (days > left) throw new Error(`Only ${left} day(s) of this leave left.`);
     if (API.db.leaves.some(l => l.empId === me.id && lvActive(l) && !(to < l.from || from > l.to))) throw new Error("You already have leave on these dates.");
-    API.db.leaves.push({ id: uid(), empId: me.id, type, from, to, days, reason: String(reason || "").slice(0, 300), status: "Pending", ts: Date.now(), mgr: me.manager || "" });
+    API.db.leaves.push({ id: uid(), empId: me.id, type, from, to, days, reason: String(reason || "").slice(0, 300) + (sp.note || ""), status: "Pending", ts: Date.now(), mgr: me.manager || "" });
     LocalServer.notify("LEAVE", me.id, `${me.name} applied for ${days} day(s) ${type} from ${from}`); LocalServer.save();
   },
   setLeave(id, status) {
@@ -107,7 +108,8 @@ function viewLeaves() {
     <div class="card"><h2>Leave cycle ${cyc.label}</h2>${LEAVE_TYPES.map(([t, name]) => { const q = API.quota(me, t), left = q - API.leaveUsed(me.id, t, cyc); return `<div class="kv" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center"><div><b>${name}</b><span>${left} / ${q} days left</span></div><div class="lbar"><i style="width:${q ? left / q * 100 : 0}%"></i></div></div>`; }).join("")}</div>
     <div class="card"><h2>Apply for leave</h2><form id="lf"><div class="grid2">
       <div><label>Leave type</label><select name="type">${LEAVE_TYPES.map(([t, n]) => `<option value="${t}">${n}</option>`).join("")}</select></div><div></div>
-      <div><label>From</label><input type="date" name="from" required></div><div><label>To</label><input type="date" name="to" required></div></div>
+      <div><label>From</label><input type="date" name="from" min="${(d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date())}" required></div><div><label>To</label><input type="date" name="to" min="${(d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date())}" required></div></div>
+      <p class="muted small" style="margin:6px 0 0">Apply before the leave day. Week off between leave days is counted as leave.</p>
       <label>Reason</label><input name="reason" maxlength="300"><div id="lm"></div><button class="btn red" style="margin-top:12px">Apply</button></form></div>
     <div class="card"><h2>Applied leaves</h2>${mine.map(l => `<div class="acc"><div style="flex:1"><b>${LEAVE_TYPES.find(x => x[0] === l.type)[1]} · ${l.days} day(s)</b><div class="muted small">${l.from}${l.to !== l.from ? " to " + l.to : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
       <span class="pill ${l.status === "Approved" ? "ok" : l.status === "Pending" ? "warn" : "grey"}">${l.status}</span>${l.wdReq ? ` <span class="pill warn">Withdrawal asked</span>` : lvActive(l) && dayKey(Date.now()) < l.from ? ` <button class="btn ghost sm" data-c="${l.id}">Withdraw</button>` : ""}</div>`).join("") || `<p class="muted">No leave applied.</p>`}</div></div>`;
@@ -143,6 +145,26 @@ function viewProfile() {
    A leave counts as soon as it is applied (Pending or Approved); approval by Admin or the reporting manager is optional.
    Withdrawal: the employee asks before the leave starts; Admin or the reporting manager allows it, then the leave is removed. */
 function lvActive(l) { return l.status === "Approved" || l.status === "Pending"; }
+/* leave days (10 Dec 2026): week off days at the start or end of the range are not leave; week off days
+   between leave days are leave ("sandwich") – also when the leave on the other side was applied separately
+   (Fri leave + Mon leave with Sat/Sun off = Sat and Sun are leave too). A Saturday that is a working day is
+   simply a leave day. Holidays are never counted as leave. */
+function leaveSpan(emp, from, to) {
+  const step = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return dayKey(x.getTime()); };
+  const wo = d => typeof shiftFor === "function" ? shiftFor(emp, d) === "OFF" : new Date(d + "T12:00").getDay() === 0;
+  const off = d => wo(d) || !!API.holiday(d);
+  while (from <= to && off(from)) from = step(from, 1);
+  while (to >= from && off(to)) to = step(to, -1);
+  if (from > to) throw new Error("Those dates are all week off or holidays.");
+  const mine = API.db.leaves.filter(l => l.empId === emp.id && lvActive(l)), onLeave = d => mine.some(l => d >= l.from && d <= l.to);
+  let note = "";
+  // week off between this leave and a leave just before / just after it
+  let p = step(from, -1), gap = []; for (let i = 0; i < 10 && off(p); i++) { gap.unshift(p); p = step(p, -1); }
+  if (gap.some(wo) && onLeave(p)) { from = gap[0]; note = " [incl. week off between leaves]"; }
+  let n = step(to, 1); gap = []; for (let i = 0; i < 10 && off(n); i++) { gap.push(n); n = step(n, 1); }
+  if (gap.some(wo) && onLeave(n)) { to = gap[gap.length - 1]; note = " [incl. week off between leaves]"; }
+  return { from, to, days: daysBetween(from, to).filter(d => !API.holiday(d)).length, note };
+}
 function lvCanDecide(l, me = API.me()) { return !!me && (isAdminRole(me.role) || API.db.employees.find(e => e.id === l.empId)?.manager === me.id); }
 API.requestWithdraw = function (id) {
   const l = API.db.leaves.find(x => x.id === id), me = API.me();

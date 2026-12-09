@@ -87,13 +87,13 @@ function adminLeaveForm(done) {
     <div class="err" id="lferr" hidden></div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" data-close style="flex:1">Cancel</button><button class="btn red" id="lfgo" style="flex:1">Save leave</button></div>`);
   m.querySelector("#lfgo").onclick = () => {
-    const q = s => m.querySelector(s).value, emp = D.employees.find(e => e.id === q("#lfe")), from = q("#lff"), to = q("#lfto");
+    const q = s => m.querySelector(s).value, emp = D.employees.find(e => e.id === q("#lfe")); let from = q("#lff"), to = q("#lfto");
     const err = x => { const b = m.querySelector("#lferr"); b.hidden = false; b.textContent = x; };
     try {
       API.requireAdmin();
       if (!from || !to || to < from) return err("Choose a valid From and To date.");
-      const days = daysBetween(from, to).filter(d => new Date(d + "T12:00").getDay() !== 0 && !API.holiday(d)).length;
-      if (!days) return err("Those dates are all Sundays or holidays.");
+      let sp; try { sp = leaveSpan(emp, from, to); } catch (x) { return err(x.message); }
+      const days = sp.days; from = sp.from; to = sp.to;   // same day count as the employee's own leave (week off between leave days = leave)
       if (D.leaves.some(l => l.empId === emp.id && lvActive(l) && !(to < l.from || from > l.to))) return err("This employee already has leave on these dates.");
       const l = { id: uid(), empId: emp.id, type: q("#lft"), from, to, days, reason: q("#lfr").slice(0, 300), status: q("#lfs"), ts: Date.now(), by: API.me().id };
       D.leaves.push(l); LocalServer.audit(API.me().id, "leave-create", `${emp.id} ${from}..${to}`); LocalServer.save();

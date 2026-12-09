@@ -98,13 +98,26 @@ const FACE = {
   pctFor(type) { return this.punchPct(); },
   score: d => Math.max(0, Math.round(100 * (1 - d / 1.2))),   // 50% = distance 0.60, the usual "same person" limit (was 2.4 before 10 Dec 2026: 50% then allowed 1.2, which let other people match)
   LEARN_MAX: 0.45, NEW_MIN: 0.25, KEEP: 16,
+  /* Stored faces (10 Dec 2026): calibration pictures are kept for good – one per calibration step, up to 13 –
+     plus learnt looks: the first 3 ever learnt stay, the last 3 roll (a new look replaces the oldest of those 3).
+     Layout of the "face" list: a header (128 numbers: -999, calibration count, zeros), the calibration faces,
+     then the learnt faces. Older lists without the header are treated as calibration (nothing is lost). */
+  CAL_MAX: 13, LEARN_FIRST: 3, LEARN_LAST: 3,
+  parts(emp) {
+    const f = emp?.face; if (!Array.isArray(f) || !f.length || f.length % 128) return { cal: [], learnt: [] };
+    const v = []; for (let i = 0; i < f.length; i += 128) v.push(f.slice(i, i + 128));
+    if (v[0][0] === -999) { const c = Math.max(0, Math.min(v.length - 1, +v[0][1] || 0)); return { cal: v.slice(1, 1 + c), learnt: v.slice(1 + c) }; }
+    return { cal: v, learnt: [] };
+  },
+  store(emp, cal, learnt, photo) {
+    const hdr = [-999, cal.length, ...new Array(126).fill(0)];
+    emp.face = [hdr, ...cal, ...learnt].flat().map(v => +(+v).toFixed(5));
+    if (photo) emp.facePhoto = photo; emp.faceAt = Date.now(); LocalServer.save();
+  },
   // reference faces live on the employee record ("face": flat list of 128-number descriptors) — the only
   // face field an employee may write on the server
-  refs(emp) {
-    const f = emp.face; if (!Array.isArray(f) || !f.length || f.length % 128) return [];
-    const out = []; for (let i = 0; i < f.length; i += 128) out.push(f.slice(i, i + 128)); return out;
-  },
-  setRefs(emp, list, photo) { emp.face = list.slice(-this.KEEP).flat().map(v => +(+v).toFixed(5)); if (photo) emp.facePhoto = photo; emp.faceAt = Date.now(); LocalServer.save(); },
+  refs(emp) { const p = this.parts(emp); return [...p.cal, ...p.learnt]; },
+  setRefs(emp, list, photo) { this.store(emp, list.slice(0, this.CAL_MAX), [], photo); },   // a new set of calibration faces
   // draws the image and lifts brightness / contrast when the picture is dark (low light)
   canvasOf(src, w, h) {
     const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.drawImage(src, 0, 0, w, h);
@@ -136,13 +149,14 @@ const FACE = {
           LocalServer.notify("SPOOF", emp.id, `${emp.name}: face did not match the registered face (${type === "IN" ? "check-in" : "check-out"})`);
           if (mode === "block") { LocalServer.audit(emp.id, "face-mismatch", FACE.score(best) + "% (need " + FACE.pctFor(type) + "%)"); LocalServer.save(); throw new Error("Face does not match the registered person. Only the registered employee can mark attendance. Try again facing the camera in good light; if your look has changed a lot, ask Admin to reset your face."); }
           note = "Face did not match";
-        } else if (best <= FACE.LEARN_MAX && best >= FACE.NEW_MIN && faceDistance(refs[0], d) <= FACE.MATCH) learn = true;   // learn a new look (spectacles off, beard, weight); never drifts away from the first registered face
+        } else if (best <= FACE.LEARN_MAX && best >= FACE.NEW_MIN && Math.min(...FACE.parts(emp).cal.map(r => faceDistance(r, d))) <= FACE.MATCH) learn = true;   // learn a new look (spectacles off, beard, weight); never drifts away from the calibration faces
       }
     }
     const r = await _punch.call(API, type, opts);
-    if (enrol) FACE.setRefs(emp, [d], opts.photo);
-    else if (learn) { const refs = FACE.refs(emp);   // rolling (10 Dec 2026): when full, the oldest learnt look makes room; the first registered face always stays
-      FACE.setRefs(emp, refs.length < FACE.KEEP ? [...refs, d] : [refs[0], ...refs.slice(2), d]); }
+    if (enrol) FACE.store(emp, [d], [], opts.photo);   // first punch registers the face (kept like a calibration face)
+    else if (learn) { const { cal, learnt } = FACE.parts(emp), F3 = FACE.LEARN_FIRST, max = F3 + FACE.LEARN_LAST;
+      // first 3 learnt looks stay; of the last 3 the oldest makes room for the new one; calibration is never touched
+      FACE.store(emp, cal, learnt.length < max ? [...learnt, d] : [...learnt.slice(0, F3), ...learnt.slice(F3 + 1, max), d]); }
     if (note) LocalServer.audit(emp.id, "face-note", note);
     return r;
   };
@@ -245,7 +259,7 @@ async function faceCalibrate() {
   $("#fcx", box).onclick = end;
   try { await loadFace(); } catch (e) { end(); return alert(e.message); }
   await new Promise(r => v.readyState >= 2 ? r() : (v.onloadeddata = r));
-  const got = [], per = 2, snap = () => FACE.canvasOf(v, v.videoWidth, v.videoHeight);
+  const got = [], gotStep = [], per = 2, snap = () => FACE.canvasOf(v, v.videoWidth, v.videoHeight);
   let photo = null;
   for (let i = 0; i < CAL_STEPS.length && !stop; i++) {
     const [txt, optional, arw] = CAL_STEPS[i]; $("#farw", box).textContent = arw; let skip = false, n = 0;
@@ -257,7 +271,7 @@ async function faceCalibrate() {
         const c = snap(), d = await faceOf(c);
         if (got.length && Math.min(...got.map(x => faceDistance(x, d))) > 0.62) { $("#fcp", box).textContent = "That looks like a different person. Only you should be in front of the camera."; continue; }
         if (got.some(x => faceDistance(x, d) < 0.12)) { $("#fcp", box).textContent = "Hold this pose…"; if (Date.now() - t0 > 6000) n++; continue; }
-        got.push(d); n++; if (!photo) photo = c.toDataURL("image/jpeg", 0.7);
+        got.push(d); gotStep.push(i); n++; if (!photo) photo = c.toDataURL("image/jpeg", 0.7);
         $("#fcp", box).textContent = `✓ captured (${got.length})`;
       } catch (e) { $("#fcp", box).textContent = e.message; if (optional && Date.now() - t0 > 15000) skip = true; }
       $("#fcb", box).style.width = Math.round(((i + n / per) / CAL_STEPS.length) * 100) + "%"; $("#fsv", box).innerHTML = ringSvg((i + n / per) / CAL_STEPS.length);
@@ -269,7 +283,8 @@ async function faceCalibrate() {
   // re-calibration must be the same person as the registered face (stops someone else registering on this phone)
   const old = FACE.refs(me);
   if (old.length) { const best = Math.min(...got.map(d => Math.min(...old.map(r => faceDistance(r, d))))); if (best > FACE.MATCH) { LocalServer.notify("SPOOF", me.id, `${me.name}: face calibration by a different face was refused`); LocalServer.save(); return alert("This face does not match the registered face, so it was not saved. Ask Admin to reset your face first if needed."); } }
-  FACE.setRefs(me, got, photo); LocalServer.audit(me.id, "face-calibrated", got.length + " samples");
+  const cal = got.filter((_, k) => gotStep.indexOf(gotStep[k]) === k);   // one picture per calibration step (up to 13), all kept for good
+  FACE.store(me, cal, [], photo); LocalServer.audit(me.id, "face-calibrated", cal.length + " calibration pictures");
   alert(`Face calibrated with ${got.length} pictures. Check-in and check-out will now recognise you more reliably.`);
   route();
 }
@@ -277,10 +292,10 @@ async function faceCalibrate() {
   const base = viewProfile;
   viewProfile = function () {
     base();
-    const me = API.me(), n = FACE.refs(me).length;
+    const me = API.me(), fp = FACE.parts(me), n = fp.cal.length + fp.learnt.length;
     const card = document.createElement("div"); card.className = "card";
     card.innerHTML = `<div class="row" style="justify-content:space-between"><div><h2 style="margin:0">Face calibration</h2>
-      <div class="muted small">${n ? `${n} face pictures saved${me.faceAt ? " · " + new Date(me.faceAt).toLocaleDateString("en-IN") : ""}` : "Not done yet"}</div></div>
+      <div class="muted small">${n ? `${fp.cal.length} calibration + ${fp.learnt.length} learnt face pictures saved${me.faceAt ? " · " + new Date(me.faceAt).toLocaleDateString("en-IN") : ""}` : "Not done yet"}</div></div>
       <span class="pill ${n >= 6 ? "ok" : n ? "warn" : "grey"}">${n >= 6 ? "Calibrated" : n ? "Basic" : "Not set"}</span></div>
       <p class="muted small" style="margin:10px 0">Read your face once in a few looks (straight, left, right, with and without spectacles, low light). After this, check-in and check-out recognise you even if your look changes a little. Takes about 30 seconds.</p>
       <button class="btn red block" id="fcgo">${n ? "Calibrate again" : "Start face calibration"}</button>`;

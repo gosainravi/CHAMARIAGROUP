@@ -11,9 +11,10 @@
 
   function liveState(me) {
     if (!me || !isLive(me)) return null;
-    const today = dayKey(Date.now()), sh = typeof shiftFor === "function" ? shiftFor(me, today) : null, hm = hmNow();
+    // the open check-in may be yesterday's (night shift after midnight): use that day's shift, like API.track
+    const od = openDay(me), today = od || dayKey(Date.now()), sh = typeof shiftFor === "function" ? shiftFor(me, today) : null, hm = hmNow();
     const off = !sh || sh === "OFF" || !!(API.holiday && API.holiday(today));
-    const lp = API.lastPunch(me.id), checkedIn = lp?.type === "IN" && lp.day === today;
+    const checkedIn = !!od;
     const inShift = !off && (sh.start <= sh.end ? hm >= sh.start && hm < sh.end : hm >= sh.start || hm < sh.end);
     const stl = (API.db.outduty || []).some(o => o.kind === "STL" && o.empId === me.id && o.day === today && !["Rejected", "Cancelled"].includes(o.status) && hm >= o.fromT && hm < o.toT);
     // the shift shown is today's, or the user's usual shift on a day off

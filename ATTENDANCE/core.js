@@ -342,7 +342,9 @@ const API = {
   /* Location samples while the app is open. The server recomputes inside/outside itself. */
   track(fix, prevFix) {
     const emp = this.me(); if (!emp) return null;
-    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || lp.day !== dayKey(fix.ts)) return null;
+    // the open check-in may be yesterday's (night shift / overnight work after midnight): tracking keeps going for it,
+    // and live points are still kept only inside the shift hours (offHrs below)
+    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || openDay(emp, fix.ts) !== lp.day) return null;
     const live = isLive(emp), free = anyWhere(emp);
     if (free && !live) return null;   // works from anywhere: no geo-fence exits / out-of-office tracking
     const office = this.officeOf(emp), dist = distanceM(fix, office);
@@ -401,7 +403,7 @@ const API = {
   /* GPS / location switched off on the phone while checked in: recorded for information only, never changes attendance */
   markGpsOff(reason) {
     const emp = this.me(); if (!emp) return;
-    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || lp.day !== dayKey(Date.now())) return;
+    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || openDay(emp) !== lp.day) return;
     const evs = this.events(emp.id, lp.day), last = [...evs].reverse().find(e => ["IN", "ENTRY", "EXIT", "GAP_START", "GAP_END"].includes(e.kind));
     if (last?.kind === "GAP_START") return;
     this.db.events.push({ id: uid(), empId: emp.id, day: lp.day, kind: "GAP_START", ts: Date.now(), source: "geo", cause: "gps", reason });
