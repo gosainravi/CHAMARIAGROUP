@@ -88,14 +88,14 @@ function askOwnPwd(emp, forced) {
 /* ---------- face match on punch ---------- */
 const FACE = {
   mode: () => API.db.settings.faceMode || "block",           // block | flag | off
-  // match % (Admin setting, default 50% as asked by the company in Dec 2026; 75% = face distance 0.60, the usual "same person" limit)
+  // match % (Admin setting, default 50% = face distance 0.60, the usual "same person" limit; higher % = stricter)
   pct: () => Math.min(95, Math.max(50, +(API.db.settings.faceMatchPct || 50))),
-  get MATCH() { return +(2.4 * (1 - this.pct() / 100)).toFixed(3); },
+  get MATCH() { return +(1.2 * (1 - this.pct() / 100)).toFixed(3); },
   // check-in and check-out are allowed from a 50% face match (company decision, 9 Dec 2026); calibration still uses pct()
   punchPct: () => Math.min(FACE.pct(), Math.max(20, +(API.db.settings.facePunchPct || 50))),
-  matchFor(type) { return +(2.4 * (1 - this.punchPct() / 100)).toFixed(3); },
+  matchFor(type) { return +(1.2 * (1 - this.punchPct() / 100)).toFixed(3); },
   pctFor(type) { return this.punchPct(); },
-  score: d => Math.max(0, Math.round(100 * (1 - d / 2.4))),
+  score: d => Math.max(0, Math.round(100 * (1 - d / 1.2))),   // 50% = distance 0.60, the usual "same person" limit (was 2.4 before 10 Dec 2026: 50% then allowed 1.2, which let other people match)
   LEARN_MAX: 0.45, NEW_MIN: 0.25, KEEP: 16,
   // reference faces live on the employee record ("face": flat list of 128-number descriptors) — the only
   // face field an employee may write on the server
