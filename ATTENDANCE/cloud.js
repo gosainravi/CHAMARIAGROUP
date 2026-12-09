@@ -362,6 +362,15 @@ function start() {
     catch (e) {
       if (e.paths && !e.paths.includes(`attEvents/${ev.id}`)) { console.warn("refused (not the punch)", e.paths); return ev; }
       D().events = D().events.filter(x => x !== ev);
+      // record why a punch failed, so Admin can see it (Alerts) – phone clock, GPS, distance
+      try {
+        let skew = null; try { const r = await fetch(location.href.split("#")[0], { method: "HEAD", cache: "no-store" }); skew = Math.round((Date.now() - new Date(r.headers.get("date")).getTime()) / 1000); } catch (_) {}
+        const me = API.me(), f = o?.fix || {};
+        API.db.notes.push({ id: uid(), kind: "PUNCH_FAIL", empId: me?.id, ts: Date.now(), read: false,
+          text: `${me?.name}: ${type === "IN" ? "check-in" : "check-out"} refused by server – GPS ±${Math.round(f.accuracy || 0)} m, ${ev.dist ?? "?"} m from site, fix ${Math.round((Date.now() - (f.ts || Date.now())) / 1000)} s old${skew != null ? `, phone clock ${skew > 0 ? "+" : ""}${skew} s` : ""} (${String(e.message).slice(0, 60)})` });
+        if (skew != null && Math.abs(skew) > 100) { await flush().catch(() => {}); throw new Error(`Your phone's clock is wrong by ${Math.round(Math.abs(skew) / 60)} min. Turn on Settings → Date & time → "Set automatically", then try again.`); }
+        await flush().catch(() => {});
+      } catch (x) { if (/clock/.test(x.message)) throw x; }
       throw new Error(/permission/i.test(e.message) ? "The server refused this attendance (outside the site radius, poor GPS, or this phone is not the registered one)." : "Could not reach the server, attendance not marked: " + e.message);
     }
     return ev;

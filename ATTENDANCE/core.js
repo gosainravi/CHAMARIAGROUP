@@ -338,7 +338,7 @@ const API = {
     localStorage.setItem(seenKey, String(fix.ts));
     let changed = null;
     const push = (kind, extra = {}) => { const e = { id: uid(), empId: emp.id, day, kind, ts: fix.ts, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(dist), ...extra }; this.db.events.push(e); changed = e; return e; };
-    if (!free && seen && fix.ts - seen > CFG.gapMs && last?.kind !== "GAP_START") {
+    if (!free && seen && seen >= lp.ts && fix.ts - seen > CFG.gapMs && last?.kind !== "GAP_START") {   // only gaps after today's check-in
       push("GAP_START", { ts: seen + 1 });
       LocalServer.notify("GAP", emp.id, `${emp.name}: no location from ${tm(seen)} to ${tm(fix.ts)}`);
     }
