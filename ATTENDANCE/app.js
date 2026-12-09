@@ -118,6 +118,7 @@ function viewEmployee() {
         <button class="btn ${checkedIn ? "" : "red"} block big" id="punch" style="margin-top:14px" ${office ? "" : "disabled"}>${checkedIn ? "CHECK OUT" : "CHECK IN"}</button>
         <div id="pmsg"></div>
       </div>
+      ${lateCard(me)}
       ${s.firstIn ? `<div class="card"><h2>Today</h2><div class="grid2">
         <div class="kv"><span>First check-in</span><b>${tm(s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${tm(s.lastOut)}</b></div>
         <div class="kv"><span>Working hours (first in → last out)</span><b>${dur(s.span)}</b></div><div class="kv"><span>Out duty / out of office (OUT → IN)</span><b>${dur(s.outDuty)}</b></div>
@@ -134,6 +135,26 @@ function viewEmployee() {
   document.addEventListener("visibilitychange", vis); addEventListener("pagehide", vis);
   cleanup.push(() => { document.removeEventListener("visibilitychange", vis); removeEventListener("pagehide", vis); });
   window._redraw = draw;
+}
+
+/* Total late coming this month so far (late check-in + early check-out minutes, same rule as the Excel report) */
+let _lateMemo = null;
+function lateCard(me) {
+  const today = dayKey(Date.now()), key = me.id + today + API.db.events.length;
+  if (!_lateMemo || _lateMemo.key !== key) {
+    let late = 0, early = 0, days = 0;
+    try {
+      for (let d = today.slice(0, 8) + "01"; d <= today; d = dayKey(new Date(d + "T12:00").getTime() + 864e5)) {
+        const x = detailedDay(me, d), l = Math.max(x.lateM, 0), e = d < today ? Math.max(x.earlyAll, 0) : 0;
+        late += l; early += e; if (l > 0 || e > 0) days++;
+      }
+    } catch (e) { console.warn(e); }
+    _lateMemo = { key, late, early, days };
+  }
+  const m = _lateMemo, t = m.late + m.early, hm = n => n >= 60 ? `${Math.floor(n / 60)} hr ${n % 60} min` : `${n} min`;
+  return `<div class="card"><h2>Late coming – ${new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" })} (so far)</h2>
+    <div class="stat" style="color:${t ? "var(--bad)" : "inherit"}">${Math.round(t)} min</div><div class="muted small">${t ? hm(Math.round(t)) + " · " : ""}${m.days} day(s)</div>
+    <div class="grid2" style="margin-top:10px"><div class="kv"><span>Late check-in</span><b>${Math.round(m.late)} min</b></div><div class="kv"><span>Early check-out</span><b>${Math.round(m.early)} min</b></div></div></div>`;
 }
 
 function historyCard(empId) {
