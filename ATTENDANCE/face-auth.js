@@ -247,7 +247,7 @@ async function faceCalibrate() {
   if (!navigator.mediaDevices?.getUserMedia) return alert("This browser can't open the camera.");
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false }); }
-  catch (e) { return alert(e.name === "NotAllowedError" ? "Camera permission denied. Allow the camera for this site and try again." : "Camera unavailable: " + e.message); }
+  catch (e) { if ((e.name === "NotAllowedError" || e.name === "SecurityError") && typeof camHelp === "function") return camHelp(); return alert("Camera unavailable: " + e.message); }
   const box = document.createElement("div"); box.className = "cam"; box.id = "fcal";
   box.innerHTML = `<video playsinline muted autoplay></video><div class="oval"></div><div class="fring go" id="fring"><div id="fsv"></div><div class="arw" id="farw">•</div></div>
     <div class="hint" style="font-size:1.05rem"><div id="fcs">Loading face reader…</div><div id="fcp" style="font-size:.85rem;opacity:.85;margin-top:6px"></div></div>

@@ -59,7 +59,16 @@ function viewLogin() {
 }
 
 /* ---------- Employee dashboard ---------- */
-const G = { fix: null, prev: null, err: null, watch: null, lastTs: 0, onFix: null };
+const G = { fix: null, prev: null, err: null, watch: null, lastTs: 0, onFix: null, recent: [] };
+/* D2 (10 Dec 2026): indoors one GPS reading can be poor while the next is fine, so the punch uses the most accurate
+   reading of the last 15 seconds (not just the latest one). The site's geo-fence shape is not touched. */
+const BEST_WINDOW_MS = 15000;
+function bestFix() {
+  const now = Date.now(), r = (G.recent || []).filter(f => now - f.at <= BEST_WINDOW_MS);
+  if (G.fix && now - G.lastTs <= BEST_WINDOW_MS && !r.some(f => f.ts === G.fix.ts)) r.push({ ...G.fix, at: G.lastTs });
+  if (!r.length) return G.fix;
+  const b = r.reduce((a, c) => c.accuracy < a.accuracy ? c : a); const { at, ...fix } = b; return fix;
+}
 /* One GPS watch for the whole session: started at sign-in, kept running across tabs, so the
    location is already warm when the employee opens Check in. */
 function ensureGeo() {
@@ -76,6 +85,7 @@ function ensureGeo() {
     G.prev = G.fix;
     G.fix = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, ts: p.timestamp || Date.now(), speed: p.coords.speed };
     G.err = null; G.lastTs = Date.now();
+    G.recent = [...(G.recent || []).filter(f => G.lastTs - f.at <= BEST_WINDOW_MS), { ...G.fix, at: G.lastTs }].slice(-30);
     try { API.track(G.fix, G.prev); } catch (e) { console.warn(e); }
     ping();
   }, e => {
@@ -93,7 +103,7 @@ function viewEmployee() {
   const draw = () => {
     const today = openDay(me) || dayKey(Date.now()), evs = API.events(me.id, today), s = summarise(evs, Date.now());   // after midnight: yesterday's open check-in
     const checkedIn = !!openDay(me), doneIn = !!evs.some(e => e.kind === "IN");
-    const f = G.fix, fresh = f && Date.now() - G.lastTs < CFG.maxFixAgeMs;
+    const f = bestFix(), fresh = f && Date.now() - G.lastTs < CFG.maxFixAgeMs;
     const dist = f && office ? distanceM(f, office) : null;
     const goodAcc = f && f.accuracy <= CFG.maxAccuracyM;
     const inside = dist != null && (anyWhere(me) || inFence(f, office));
@@ -186,12 +196,12 @@ function timeline(evs, forEmp) {
 
 /* Geo gate shown inside the camera: same checks the server runs */
 function geoGate() {
-  const office = API.officeOf(API.me()), f = G.fix;
+  const office = API.officeOf(API.me()), f = bestFix();
   if (!office) return { ok: false, text: "No office assigned" };
   if (G.err) return { ok: false, text: G.err };
   if (!f || Date.now() - G.lastTs > CFG.maxFixAgeMs) return { ok: false, text: "Finding your location…" };
   const d = distanceM(f, office);
-  if (f.accuracy > CFG.maxAccuracyM) return { ok: false, text: `GPS accuracy ±${Math.round(f.accuracy)} m — move near a window` };
+  if (f.accuracy > CFG.maxAccuracyM) return { ok: false, text: `Getting a better GPS reading (±${Math.round(f.accuracy)} m now, need ±${CFG.maxAccuracyM} m) — wait a few seconds or move near a window` };
   if (anyWhere(API.me())) return { ok: true, text: inFence(f, office) ? `Inside office · ${Math.round(d)} m from centre` : `Outside office (allowed for you) · location recorded` };
   if (!inFence(f, office)) return { ok: false, text: `Outside office · ${d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(2) + " km"} away` };
   return { ok: true, text: `Inside office · ${Math.round(d)} m from centre` };
@@ -228,10 +238,10 @@ async function faceOf(canvas, inputSize = 416) {
 /* ---------- Live camera capture (no gallery uploads) ---------- */
 async function capturePhoto(label) {
   // Admin exception: this user may punch without the camera (e.g. broken camera); location is still checked
-  if (API.me()?.noCam === "1") { const g = geoGate(); if (!g.ok) throw new Error(g.text); if (!confirm(label + " now? (camera not required for you)")) throw new Error("Cancelled — attendance not marked."); return { photo: null, fix: G.fix, face: null }; }
+  if (API.me()?.noCam === "1") { const g = geoGate(); if (!g.ok) throw new Error(g.text); if (!confirm(label + " now? (camera not required for you)")) throw new Error("Cancelled — attendance not marked."); return { photo: null, fix: bestFix(), face: null }; }
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera.");
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
-    .catch(e => { throw new Error(e.name === "NotAllowedError" ? "Camera permission denied. Allow camera for this site and try again." : "Camera unavailable: " + e.message); });
+    .catch(e => { if (e.name === "NotAllowedError" || e.name === "SecurityError") { camHelp(); throw new Error("Camera is not allowed. Follow the steps shown, then try again."); } throw new Error("Camera unavailable: " + e.message); });
   const box = document.createElement("div"); box.className = "cam"; box.id = "cam";
   box.innerHTML = `<video playsinline autoplay muted></video>
     <div class="hint" hidden></div>
@@ -258,7 +268,7 @@ async function capturePhoto(label) {
       const stamp = new Date().toLocaleString("en-IN");
       x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(0, h - 34, w, 34); x.fillStyle = "#fff"; x.font = "bold 18px system-ui"; x.fillText(stamp, 12, h - 11);
       if (busy) return; busy = true;
-      const fix = G.fix; stop(); res({ photo: c.toDataURL("image/jpeg", 0.72), fix, face: null });
+      const fix = bestFix(); stop(); res({ photo: c.toDataURL("image/jpeg", 0.72), fix, face: null });
     };
   });
 }

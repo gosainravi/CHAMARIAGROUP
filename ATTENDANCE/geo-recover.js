@@ -20,11 +20,25 @@ function geoAskOnce() {
     p => res({ ok: true, p }), e => res({ ok: false, code: e.code }),
     { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }));
 }
+/* D3 (10 Dec 2026): camera can be blocked in three places – this site in Chrome, Chrome in the phone settings,
+   or (rarely) the phone's camera privacy switch. One help screen with all steps and a Try again button. */
+async function camHelp() {
+  let st = "unknown"; try { st = (await navigator.permissions.query({ name: "camera" })).state; } catch (e) {}
+  if (document.querySelector("#camhelp")) return;
+  const site = `<li>Tap the <b>settings / 🔒 icon</b> at the left of the address bar → <b>Permissions</b> → <b>Camera</b> → <b>Allow</b>.</li>`;
+  const phone = `<li>Phone <b>Settings</b> → <b>Apps</b> → <b>Chrome</b> → <b>Permissions</b> → <b>Camera</b> → <b>Allow</b>.</li>`;
+  const priv = `<li>If your phone has a <b>Camera access</b> switch in quick settings (pull down the top bar), turn it <b>on</b>.</li>`;
+  const m = modal(`<div id="camhelp"><h2>Allow camera for attendance</h2><p class="muted small">A live photo is needed to check in / check out.</p>
+    <ol>${st === "denied" ? site + phone : phone + site}${priv}<li>Come back here and tap <b>Try again</b>.</li></ol>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn red" id="camtry">Try again</button><button class="btn ghost" data-close>Close</button></div></div>`);
+  m.querySelector("#camtry").onclick = () => { m.remove(); document.querySelector("#punch")?.click(); };
+}
 function geoHelp(kind) {
   const blocked = kind === "blocked";
   const m = modal(`<h2>${blocked ? "Allow location for attendance" : "Turn on Location"}</h2>
     ${blocked
-      ? `<ol><li>Tap the <b>settings / 🔒 icon</b> at the left of the address bar.</li><li>Tap <b>Permissions</b> → <b>Location</b> → <b>Allow</b>.</li><li>Tap <b>Try again</b> below.</li></ol>`
+      ? `<ol><li>Tap the <b>settings / 🔒 icon</b> at the left of the address bar.</li><li>Tap <b>Permissions</b> → <b>Location</b> → <b>Allow</b>.</li><li>Tap <b>Try again</b> below.</li></ol>
+         <p class="muted small" style="margin:8px 0 0"><b>Still blocked?</b> The phone may be stopping Chrome itself: open phone <b>Settings</b> → <b>Apps</b> → <b>Chrome</b> → <b>Permissions</b> → <b>Location</b> → <b>Allow</b> (and turn on <b>Use precise location</b>). Then come back and tap Try again.</p>`
       : `<ol><li>Pull down the phone's top bar (quick settings).</li><li>Turn <b>Location</b> ON.</li><li>Tap <b>Try again</b> below.</li></ol>`}
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn red" id="geotry">Try again</button><button class="btn ghost" data-close>Close</button></div>`);
   m.querySelector("#geotry").onclick = async () => { m.remove(); await geoRecover(true); };
