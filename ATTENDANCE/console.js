@@ -113,10 +113,20 @@ function viewLeaves() {
       <p class="muted small" style="margin:6px 0 0">Apply before the leave day. Week off between leave days is counted as leave.</p>
       <label>Reason</label><input name="reason" maxlength="300"><div id="lm"></div><button class="btn red" style="margin-top:12px">Apply</button></form></div>
     <div class="card"><h2>Applied leaves</h2>${mine.map(l => `<div class="acc"><div style="flex:1"><b>${LEAVE_TYPES.find(x => x[0] === l.type)[1]} · ${l.days} day(s)</b><div class="muted small">${l.from}${l.to !== l.from ? " to " + l.to : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
-      <span class="pill ${lvStatus(l) === "Approved" ? "ok" : lvStatus(l) === "Pending" ? "warn" : "grey"}">${lvStatus(l)}</span>${wdWorkedDay(l) ? ` <span class="pill warn">Removal asked for ${wdWorkedDay(l)}</span>` : l.wdReq ? ` <span class="pill warn">Withdrawal asked</span>` : lvActive(l) && dayKey(Date.now()) < l.from ? ` <button class="btn ghost sm" data-c="${l.id}">Withdraw</button>` : lvActive(l) ? workedLeaveDays(l).map(d => ` <button class="btn ghost sm" data-wk="${l.id}" data-d="${d}">Worked on ${d} · remove leave</button>`).join("") : ""}${l.removed ? `<div class="muted small">Removed (worked): ${l.removed.join(", ")}</div>` : ""}</div>`).join("") || `<p class="muted">No leave applied.</p>`}</div></div>`;
+      <span class="pill ${lvStatus(l) === "Approved" ? "ok" : lvStatus(l) === "Pending" ? "warn" : "grey"}">${lvStatus(l)}</span>${wdWorkedDay(l) ? ` <span class="pill warn">Removal asked for ${wdWorkedDay(l)}</span>` : wdDaysOf(l) ? ` <span class="pill warn">Withdrawal asked: ${wdDaysOf(l).join(", ")}</span>` : l.wdReq ? ` <span class="pill warn">Withdrawal asked</span>` : lvActive(l) ? (leaveFutureDays(l).length ? ` <button class="btn ghost sm" data-c="${l.id}">Withdraw</button>` : "") + workedLeaveDays(l).map(d => ` <button class="btn ghost sm" data-wk="${l.id}" data-d="${d}">Worked on ${d} · remove leave</button>`).join("") : ""}${l.removed ? `<div class="muted small">Removed (worked): ${l.removed.join(", ")}</div>` : ""}</div>`).join("") || `<p class="muted">No leave applied.</p>`}</div></div>`;
   $("#lf").onsubmit = e => { e.preventDefault(); try { API.applyLeave(Object.fromEntries(new FormData(e.target))); viewLeaves(); } catch (err) { $("#lm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
   app.querySelectorAll("[data-wk]").forEach(b => b.onclick = () => { if (!confirm(`You worked on ${b.dataset.d}. Ask Admin to remove the leave for that day?`)) return; try { API.requestWithdraw(b.dataset.wk, b.dataset.d); viewLeaves(); } catch (err) { alert(err.message); } });
-  app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { if (!confirm("Ask Admin / your reporting manager to withdraw this leave?")) return; try { API.requestWithdraw(b.dataset.c); viewLeaves(); } catch (err) { alert(err.message); } });
+  app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
+    const l = API.db.leaves.find(x => x.id === b.dataset.c), fut = leaveFutureDays(l), whole = dayKey(Date.now()) < l.from;
+    if (whole && fut.length <= 1) { if (!confirm("Ask Admin / your reporting manager to withdraw this leave?")) return; try { API.requestWithdraw(l.id); viewLeaves(); } catch (err) { alert(err.message); } return; }
+    // choose the days to withdraw (only days still to come)
+    const m = modal(`<h2>Withdraw leave</h2><p class="muted small">Tick the days you will come to work. Week off between leave days stops counting as leave when the leave next to it is withdrawn.</p>
+      ${fut.map(d => `<label class="row" style="gap:8px;align-items:center;margin:6px 0"><input type="checkbox" value="${d}" checked> ${rptDate(d)} (${new Date(d + "T12:00").toLocaleDateString("en-IN", { weekday: "long" })})</label>`).join("")}
+      <div id="wde"></div><div class="row" style="margin-top:12px"><button class="btn red" id="wdgo">Ask to withdraw</button><button class="btn ghost" data-close>Cancel</button></div>`);
+    m.querySelector("#wdgo").onclick = () => { const days = [...m.querySelectorAll("input:checked")].map(x => x.value);
+      try { if (!days.length) throw new Error("Tick at least one day."); if (whole && days.length === fut.length) API.requestWithdraw(l.id); else API.requestWithdraw(l.id, days); m.remove(); viewLeaves(); }
+      catch (err) { m.querySelector("#wde").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
+  });
 }
 
 /* ---------- Holidays ---------- */
@@ -176,9 +186,9 @@ function leaveSpan(emp, from, to) {
   let note = "";
   // week off between this leave and a leave just before / just after it
   let p = step(from, -1), gap = []; for (let i = 0; i < 10 && off(p); i++) { gap.unshift(p); p = step(p, -1); }
-  if (gap.some(wo) && onLeave(p)) { from = gap[0]; note = " [incl. week off between leaves]"; }
+  if (gap.some(wo) && onLeave(p) && !gap.some(onLeave)) { from = gap[0]; note = " [incl. week off between leaves]"; }
   let n = step(to, 1); gap = []; for (let i = 0; i < 10 && off(n); i++) { gap.push(n); n = step(n, 1); }
-  if (gap.some(wo) && onLeave(n)) { to = gap[gap.length - 1]; note = " [incl. week off between leaves]"; }
+  if (gap.some(wo) && onLeave(n) && !gap.some(onLeave)) { to = gap[gap.length - 1]; note = " [incl. week off between leaves]"; }
   return { from, to, days: daysBetween(from, to).filter(d => !API.holiday(d)).length, note };
 }
 function lvCanDecide(l, me = API.me()) { return !!me && (isAdminRole(me.role) || API.db.employees.find(e => e.id === l.empId)?.manager === me.id); }
@@ -186,6 +196,29 @@ function lvCanDecide(l, me = API.me()) { return !!me && (isAdminRole(me.role) ||
    the day is taken out of the leave (balance comes back) and Admin regularises the day's time.
    The request is kept in wdReq as "worked:<date>" (the only field an employee may change on a leave). */
 const wdWorkedDay = l => typeof l?.wdReq === "string" && l.wdReq.startsWith("worked:") ? l.wdReq.slice(7) : null;
+const wdDaysOf = l => typeof l?.wdReq === "string" && l.wdReq.startsWith("days:") ? l.wdReq.slice(5).split(",").filter(Boolean) : null;
+// working days of a leave that can still be withdrawn (after today; not week off / holiday)
+function leaveFutureDays(l) {
+  const emp = API.db.employees.find(e => e.id === l.empId), today = dayKey(Date.now());
+  return daysBetween(l.from, l.to).filter(d => d > today && !API.holiday(d) && !(typeof shiftFor === "function" ? shiftFor(emp, d) === "OFF" : new Date(d + "T12:00").getDay() === 0));
+}
+/* B2 (10 Dec 2026): week off counts as leave only while it sits between two leave days. When a leave stops
+   (withdrawn, rejected, cancelled, or a day taken out), the leaves next to it are counted again, so that week off
+   goes back to being week off: Fri + Mon leave, Fri withdrawn → Mon leave is 1 day, Sat / Sun are week off. */
+function leaveRecount(empId, from, to) {
+  const emp = API.db.employees.find(e => e.id === empId); if (!emp) return;
+  const step = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return dayKey(x.getTime()); };
+  const lo = step(from, -12), hi = step(to, 12);
+  for (const l of API.db.leaves.filter(x => x.empId === empId && lvActive(x) && x.to >= lo && x.from <= hi)) {
+    const was = l.status; l.status = "Withdrawn"; let sp = null;
+    try { sp = leaveSpan(emp, l.from, l.to); } catch (e) { /* nothing but week off left: keep as it is */ }
+    l.status = was;
+    if (sp && (sp.from !== l.from || sp.to !== l.to || sp.days !== l.days)) {
+      Object.assign(l, { from: sp.from, to: sp.to, days: sp.days, reason: String(l.reason || "").replace(" [incl. week off between leaves]", "") + (sp.note || "") });
+      LocalServer.audit(API.me()?.id, "leave-recount", `${l.id} ${sp.from}..${sp.to} = ${sp.days}`);
+    }
+  }
+}
 function workedLeaveDays(l) {
   const today = dayKey(Date.now()), to = l.to < today ? l.to : today;
   return l.from > to ? [] : daysBetween(l.from, to).filter(d => API.events(l.empId, d).some(e => e.kind === "IN"));
@@ -194,6 +227,13 @@ API.requestWithdraw = function (id, day) {
   const l = API.db.leaves.find(x => x.id === id), me = API.me();
   if (!l || l.empId !== me?.id) throw new Error("Only your own leave can be withdrawn.");
   if (!lvActive(l)) throw new Error("This leave is not active.");
+  if (Array.isArray(day)) {   // withdraw only some days of the leave (before each of those days)
+    const today = dayKey(Date.now()), days = [...new Set(day)].sort();
+    if (l.wdReq) throw new Error("A request for this leave is already pending.");
+    if (!days.length || days.some(d => d < l.from || d > l.to || d <= today)) throw new Error("A day can be withdrawn only before that day.");
+    l.wdReq = "days:" + days.join(",");
+    LocalServer.notify("LEAVE", me.id, `${me.name} asked to withdraw ${l.type} leave on ${days.join(", ")}`); return LocalServer.save();
+  }
   if (day) {
     if (l.wdReq) throw new Error("A request for this leave is already pending.");
     if (!workedLeaveDays(l).includes(day)) throw new Error("There is no check-in on that leave day.");
@@ -213,28 +253,41 @@ API.decideWithdraw = function (id, ok) {
     LocalServer.audit(me.id, ok ? "leave-day-removed" : "leave-day-refused", `${l.empId} ${wd}`); LocalServer.save();
     return ok ? { empId: l.empId, day: wd } : null;
   }
+  const wdd = wdDaysOf(l);
+  if (wdd) {
+    if (!lvCanDecide(l, me)) throw new Error("Only Admin or the reporting manager can withdraw a leave.");
+    const today = dayKey(Date.now());
+    if (ok && wdd.some(d => d <= today)) throw new Error("A day can be withdrawn only before that day.");
+    l.wdReq = null; l.wdBy = me.id; l.wdAt = Date.now();
+    if (ok) for (const d of wdd) { const cur = API.db.leaves.find(x => x.empId === l.empId && lvActive(x) && d >= x.from && d <= x.to); if (cur) leaveDropDay(cur, d, "withdrawn"); }
+    LocalServer.audit(me.id, ok ? "leave-days-withdrawn" : "leave-withdraw-refused", `${l.empId} ${wdd.join(",")}`); LocalServer.save();
+    return null;
+  }
   if (!l || !lvCanDecide(l, me)) throw new Error("Only Admin or the reporting manager can withdraw a leave.");
   if (ok && dayKey(Date.now()) >= l.from) throw new Error("The leave day has started, so it can't be withdrawn.");
-  if (ok) l.status = "Withdrawn";
+  if (ok) { l.status = "Withdrawn"; leaveRecount(l.empId, l.from, l.to); }
   l.wdReq = null; l.wdBy = me.id; l.wdAt = Date.now();
   LocalServer.audit(me.id, ok ? "leave-withdrawn" : "leave-withdraw-refused", id); LocalServer.save();
 };
 // buttons for Admin / manager lists: answer a withdrawal request, or withdraw a future leave directly
 // take one day out of a leave: the rest is split in two and counted again (week off at the new ends drops off)
-function leaveDropDay(l, day) {
+function leaveDropDay(l, day, why = "worked") {
   const emp = API.db.employees.find(e => e.id === l.empId), was = l.status, step = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return dayKey(x.getTime()); };
   const parts = [[l.from, step(day, -1)], [step(day, 1), l.to]].filter(([a, b]) => a <= b);
   l.status = "Withdrawn";   // so the recount below does not see this leave itself
   const keep = []; for (const [a, b] of parts) { try { keep.push(leaveSpan(emp, a, b)); } catch (x) { /* only week off / holidays left */ } }
-  const note = ` [${day} removed: worked]`;
+  const note = ` [${day} removed: ${why}]`, span0 = [l.from, l.to];
   l.daysWas = l.daysWas ?? l.days; l.removed = [...(l.removed || []), day];
-  if (!keep.length) { l.reason = (l.reason || "") + note; return; }
+  if (!keep.length) { l.reason = (l.reason || "") + note; leaveRecount(l.empId, span0[0], span0[1]); return; }
   Object.assign(l, { status: was, from: keep[0].from, to: keep[0].to, days: keep[0].days, reason: (l.reason || "") + note });
   if (keep[1]) API.db.leaves.push({ ...l, id: uid(), from: keep[1].from, to: keep[1].to, days: keep[1].days, splitOf: l.id, ts: Date.now() });
+  leaveRecount(l.empId, span0[0], span0[1]);
 }
 function wdButtons(l) {
   const wd = wdWorkedDay(l);
   if (wd) return lvActive(l) && isAdminRole(API.me()?.role) ? `<span class="pill warn">Worked on ${wd}</span> <button class="btn sm" data-w="1" data-id="${l.id}">Remove leave day &amp; regularise</button> <button class="btn ghost sm" data-w="0" data-id="${l.id}">Refuse</button>` : `<span class="pill warn">Worked on ${wd} · Admin to decide</span>`;
+  const wdd = wdDaysOf(l);
+  if (wdd) return lvCanDecide(l) && lvActive(l) ? `<span class="pill warn">Withdraw ${wdd.join(", ")}</span> <button class="btn sm" data-w="1" data-id="${l.id}">Allow withdrawal</button> <button class="btn ghost sm" data-w="0" data-id="${l.id}">Refuse</button>` : "";
   if (!lvCanDecide(l) || !lvActive(l) || dayKey(Date.now()) >= l.from) return "";
   return l.wdReq ? `<span class="pill warn">Withdrawal asked</span> <button class="btn sm" data-w="1" data-id="${l.id}">Allow withdrawal</button> <button class="btn ghost sm" data-w="0" data-id="${l.id}">Refuse</button>`
     : `<button class="btn ghost sm" data-w="1" data-id="${l.id}">Withdraw</button>`;

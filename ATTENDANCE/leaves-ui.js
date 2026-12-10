@@ -8,6 +8,8 @@
   TITLES.leaves = "Leave and holiday management";
 })();
 let LV_TAB = "setup", LV_SUB = "types";
+// a rejected / cancelled leave: the leaves next to it are counted again (week off between leaves, B2)
+{ const _sl = API.setLeave; API.setLeave = function (id, status) { const r = _sl.call(this, id, status), l = API.db.leaves.find(x => x.id === id); if (l && !lvActive(l)) { leaveRecount(l.empId, l.from, l.to); LocalServer.save(); } return r; }; }
 // pending leaves due tomorrow (or earlier) are approved before any screen is drawn (Admin / reporting manager session)
 { const _r = route; route = function (...a) { try { leaveAutoApprove(); } catch (e) { console.warn(e); } return _r.apply(this, a); }; }
 const _adLeaveRequests = adLeaves;
