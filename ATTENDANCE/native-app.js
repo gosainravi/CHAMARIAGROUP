@@ -26,6 +26,17 @@
 
   const P = C.Plugins || {};
   const BG = P.BackgroundGeolocation, LN = P.LocalNotifications;
+  /* App report (10 Dec 2026): a few lines in the audit log so Admin can see what the app did on a phone –
+     app version, whether Location was on, what the popup answered or why it failed. At most 8 per app start. */
+  let diagN = 0, appVer = "";
+  window.appDiag = function (text) {
+    try {
+      const me = API.me?.(); if (!me || diagN >= 8) return; diagN++;
+      LocalServer.audit(me.id, "app-report", `${appVer ? "app " + appVer + " · " : ""}${text}`.slice(0, 180)); LocalServer.save();
+    } catch (e) {}
+  };
+  P.App?.getInfo?.().then(i => { appVer = `${i.version} (${i.build})`; }).catch(() => {});
+  const within = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("no answer in " + ms / 1000 + " s")), ms))]);
   let wid = null, busy = false, askedNotif = false;
 
   /* Location off / not allowed inside the app (10 Dec 2026): the page cannot show Chrome's prompt here, so the app's
@@ -40,19 +51,23 @@
       G.lastTs = Date.now(); G.err = null;
     };
     async function appRecover(fromUser) {
-      let s; try { s = await LO.status(); } catch (e) { return false; }
+      let s; try { s = await within(LO.status(), 4000); } catch (e) { appDiag("location status failed: " + e.message); return false; }
       const ready = s.gps && s.perm === "granted";
       if (!fromUser) { if (ready) { geoRestart(); return !G.err; } return false; }
-      if (!ready) {
-        if (!asking) { askAt = Date.now(); asking = LO.ask().finally(() => { asking = null; askAt = Date.now(); }); }
-        const r = await asking;
-        if (!r || !r.on) return false;          // "No thanks" / not allowed: nothing more on screen
-      }
-      const r = await geoAskOnce();
-      if (r.ok) { window._locOff = false; fixFrom(r.p); geoRestart(); G.onFix && G.onFix(); window._redraw?.(); return true; }
+      // always asked (not only when Location is off): when Location is on but "Location Accuracy" is off the phone
+      // still reports "on" and no reading comes – the phone's popup then asks for Location Accuracy (as ride apps do).
+      // When everything is already on, the phone answers at once and nothing is shown.
+      if (!asking) { askAt = Date.now(); asking = LO.ask().finally(() => { asking = null; askAt = Date.now(); }); }
+      let r; try { r = await asking; } catch (e) { appDiag("location popup failed: " + (e.message || e)); askFailed = true; return false; }
+      if (!ready || !r?.on) appDiag(`location popup: was ${s.gps ? "on" : "OFF"}/${s.perm}, answer ${r?.on ? "turned on" : "no"}${r?.settings ? " (settings page)" : ""}`);
+      if (!r || !r.on) return false;            // "No thanks" / not allowed: nothing more on screen
+      const g = await geoAskOnce();
+      if (g.ok) { window._locOff = false; wasReady = true; fixFrom(g.p); geoRestart(); G.onFix && G.onFix(); window._redraw?.(); return true; }
       geoRestart(); return false;
     }
-    geoRecover = appRecover;                    // used by CHECK IN / CHECK OUT and the home screen auto-ask
+    geoRecover = appRecover;                    // used by CHECK IN / CHECK OUT and the "Turn on location" button
+    // in the app only locCheck below asks by itself (the home screen's own auto-ask would open a second popup)
+    if (typeof autoAskLocation === "function") autoAskLocation = function () {};
     geoHelp = function () { appRecover(true); }; // any old "Location help" box → the phone popup instead
     // approximate location only → ask again: Android offers "precise", and the phone asks to turn on Location accuracy
     let preAt = 0;
@@ -67,7 +82,8 @@
        on screen, and at once when Location is switched off while the app is open (checked every 3 s, any page).
        After "No thanks" it is not forced again: a dark bar stays on top – "Allow Geo Attendance to turn on your phone
        location… [Turn On]" – and tapping Turn On opens the popup. The bar goes away by itself when Location is on. */
-    let wasReady = true, checking = false, askNext = true;
+    let wasReady = true, checking = false, askNext = true, askFailed = false, failTries = 0;
+    const openedAt = Date.now();
     function setOff(off) { if (!!window._locOff !== off) { window._locOff = off; window._redraw?.(); } }
     function bar(show) {
       let b = document.querySelector("#locbar");
@@ -83,15 +99,22 @@
       if (checking || asking || !API.me?.() || document.hidden) return;
       checking = true;
       try {
-        let s; try { s = await LO.status(); } catch (e) { return; }
+        let s; try { s = await within(LO.status(), 4000); } catch (e) { return; }
         const ready = s.gps && s.perm === "granted", justOff = wasReady && !ready;
         wasReady = ready;
         setOff(!ready);
-        if (ready) { bar(false); askNext = false; return; }
-        bar(true);
-        if ((justOff || askNext) && !document.querySelector(".cam")) { askNext = false; if (await appRecover(true)) bar(false); }
+        // Location on but no reading for a while (e.g. Location Accuracy off) → ask the phone once at app start / return
+        const noFix = !G.fix || Date.now() - (G.lastTs || 0) > 20000;
+        if (ready && !(askNext && noFix && Date.now() - openedAt > 6000)) { bar(false); if (!noFix) askNext = false; return; }
+        if (!ready) bar(true);
+        if ((justOff || askNext) && !document.querySelector(".cam")) {
+          askNext = false; askFailed = false;
+          if (await appRecover(true)) bar(false);
+          if (askFailed && ++failTries <= 3) askNext = true;   // the popup could not open (app still starting?) → try again in 3 s
+        }
       } finally { checking = false; }
     }
+    setTimeout(() => within(LO.status(), 4000).then(s => appDiag(`app opened · Location ${s.gps ? "on" : "OFF"} · permission ${s.perm}`)).catch(e => appDiag("app opened · status failed: " + e.message)), 2500);
     setTimeout(locCheck, 1500); setInterval(locCheck, 3000);
     addEventListener("hashchange", () => setTimeout(locCheck, 300));   // bar on/off when moving between pages
     // our own popup sends the app to the background for a moment: coming back from it is not "the app was reopened"
@@ -102,6 +125,7 @@
       hiddenByPopup = false; setTimeout(locCheck, 600);
     });
   } else {
+    setTimeout(() => appDiag("app opened · old APK without location popup"), 4000);
     // first test APK (1.0) has no location popup: ask the user to install the new one
     setInterval(() => {
       if (!API.me?.() || !/^#\/?$/.test(location.hash || "#/")) return;
