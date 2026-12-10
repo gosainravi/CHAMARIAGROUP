@@ -123,7 +123,7 @@ function viewEmployee() {
       ${s.firstIn ? `<div class="card"><h2>Today</h2><div class="grid2">
         <div class="kv"><span>First check-in</span><b>${tm(s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${tm(s.lastOut)}</b></div>
         <div class="kv"><span>Working hours (first in → last out)</span><b>${dur(s.span)}</b></div><div class="kv"><span>Out duty / out of office (OUT → IN)</span><b>${dur(s.outDuty)}</b></div>
-        ${s.outList.length ? `<div class="kv" style="grid-column:1/-1"><span>Out periods</span><b>${s.outList.map(([a, b]) => `${tm(a)} → ${tm(b)}`).join(", ")}</b></div>` : ""}<div class="kv"><span>Out of office (for information)</span><b>${dur(s.outside)}</b></div><div class="kv"><span>Times left office</span><b>${s.exits}</b></div></div>
+        ${s.outList.length ? `<div class="kv" style="grid-column:1/-1"><span>Out periods</span><b>${s.outList.map(([a, b]) => `${tm(a)} → ${tm(b)}`).join(", ")}</b></div>` : ""}</div>
         <div class="photos" style="margin-top:12px">${inEv?.photo ? `<figure><img src="${inEv.photo}" alt="Check-in photo"><figcaption>Check-in ${tm(inEv.ts)}</figcaption></figure>` : ""}${outEv?.photo ? `<figure><img src="${outEv.photo}" alt="Check-out photo"><figcaption>Check-out ${tm(outEv.ts)}</figcaption></figure>` : ""}</div>
         <h3 style="margin-top:14px">Activity</h3>${timeline(evs, true)}</div>` : ""}
       ${historyCard(me.id)}
@@ -179,7 +179,7 @@ function historyCard(empId) {
 }
 
 function timeline(evs, forEmp) {
-  if (forEmp) evs = evs.filter(e => e.kind !== "GAP_START" && e.kind !== "GAP_END");
+  if (forEmp) evs = evs.filter(e => !["GAP_START", "GAP_END", "EXIT", "ENTRY"].includes(e.kind));   // left / re-entered office: Admin only
   const L = { IN: "Checked in", OUT: "Checked out", EXIT: "Left office", ENTRY: "Re-entered office", GAP_START: "Tracking stopped (page closed / no GPS)", GAP_END: "Tracking resumed" };
   return `<ul class="timeline">${evs.map(e => `<li><time>${tm(e.ts)}</time><span>${L[e.kind] || e.kind}${e.source === "biometric" ? ` <span class="pill grey">Biometric · ${esc(e.device)}</span>` : ""}${e.dist != null ? ` <span class="muted small">${e.dist} m</span>` : ""}${e.flags?.length ? ` <span class="pill bad">${esc(e.flags.join("; "))}</span>` : ""}</span></li>`).join("") || "<li class='muted'>No activity</li>"}</ul>`;
 }

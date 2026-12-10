@@ -89,7 +89,7 @@ function viewMyAttendance(month, sel) {
 /* ---------- Access history ---------- */
 function viewAccess(month) {
   const me = API.me(), today = dayKey(Date.now()); month ||= today.slice(0, 7);
-  const L = { IN: ["Check-in", "ENTRY"], OUT: ["Check-out", "EXIT"], ENTRY: ["Re-entered office", "ENTRY"], EXIT: ["Left office", "EXIT"] };
+  const L = { IN: ["Check-in", "ENTRY"], OUT: ["Check-out", "EXIT"] };   // left / re-entered office is for Admin only (10 Dec 2026)
   const evs = API.db.events.filter(e => e.empId === me.id && L[e.kind] && e.day.startsWith(month)).sort((a, b) => b.ts - a.ts);
   app.innerHTML = `<div class="narrow">${empNav("hist")}
     <div class="card"><div class="filters" style="margin:0"><div><label>Month</label><input type="month" id="mo" value="${month}" max="${today.slice(0, 7)}"></div></div></div>
@@ -113,7 +113,7 @@ function viewLeaves() {
       <p class="muted small" style="margin:6px 0 0">Apply before the leave day. Week off between leave days is counted as leave.</p>
       <label>Reason</label><input name="reason" maxlength="300"><div id="lm"></div><button class="btn red" style="margin-top:12px">Apply</button></form></div>
     <div class="card"><h2>Applied leaves</h2>${mine.map(l => `<div class="acc"><div style="flex:1"><b>${LEAVE_TYPES.find(x => x[0] === l.type)[1]} · ${l.days} day(s)</b><div class="muted small">${l.from}${l.to !== l.from ? " to " + l.to : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
-      <span class="pill ${l.status === "Approved" ? "ok" : l.status === "Pending" ? "warn" : "grey"}">${l.status}</span>${wdWorkedDay(l) ? ` <span class="pill warn">Removal asked for ${wdWorkedDay(l)}</span>` : l.wdReq ? ` <span class="pill warn">Withdrawal asked</span>` : lvActive(l) && dayKey(Date.now()) < l.from ? ` <button class="btn ghost sm" data-c="${l.id}">Withdraw</button>` : lvActive(l) ? workedLeaveDays(l).map(d => ` <button class="btn ghost sm" data-wk="${l.id}" data-d="${d}">Worked on ${d} · remove leave</button>`).join("") : ""}${l.removed ? `<div class="muted small">Removed (worked): ${l.removed.join(", ")}</div>` : ""}</div>`).join("") || `<p class="muted">No leave applied.</p>`}</div></div>`;
+      <span class="pill ${lvStatus(l) === "Approved" ? "ok" : lvStatus(l) === "Pending" ? "warn" : "grey"}">${lvStatus(l)}</span>${wdWorkedDay(l) ? ` <span class="pill warn">Removal asked for ${wdWorkedDay(l)}</span>` : l.wdReq ? ` <span class="pill warn">Withdrawal asked</span>` : lvActive(l) && dayKey(Date.now()) < l.from ? ` <button class="btn ghost sm" data-c="${l.id}">Withdraw</button>` : lvActive(l) ? workedLeaveDays(l).map(d => ` <button class="btn ghost sm" data-wk="${l.id}" data-d="${d}">Worked on ${d} · remove leave</button>`).join("") : ""}${l.removed ? `<div class="muted small">Removed (worked): ${l.removed.join(", ")}</div>` : ""}</div>`).join("") || `<p class="muted">No leave applied.</p>`}</div></div>`;
   $("#lf").onsubmit = e => { e.preventDefault(); try { API.applyLeave(Object.fromEntries(new FormData(e.target))); viewLeaves(); } catch (err) { $("#lm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
   app.querySelectorAll("[data-wk]").forEach(b => b.onclick = () => { if (!confirm(`You worked on ${b.dataset.d}. Ask Admin to remove the leave for that day?`)) return; try { API.requestWithdraw(b.dataset.wk, b.dataset.d); viewLeaves(); } catch (err) { alert(err.message); } });
   app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { if (!confirm("Ask Admin / your reporting manager to withdraw this leave?")) return; try { API.requestWithdraw(b.dataset.c); viewLeaves(); } catch (err) { alert(err.message); } });
@@ -147,6 +147,20 @@ function viewProfile() {
    A leave counts as soon as it is applied (Pending or Approved); approval by Admin or the reporting manager is optional.
    Withdrawal: the employee asks before the leave starts; Admin or the reporting manager allows it, then the leave is removed. */
 function lvActive(l) { return l.status === "Approved" || l.status === "Pending"; }
+/* auto approval (10 Dec 2026, standard method): a leave still Pending one day before the leave day is approved
+   by itself. The change is saved the next time Admin (any leave) or the reporting manager (team leave) opens the app;
+   until then every screen already shows it as Approved. */
+function leaveAutoDue(l, today = dayKey(Date.now())) {
+  if (l?.status !== "Pending") return false;
+  const d = new Date(l.from + "T12:00"); d.setDate(d.getDate() - 1); return today >= dayKey(d.getTime());
+}
+const lvStatus = l => leaveAutoDue(l) ? "Approved" : l.status;
+function leaveAutoApprove() {
+  const me = API.me(); if (!me || !API.db?.leaves) return;
+  const admin = isAdminRole(me.role); let n = 0;
+  for (const l of API.db.leaves) if (leaveAutoDue(l) && (admin || API.db.employees.find(e => e.id === l.empId)?.manager === me.id)) { l.status = "Approved"; l.by = "auto"; l.at = Date.now(); n++; }
+  if (n) { LocalServer.audit(me.id, "leave-auto-approve", n + " leave(s), 1 day before the leave day"); LocalServer.save(); }
+}
 /* leave days (10 Dec 2026): week off days at the start or end of the range are not leave; week off days
    between leave days are leave ("sandwich") – also when the leave on the other side was applied separately
    (Fri leave + Mon leave with Sat/Sun off = Sat and Sun are leave too). A Saturday that is a working day is

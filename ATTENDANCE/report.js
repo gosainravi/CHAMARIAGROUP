@@ -75,6 +75,9 @@ function detailedDay(e, d) {
     out.inT = rptTime(s.firstIn); out.outT = rptTime(lastOut); out.dur = rptDur(span); out.mins = span;
     const om = Math.round((s.outside || 0) / 60000); if (om > 0) { out.outM = om; out.outside = rptDur(om); }
     const gm = Math.round((s.gpsOff || 0) / 60000); if (gm > 0) { out.gpsM = gm; out.gps = rptDur(gm); }
+    // each time out of the geo-fence: Out – In (Admin information only, no effect on attendance)
+    const xs = s.exitTimes || [], ns = s.entryTimes || [];
+    if (xs.length) out.outTimes = xs.map((x, i) => { const back = ns.find(n => n > x && (xs[i + 1] == null || n <= xs[i + 1])); return `${rptTime(x)} – ${back ? rptTime(back) : "--"}`; }).join(", ");
     if (!off && !hol && sh) {
       const lateM = lateMinsOf(s.firstIn, sh), night = toMin(sh.end) <= toMin(sh.start), nextDay = lastOut && dayKey(lastOut) > d;
       // check-out after midnight: day shift = no early going; night shift = compare with the shift end next morning
@@ -114,7 +117,7 @@ function detailedReport(from, to, emps) {
     {}, {},
     { cells: ["User", "Employee Code", "User Email", "Reporting Manager Email", "Employee Type", "Days", ...days.map(rptDate), "Total Late Coming (Month)", "Allowed Late Coming (Month)", "Final Late Coming (Month)", "Half Day Penalty (Days)"].map(B) }
   ];
-  const LINES = [["Status", "status"], ["InTime", "inT"], ["OutTime", "outT"], ["Duration", "dur"], ["Late By", "late"], ["Early By", "early"], ["OT", "ot"], ["Outside Office", "outside"], ["GPS Off", "gps"], ["Shift", "shift"], ["OD", "od"], ["STL", "stl"]];
+  const LINES = [["Status", "status"], ["InTime", "inT"], ["OutTime", "outT"], ["Duration", "dur"], ["Late By", "late"], ["Early By", "early"], ["OT", "ot"], ["Outside Office", "outside"], ["Out of Office (Out – In)", "outTimes"], ["GPS Off", "gps"], ["Shift", "shift"], ["OD", "od"], ["STL", "stl"]];
   for (const e of emps) {
     const per = days.map(d => detailedDay(e, d)), sum = k => per.reduce((s, x) => s + x[k], 0);
     // OD and short leave: shown on their own lines only, not used in the attendance calculation
@@ -147,7 +150,7 @@ function detailedReport(from, to, emps) {
     const whole = per.map(x => (x.status === "WO" || x.status === "CH") ? 4 : (x.status === "L" || (x.status === "A" && x.inT === "--")) ? 5 : 0);
     const Y = (v, i, k) => ({ v, s: whole[i] || ((k === "inT" || k === "late") && per[i].lateM > 0) || ((k === "outT" || k === "early") && per[i].earlyAll > 0) ? (whole[i] || 5) : 2 });
     rows.push({ h: 30, cells: [C(e.name + (e.status !== "Active" ? " (Deactivated)" : "")), C(e.id), C(e.email || ""), C(emailOf(e.manager)), C(e.empType || e.dept || ""), C(summary), ...days.map((_, i) => Y("", i)), ...lateCells] });
-    LINES.forEach(([label, k]) => rows.push({ cells: [null, null, null, null, null, C(label), ...per.map((x, i) => Y(x[k], i, k))] }));
+    LINES.forEach(([label, k]) => rows.push({ cells: [null, null, null, null, null, C(label), ...per.map((x, i) => Y(x[k] ?? "--", i, k))] }));
     rows.push({}, {});
   }
   const merges = ["B1:D1", "B2:D2", "B3:D3", "B4:D4"];

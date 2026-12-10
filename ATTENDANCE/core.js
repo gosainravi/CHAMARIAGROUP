@@ -350,8 +350,9 @@ const API = {
     // and live points are still kept only inside the shift hours (offHrs below)
     const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || openDay(emp, fix.ts) !== lp.day) return null;
     const live = isLive(emp), free = anyWhere(emp);
-    if (free && !live) return null;   // works from anywhere: no geo-fence exits / out-of-office tracking
-    const office = this.officeOf(emp), dist = distanceM(fix, office);
+    // out-of-office time is worked out for everyone, field staff too (10 Dec 2026) – for Admin only, no effect on attendance
+    const office = this.officeOf(emp); if (!office) return null;
+    const dist = distanceM(fix, office);
     const usable = fix.accuracy <= Math.max(CFG.maxAccuracyM * 2, 60);
     const inside = inFence(fix, office);
     const day = lp.day, evs = this.events(emp.id, day);
@@ -367,12 +368,26 @@ const API = {
       LocalServer.notify("GAP", emp.id, `${emp.name}: no location from ${tm(seen)} to ${tm(fix.ts)}`);
     }
     const lastNow = [...this.events(emp.id, day)].reverse().find(e => ["IN", "ENTRY", "EXIT", "GAP_START", "GAP_END"].includes(e.kind));
-    if (!usable || free) { /* poor fix: don't flip state on it; "anywhere" users have no geo-fence state */ }
-    else if (lastNow?.kind === "GAP_START") push("GAP_END", { state: inside ? "inside" : "outside" });
+    if (!usable) { this._fs = null; /* poor fix: don't flip state on it */ }
+    else if (lastNow?.kind === "GAP_START") { this._fs = null; push("GAP_END", { state: inside ? "inside" : "outside" }); }
     else {
+      // one bad GPS reading must not make a false "left office" (10 Dec 2026): leaving needs 3 readings in a row
+      // outside the geo-fence over at least 30 s, coming back needs 2 inside. The time noted is the first of those
+      // readings (the moment of crossing). For Admin only (Out of office line); no alert on the user's screen.
       const wasInside = lastNow && lastNow.kind !== "EXIT" && !(lastNow.kind === "GAP_END" && lastNow.state === "outside");
-      if (wasInside && !inside) { push("EXIT"); LocalServer.notify("EXIT", emp.id, `${emp.name} left the office at ${tm(fix.ts)}`); }
-      if (!wasInside && inside) { push("ENTRY"); LocalServer.notify("ENTRY", emp.id, `${emp.name} re-entered the office at ${tm(fix.ts)}`); }
+      if (!!wasInside === inside) this._fs = null;
+      else {
+        const k = emp.id + "|" + day + "|" + (inside ? "in" : "out");
+        if (this._fs?.k !== k) this._fs = { k, n: 0, ts: fix.ts, lat: fix.lat, lng: fix.lng, acc: fix.accuracy, dist };
+        this._fs.n++;
+        const f0 = this._fs, enough = inside ? f0.n >= 2 : f0.n >= 3 && fix.ts - f0.ts >= 30000;
+        if (enough) {
+          const at = { ts: f0.ts, lat: f0.lat, lng: f0.lng, accuracy: Math.round(f0.acc), dist: Math.round(f0.dist), readings: f0.n };
+          this._fs = null;
+          if (inside) { push("ENTRY", at); if (!free) LocalServer.notify("ENTRY", emp.id, `${emp.name} re-entered the office at ${tm(at.ts)}`); }
+          else { push("EXIT", at); if (!free) LocalServer.notify("EXIT", emp.id, `${emp.name} left the office at ${tm(at.ts)}`); }
+        }
+      }
     }
     const flags = spoofFlags(fix, prevFix);
     if (flags.length && !this._flagged) { this._flagged = true; LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${flags.join("; ")}`); }
@@ -385,7 +400,7 @@ const API = {
     // live tracking only inside the company's official hours (the person's shift); none on week off / holiday or outside shift time
     const shL = live && typeof shiftFor === "function" ? shiftFor(emp, day) : null;
     const offHrs = live && (!shL || shL === "OFF" || (this.holiday && this.holiday(day)) || (shL.start <= shL.end ? (hm < shL.start || hm >= shL.end) : (hm < shL.start && hm >= shL.end)));   // night shift crosses midnight
-    const keep = onSTL || offHrs ? false : live ? (changed || !lastSample || (fix.accuracy <= 50 && moved >= Math.max(CFG.tripMoveM, fix.accuracy)))
+    const keep = onSTL || offHrs || (free && !live) ? false : live ? (changed || !lastSample || (fix.accuracy <= 50 && moved >= Math.max(CFG.tripMoveM, fix.accuracy)))
       : (changed || !lastSample || fix.ts - lastSample.ts >= CFG.sampleEveryMs);
     if (keep) {
       this.db.samples.push({ empId: emp.id, day, ts: fix.ts, lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(dist), inside, flags });

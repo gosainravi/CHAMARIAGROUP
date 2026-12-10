@@ -60,6 +60,7 @@ API.importBiometric = function (deviceId, rows) {
   this.requireAdmin();
   const dev = this.db.devices.find(d => d.id === deviceId); if (!dev) throw new Error("Unknown device.");
   let added = 0, dup = 0, unmapped = 0, blocked = 0;
+  rows = [...rows].sort((a, b) => new Date(a.time) - new Date(b.time));   // oldest first, so the overnight rule sees the check-in
   for (const r of rows) {
     const key = String(r.bioId).trim();
     const emp = this.db.employees.find(e => (e.bioId && e.bioId === key) || (e.cardNo && e.cardNo === key));
@@ -70,8 +71,12 @@ API.importBiometric = function (deviceId, rows) {
     if (emp.status !== "Active" || !acc(emp, cred) || (dev.office && !sitesOf(emp).includes(dev.office))) { blocked++; continue; }
     const txId = `${deviceId}:${key}:${ts}`;
     if (this.db.events.some(e => e.txId === txId)) { dup++; continue; }
-    const kind = /out/i.test(r.dir || "") ? "OUT" : "IN";
-    this.db.events.push({ id: uid(), empId: emp.id, day: dayKey(ts), kind, type: kind, ts, source: "biometric", device: dev.name, office: dev.office, txId, method: cred });
+    // overnight rule (10 Dec 2026), same as the app: a check-out after midnight (before 06:00, night shift: end + 3 h)
+    // with yesterday's check-in still open belongs to yesterday; a punch with no direction there counts as that check-out
+    const dirTxt = String(r.dir || "").trim(); let kind = /out/i.test(dirTxt) ? "OUT" : "IN", day = dayKey(ts);
+    const prev = this.db.events.filter(e => e.empId === emp.id && (e.kind === "IN" || e.kind === "OUT") && e.ts < ts).sort((a, b) => b.ts - a.ts)[0];
+    if (prev?.type === "IN" && prev.day !== day && overnightDay(emp, prev, ts)) { if (!dirTxt) kind = "OUT"; if (kind === "OUT") day = prev.day; }
+    this.db.events.push({ id: uid(), empId: emp.id, day, kind, type: kind, ts, source: "biometric", device: dev.name, office: dev.office, txId, method: cred });
     added++;
   }
   this.db.syncLogs.push({ ts: Date.now(), device: dev.name, added, dup, unmapped, blocked });
