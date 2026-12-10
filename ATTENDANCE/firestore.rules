@@ -35,7 +35,11 @@ service cloud.firestore {
     }
     function goodPunch(co, d) {
       return d.accuracy is number && d.accuracy > 0 && d.accuracy <= 50
-        && d.ts is number && d.ts > request.time.toMillis() - 300000 && d.ts < request.time.toMillis() + 120000
+        && d.ts is number && d.ts < request.time.toMillis() + 120000
+        // normally made in the last 5 min; a punch made without internet (offline) may arrive up to 12 h later,
+        // and then carries the server's arrival time (recvAt) so Admin sees the delay
+        && (d.ts > request.time.toMillis() - 300000
+            || (d.get('offline', false) == true && d.get('recvAt', null) == request.time && d.ts > request.time.toMillis() - 43200000))
         && exists(attDoc(co, 'offices', d.office))
         && (insideOffice(co, d) || get(attDoc(co, 'employees', d.empId)).data.get('anywhere', '') == '1');
     }
@@ -142,7 +146,10 @@ service cloud.firestore {
       // reporting manager approves / rejects / withdraws a team member's leave
       allow update: if mine(co, resource.data.get('mgr', '-')) && request.resource.data.empId == resource.data.empId
         && request.resource.data.get('mgr', '-') == resource.data.get('mgr', '-')
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'by', 'at', 'mgrOk', 'reason', 'wdReq', 'wdBy', 'wdAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'by', 'at', 'mgrOk', 'reason', 'wdReq', 'wdBy', 'wdAt', 'from', 'to', 'days', 'daysWas', 'removed']);
+      // reporting manager: withdrawing single days splits a leave in two (the second part is a new leave record)
+      allow create: if mine(co, request.resource.data.get('mgr', '-')) && request.resource.data.get('splitOf', '') != ''
+        && request.resource.data.status in ['Approved', 'Pending'];
     }
 
     // customer companies (owner panel)

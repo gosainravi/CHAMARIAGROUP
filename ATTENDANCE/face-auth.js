@@ -103,6 +103,8 @@ const FACE = {
      Layout of the "face" list: a header (128 numbers: -999, calibration count, zeros), the calibration faces,
      then the learnt faces. Older lists without the header are treated as calibration (nothing is lost). */
   CAL_MAX: 13, LEARN_FIRST: 3, LEARN_LAST: 3,
+  slow() { return localStorage.getItem("cg-face-slow") === "1"; },
+  _ms: [], timed(ms) { this._ms = [...this._ms, ms].slice(-4); if (this._ms.length >= 3) { const avg = this._ms.reduce((a, b) => a + b, 0) / this._ms.length; if (!this.slow() && avg > 900) localStorage.setItem("cg-face-slow", "1"); else if (this.slow() && avg < 250) localStorage.removeItem("cg-face-slow"); } },
   parts(emp) {
     const f = emp?.face; if (!Array.isArray(f) || !f.length || f.length % 128) return { cal: [], learnt: [] };
     const v = []; for (let i = 0; i < f.length; i += 128) v.push(f.slice(i, i + 128));
@@ -128,7 +130,7 @@ const FACE = {
   },
   async descr(dataUrl) {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Photo could not be read.")); i.src = dataUrl; });
-    return faceOf(this.canvasOf(img, img.naturalWidth, img.naturalHeight));
+    return faceOf(this.canvasOf(img, img.naturalWidth, img.naturalHeight), this.slow() ? 320 : 416);
   }
 };
 (function () {
@@ -247,7 +249,7 @@ async function faceCalibrate() {
   if (!navigator.mediaDevices?.getUserMedia) return alert("This browser can't open the camera.");
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false }); }
-  catch (e) { if ((e.name === "NotAllowedError" || e.name === "SecurityError") && typeof camHelp === "function") return camHelp(); return alert("Camera unavailable: " + e.message); }
+  catch (e) { if ((e.name === "NotAllowedError" || e.name === "SecurityError") && typeof camHelp === "function") return camHelp(); if (/NotReadable|TrackStart|Abort/.test(e.name) && typeof camBusy === "function") return camBusy(); return alert("Camera unavailable: " + e.message); }
   const box = document.createElement("div"); box.className = "cam"; box.id = "fcal";
   box.innerHTML = `<video playsinline muted autoplay></video><div class="oval"></div><div class="fring go" id="fring"><div id="fsv"></div><div class="arw" id="farw">•</div></div>
     <div class="hint" style="font-size:1.05rem"><div id="fcs">Loading face reader…</div><div id="fcp" style="font-size:.85rem;opacity:.85;margin-top:6px"></div></div>
@@ -420,8 +422,10 @@ try { route(); } catch (e) {}
       if (!busy && v.videoWidth) {
         busy = true;
         try {
-          const w = Math.min(480, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
-          const d = await faceOf(FACE.canvasOf(v, w, h), 320), best = Math.min(...refs.map(r => faceDistance(r, d)));
+          // D9 (10 Dec 2026): on a slow phone (a scan takes over 0.9 s) the scan uses a smaller picture; remembered on the phone
+          const slow = FACE.slow(), w = Math.min(slow ? 360 : 480, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth), t0 = performance.now();
+          const d = await faceOf(FACE.canvasOf(v, w, h), slow ? 224 : 320), best = Math.min(...refs.map(r => faceDistance(r, d)));
+          FACE.timed(performance.now() - t0);
           FACE.live = { d, best, ts: Date.now() };   // reused at punch time if fresh (saves a second scan)
           const ok = best <= FACE.matchFor(/OUT/i.test(btn.textContent) ? "OUT" : "IN");
           box.classList.toggle("face-ok", ok); box.classList.toggle("face-no", !ok);
@@ -429,7 +433,7 @@ try { route(); } catch (e) {}
         } catch (e) { box.classList.remove("face-ok"); box.classList.add("face-no"); f.textContent = /No face/.test(e.message) ? "No face seen · look at the camera" : e.message.replace(/\.$/, ""); }
         busy = false;
       }
-      setTimeout(loop, 250);
+      setTimeout(loop, FACE.slow() ? 450 : 250);
     };
     loadFace().then(loop).catch(() => { f.textContent = ""; });
     new MutationObserver((_, o) => { if (!document.body.contains(box)) { alive = false; o.disconnect(); } }).observe(document.body, { childList: true });

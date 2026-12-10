@@ -191,7 +191,7 @@ function historyCard(empId) {
 function timeline(evs, forEmp) {
   if (forEmp) evs = evs.filter(e => !["GAP_START", "GAP_END", "EXIT", "ENTRY"].includes(e.kind));   // left / re-entered office: Admin only
   const L = { IN: "Checked in", OUT: "Checked out", EXIT: "Left office", ENTRY: "Re-entered office", GAP_START: "Tracking stopped (page closed / no GPS)", GAP_END: "Tracking resumed" };
-  return `<ul class="timeline">${evs.map(e => `<li><time>${tm(e.ts)}</time><span>${L[e.kind] || e.kind}${e.source === "biometric" ? ` <span class="pill grey">Biometric · ${esc(e.device)}</span>` : ""}${e.dist != null ? ` <span class="muted small">${e.dist} m</span>` : ""}${e.flags?.length ? ` <span class="pill bad">${esc(e.flags.join("; "))}</span>` : ""}</span></li>`).join("") || "<li class='muted'>No activity</li>"}</ul>`;
+  return `<ul class="timeline">${evs.map(e => `<li><time>${tm(e.ts)}</time><span>${L[e.kind] || e.kind}${e.source === "biometric" ? ` <span class="pill grey">Biometric · ${esc(e.device)}</span>` : ""}${e.offline ? ` <span class="pill warn">No internet · sent ${e.recvAt ? tm(e.recvAt.toMillis ? e.recvAt.toMillis() : (e.recvAt.seconds || 0) * 1000) : "later"}</span>` : ""}${e.dist != null ? ` <span class="muted small">${e.dist} m</span>` : ""}${e.flags?.length ? ` <span class="pill bad">${esc(e.flags.join("; "))}</span>` : ""}</span></li>`).join("") || "<li class='muted'>No activity</li>"}</ul>`;
 }
 
 /* Geo gate shown inside the camera: same checks the server runs */
@@ -241,7 +241,9 @@ async function capturePhoto(label) {
   if (API.me()?.noCam === "1") { const g = geoGate(); if (!g.ok) throw new Error(g.text); if (!confirm(label + " now? (camera not required for you)")) throw new Error("Cancelled — attendance not marked."); return { photo: null, fix: bestFix(), face: null }; }
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera.");
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
-    .catch(e => { if (e.name === "NotAllowedError" || e.name === "SecurityError") { camHelp(); throw new Error("Camera is not allowed. Follow the steps shown, then try again."); } throw new Error("Camera unavailable: " + e.message); });
+    .catch(e => { if (e.name === "NotAllowedError" || e.name === "SecurityError") { camHelp(); throw new Error("Camera is not allowed. Follow the steps shown, then try again."); }
+      if (/NotReadable|TrackStart|Abort/.test(e.name) && typeof camBusy === "function") { camBusy(); throw new Error("The camera is being used by another app. Close it and try again."); }
+      throw new Error("Camera unavailable: " + e.message); });
   const box = document.createElement("div"); box.className = "cam"; box.id = "cam";
   box.innerHTML = `<video playsinline autoplay muted></video>
     <div class="hint" hidden></div>
@@ -279,8 +281,8 @@ async function doPunch(type) {
   try {
     const { photo, fix, face } = await capturePhoto(type === "IN" ? "CHECK IN" : "CHECK OUT");
     const device = `${navigator.userAgent.slice(0, 160)} | ${screen.width}x${screen.height}`;
-    await API.punch(type, { fix, prevFix: G.prev, photo, device, face });
-    window._redraw(); $("#pmsg").innerHTML = `<div class="okm">Checked ${type === "IN" ? "in" : "out"} at ${tm(Date.now())}.</div>`;
+    const ev = await API.punch(type, { fix, prevFix: G.prev, photo, device, face });
+    window._redraw(); $("#pmsg").innerHTML = `<div class="okm">Checked ${type === "IN" ? "in" : "out"} at ${tm(ev?.ts || Date.now())}.${ev?.queued ? " No internet: saved on this phone, it will be sent by itself when the internet is back (keep the app open or open it again)." : ""}</div>`;
   } catch (e) { pm.innerHTML = `<div class="err">${esc(e.message)}</div>`; btn.disabled = false; }
 }
 

@@ -1,0 +1,130 @@
+/* Phone checks before a punch (10 Dec 2026) – Chrome / phone problems list:
+   D5  approximate location chosen → steps to turn on precise location
+   D11 phone clock wrong → clear message before the camera opens (the server refuses such a punch anyway)
+   D12 ask Chrome to keep this app's data (login, face) instead of clearing it when space runs low
+   D13 one-time tip: battery setting so Chrome is not stopped in the background */
+(function () {
+  /* ---------- D5: approximate location ---------- */
+  // "Approximate" location gives readings of about 1–3 km. One poor first reading is normal (network fix), so it
+  // counts as approximate only when the last two GPS readings are both worse than 500 m.
+  const APPROX_M = 500;
+  function approxLocation() {
+    const r = (G.recent || []).filter(f => Date.now() - f.at <= 30000);
+    return r.length >= 2 && r.slice(-2).every(f => f.accuracy > APPROX_M) ? Math.round(Math.min(...r.slice(-2).map(f => f.accuracy))) : 0;
+  }
+  window.approxLocation = approxLocation;
+  let preciseHelp = function (acc) {
+    if (document.querySelector("#precisehelp")) return;
+    const m = modal(`<div id="precisehelp"><h2>Turn on precise location</h2>
+      <p class="muted small">Your phone is giving only an approximate location (about ±${acc >= 1000 ? (acc / 1000).toFixed(1) + " km" : acc + " m"}). Attendance needs the exact location.</p>
+      <ol><li>Tap the <b>settings / 🔒 icon</b> at the left of the address bar → <b>Permissions</b> → <b>Location</b> → turn on <b>Use precise location</b>.</li>
+      <li>Phone <b>Settings</b> → <b>Apps</b> → <b>Chrome</b> → <b>Permissions</b> → <b>Location</b> → turn on <b>Use precise location</b>.</li>
+      <li>Phone <b>Settings</b> → <b>Location</b> → <b>Location services</b> → <b>Google Location Accuracy</b> → <b>On</b>.</li>
+      <li>Come back and tap <b>Try again</b>.</li></ol>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn red" id="pretry">Try again</button><button class="btn ghost" data-close>Close</button></div></div>`);
+    m.querySelector("#pretry").onclick = () => { m.remove(); try { geoRestart(); } catch (e) {} };
+  };
+  window.preciseHelp = preciseHelp;
+  if (typeof geoGate === "function") {
+    const _gg = geoGate;
+    geoGate = function () {
+      const a = approxLocation();
+      if (a && !G.err) return { ok: false, text: `Location is approximate (±${a >= 1000 ? (a / 1000).toFixed(1) + " km" : a + " m"}) – turn on precise location` };
+      return _gg.apply(this, arguments);
+    };
+  }
+
+  /* ---------- D8: camera busy (video call, camera app, scanner) ---------- */
+  window.camBusy = function () {
+    if (document.querySelector("#cambusy")) return;
+    const m = modal(`<div id="cambusy"><h2>Camera is busy</h2><p>Another app is using the camera (video call, camera, scanner, WhatsApp).</p>
+      <ol><li>Close that app or end the call.</li><li>Come back here and tap <b>Try again</b>.</li></ol>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn red" id="cbtry">Try again</button><button class="btn ghost" data-close>Close</button></div></div>`);
+    m.querySelector("#cbtry").onclick = () => { m.remove(); document.querySelector("#punch")?.click(); };
+  };
+
+  /* ---------- D11: phone clock ---------- */
+  // compares the phone clock with the web server's clock (the Date header), at most once in 10 minutes
+  let skewAt = 0, skewVal = null;
+  async function clockSkew() {
+    if (navigator.onLine === false) return null;
+    if (Date.now() - skewAt < 600000) return skewVal;
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 3000);
+      const t0 = Date.now(), r = await fetch(location.href.split("#")[0], { method: "HEAD", cache: "no-store", signal: ctl.signal }); clearTimeout(t);
+      const srv = new Date(r.headers.get("date")).getTime(); if (!isFinite(srv)) return null;
+      skewVal = Math.round(((t0 + Date.now()) / 2 - srv) / 1000); skewAt = Date.now(); return skewVal;
+    } catch (e) { return null; }
+  }
+  window.clockSkew = clockSkew;
+  function clockHelp(sec) {
+    const min = Math.max(1, Math.round(Math.abs(sec) / 60));
+    modal(`<h2>Phone time is wrong</h2><p>Your phone clock is <b>${min} min ${sec > 0 ? "ahead" : "behind"}</b>. Attendance needs the correct time.</p>
+      <ol><li>Phone <b>Settings</b> → <b>General management</b> / <b>System</b> → <b>Date &amp; time</b>.</li><li>Turn on <b>Automatic date and time</b> (Set automatically) and <b>Automatic time zone</b>.</li><li>Come back and tap CHECK IN / CHECK OUT again.</li></ol>
+      <div class="row" style="margin-top:10px"><button class="btn red" data-close>OK</button></div>`);
+  }
+
+  /* ---------- doPunch: checks before the camera opens ---------- */
+  if (typeof doPunch === "function") {
+    const base = doPunch;
+    doPunch = async function (type) {
+      const a = approxLocation(); if (a && !G.err) { preciseHelp(a); return; }
+      const sk = await clockSkew();
+      if (sk != null && Math.abs(sk) > 100) { skewAt = 0; clockHelp(sk); const pm = document.querySelector("#pmsg"); if (pm) pm.innerHTML = `<div class="err">Phone time is wrong – turn on automatic date and time.</div>`; return; }
+      return base.apply(this, arguments);
+    };
+  }
+
+  /* ---------- D12: keep this app's data ---------- */
+  let persistAsked = false;
+  function keepData() {
+    if (persistAsked || !API.me?.() || !navigator.storage?.persist) return; persistAsked = true;
+    navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
+  }
+
+  /* ---------- D13: battery tip (Android, once per user, after the first check-in) ---------- */
+  function batteryTip() {
+    const me = API.me?.(); if (!me || isAdminRole(me.role) && location.hash.startsWith("#/admin")) return;
+    if (!/Android/i.test(navigator.userAgent) || (location.hash || "#/") !== "#/" || localStorage.getItem("cg-battip-" + me.id)) return;
+    if (!API.db.events.some(e => e.empId === me.id && e.kind === "IN")) return;
+    const host = document.querySelector("#app .narrow"); if (!host || host.querySelector("#battip")) return;
+    const c = document.createElement("div"); c.className = "card"; c.id = "battip"; c.style.borderLeft = "4px solid #F59E0B";
+    c.innerHTML = `<b>Keep attendance working</b><p class="muted small" style="margin:6px 0">Battery saver can stop Chrome in the background. Phone <b>Settings</b> → <b>Apps</b> → <b>Chrome</b> → <b>Battery</b> → <b>Unrestricted</b> (or "Don't optimise").</p><button class="btn ghost sm" id="batok">Done, hide this</button>`;
+    host.prepend(c);
+    c.querySelector("#batok").onclick = () => { localStorage.setItem("cg-battip-" + me.id, "1"); c.remove(); };
+  }
+
+  /* ---------- D14: iPhone (Safari) – the help screens show iPhone steps, not Chrome / Android ones ---------- */
+  const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  window.isIOS = IOS;
+  function iosHelp(id, title, what, steps) {
+    if (document.querySelector("#" + id)) return;
+    const m = modal(`<div id="${id}"><h2>${title}</h2><p class="muted small">${what}</p><ol>${steps.map(x => `<li>${x}</li>`).join("")}<li>Come back here and tap <b>Try again</b>.</li></ol>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn red" id="${id}try">Try again</button><button class="btn ghost" data-close>Close</button></div></div>`);
+    m.querySelector(`#${id}try`).onclick = () => { m.remove(); if (id === "camhelp") document.querySelector("#punch")?.click(); else { try { geoRestart(); } catch (e) { location.reload(); } } };
+  }
+  if (IOS) {
+    window.camHelp = camHelp = () => iosHelp("camhelp", "Allow camera for attendance", "A live photo is needed to check in / check out.", [
+      "In Safari tap <b>aA</b> (left of the address bar) → <b>Website Settings</b> → <b>Camera</b> → <b>Allow</b>.",
+      "Or iPhone <b>Settings</b> → <b>Apps</b> → <b>Safari</b> → <b>Camera</b> → <b>Allow</b> (older iPhones: Settings → Safari → Camera).",
+      "Using the Home Screen icon? Open the page once in Safari, allow the camera there, then open the icon again."]);
+    if (typeof geoHelp === "function") {
+      const _gh = geoHelp;
+      geoHelp = function (kind) {
+        if (kind === "off") return iosHelp("geohelp", "Turn on location", "Attendance needs your location.", [
+          "iPhone <b>Settings</b> → <b>Privacy &amp; Security</b> → <b>Location Services</b> → turn <b>On</b>."]);
+        if (kind === "blocked") return iosHelp("geohelp", "Allow location for attendance", "Location is blocked for this site.", [
+          "In Safari tap <b>aA</b> → <b>Website Settings</b> → <b>Location</b> → <b>Allow</b>.",
+          "iPhone <b>Settings</b> → <b>Privacy &amp; Security</b> → <b>Location Services</b> → <b>Safari Websites</b> → <b>While Using the App</b>, and turn on <b>Precise Location</b>."]);
+        return _gh.apply(this, arguments);
+      };
+    }
+    window.preciseHelp = preciseHelp = acc => iosHelp("precisehelp", "Turn on precise location", `Your iPhone is giving only an approximate location (about ±${acc >= 1000 ? (acc / 1000).toFixed(1) + " km" : acc + " m"}).`, [
+      "iPhone <b>Settings</b> → <b>Privacy &amp; Security</b> → <b>Location Services</b> → <b>Safari Websites</b> → turn on <b>Precise Location</b>."]);
+  }
+
+  if (typeof route === "function") {
+    const _r = route;
+    route = function (...a) { const r = _r.apply(this, a); setTimeout(() => { try { keepData(); batteryTip(); } catch (e) { console.warn(e); } }, 60); return r; };
+  }
+})();

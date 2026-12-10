@@ -8,7 +8,7 @@
    Turn on with ?cloud=1 (remembered on this phone); ?cloud=0 goes back to the browser-only demo. ?emu=1 uses local emulators. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
-import { getFirestore, collection, doc, setDoc, deleteDoc, getDoc, getDocs, limit, onSnapshot, query, where, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, getDoc, getDocs, limit, onSnapshot, query, where, connectFirestoreEmulator, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
 
 if (typeof CLOUD !== "undefined" && CLOUD) start();
 
@@ -101,6 +101,8 @@ function start() {
       await setDoc(ref(path), clean(obj)).then(() => S.sent.set(path, stable(obj))).catch(e => console.warn("binding", path, e.message));
     }
     for (const [path, obj] of now) {
+      // a punch made while the phone has no network is flagged at once, so its first send already carries "offline"
+      if (path.startsWith("attEvents/") && navigator.onLine === false && !obj.offline && (obj.kind === "IN" || obj.kind === "OUT") && Date.now() - obj.ts < 120000) obj.offline = true;
       const j = stable(obj);
       if (S.sent.get(path) === j || !mayWrite(path, obj)) continue;
       S.sent.set(path, j);
@@ -110,7 +112,9 @@ function start() {
         jobs.push(setDoc(ref(path), clean(mine), { merge: true }).catch(e => { S.sent.delete(path); console.warn("own record", e.message); }));
         continue;
       }
-      jobs.push(setDoc(ref(path), clean(obj)).catch(e => { S.sent.delete(path); throw Object.assign(e, { path }); }));
+      // a punch made without internet carries the server's arrival time (recvAt), so Admin sees when it really arrived
+      const body = clean(obj); if (path.startsWith("attEvents/") && obj.offline && !obj.recvAt) body.recvAt = serverTimestamp();
+      jobs.push(setDoc(ref(path), body).catch(e => { S.sent.delete(path); throw Object.assign(e, { path }); }));
     }
     for (const path of [...S.sent.keys()]) if (!now.has(path)) {
       S.sent.delete(path);
@@ -359,9 +363,52 @@ function start() {
 
   // punches must reach the server before the screen says "done"
   const _punch = API.punch;
+  /* D10 (10 Dec 2026): no internet at punch time → the punch is kept on this phone (localStorage) and sent by
+     itself when the internet is back (app open, or the next time it is opened). It is marked "offline" and the
+     server stores its arrival time; the server accepts such a punch up to 12 hours late. */
+  const QK = "cg-punchq";
+  const qGet = () => { try { return JSON.parse(localStorage.getItem(QK) || "[]"); } catch (e) { return []; } };
+  const qSet = q => q.length ? localStorage.setItem(QK, JSON.stringify(q)) : localStorage.removeItem(QK);
+  const queuePunch = ev => { ev.offline = true; qSet([...qGet().filter(x => x.id !== ev.id), clean(ev)]); };
+  let qBusy = false;
+  async function sendQueued() {
+    const q = qGet(); if (qBusy || !q.length || navigator.onLine === false || !S.ready || !S.empId) return;
+    qBusy = true;
+    try {
+      const mine = q.filter(e => e.empId === S.empId); if (!mine.length) return;
+      for (const ev of mine) {
+        // already on the server? (a missing record of mine answers "permission denied")
+        let there = false; try { there = (await getDoc(ref(`attEvents/${ev.id}`))).exists(); } catch (e) { if (e.code !== "permission-denied") return; }
+        if (there) { qSet(qGet().filter(x => x.id !== ev.id)); continue; }
+        ev.offline = true; const cur = D().events.find(x => x.id === ev.id); if (cur) cur.offline = true; else D().events.push(ev);
+      }
+      const r = await Promise.race([flush().then(() => "ok", e => e), new Promise(res => setTimeout(() => res("slow"), 15000))]);
+      if (r === "slow") return;
+      const bad = new Set(r?.paths || []);
+      for (const ev of mine) {
+        if (!qGet().some(x => x.id === ev.id)) continue;
+        if (bad.has(`attEvents/${ev.id}`)) {
+          D().events = D().events.filter(x => x.id !== ev.id);
+          API.db.notes.push({ id: uid(), kind: "PUNCH_FAIL", empId: ev.empId, ts: Date.now(), read: false, text: `${API.me()?.name || ev.empId}: ${(ev.kind || ev.type) === "IN" ? "check-in" : "check-out"} of ${tm(ev.ts)} made without internet was refused by the server when sent` });
+        }
+        qSet(qGet().filter(x => x.id !== ev.id));
+      }
+      redrawSoon();
+    } finally { qBusy = false; }
+  }
+  addEventListener("online", () => setTimeout(sendQueued, 1500));
+  setTimeout(sendQueued, 6000);
+  setInterval(sendQueued, 60000);
+  window.sendQueuedPunches = sendQueued;
   API.punch = async function (type, o) {
+    const offline = navigator.onLine === false;
     const ev = await _punch.call(API, type, o);
-    try { await flush(); }
+    if (offline) { queuePunch(ev); flush().catch(() => {}); return Object.assign(ev, { queued: true }); }
+    let slowT; const slow = new Promise(res => { slowT = setTimeout(() => res("slow"), 12000); });
+    try {
+      const r = await Promise.race([flush(), slow]); clearTimeout(slowT);
+      if (r === "slow") { qSet([...qGet().filter(x => x.id !== ev.id), clean(ev)]); return Object.assign(ev, { queued: true }); }   // no answer from the server: kept and sent again later
+    }
     catch (e) {
       if (e.paths && !e.paths.includes(`attEvents/${ev.id}`)) { console.warn("refused (not the punch)", e.paths); return ev; }
       D().events = D().events.filter(x => x !== ev);
