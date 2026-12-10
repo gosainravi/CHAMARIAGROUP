@@ -19,6 +19,9 @@
      so it comes straight from the internet with the bridge. */
   const inApp = native || /GeoAttendanceApp|; wv\)/.test(navigator.userAgent);
   window.noServiceWorker = inApp;
+  // inside the app the page's own permission check is not reliable (it can say "denied" while the phone allows
+  // location), so location is always tried again instead of stopping at "blocked"
+  if (inApp && typeof geoPermState === "function") geoPermState = async () => "granted";
   if (inApp && navigator.serviceWorker) {
     navigator.serviceWorker.getRegistrations().then(rs => {
       if (!rs.length) return;
@@ -56,6 +59,7 @@
     } catch (e) {}
   };
   P.App?.getInfo?.().then(i => { appVer = `${i.version} (${i.build})`; }).catch(() => {});
+  if (window.capBridgeRebuilt) setTimeout(() => appDiag("app bridge rebuilt by the site (page came without it)"), 3000);
   const within = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("no answer in " + ms / 1000 + " s")), ms))]);
   let wid = null, busy = false, askedNotif = false;
 

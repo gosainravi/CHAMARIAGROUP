@@ -159,7 +159,7 @@ function viewEmployee() {
     scrollTo(0, y);
     $("#punch").onclick = () => doPunch(checkedIn ? "OUT" : "IN");
     // the phone's / browser's "turn on location" popup on demand (10 Dec 2026)
-    $("#locon")?.addEventListener("click", async e => { e.target.disabled = true; try { if (await geoRecover(true)) { window._locOff = false; draw._last = null; } } finally { draw(); } });
+    $("#locon")?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; try { if (await geoRecover(true)) { window._locOff = false; } } finally { b.disabled = false; draw._last = null; draw(); } });   // button works every time (it stayed disabled when the card did not change)
     if (typeof wakeWire === "function") wakeWire(me);
     $("#newday")?.addEventListener("click", async () => {
       if (!confirm(`Check in for today? ${openDay(me)} will show "check-out missing" (you can ask for regularisation).`)) return;
