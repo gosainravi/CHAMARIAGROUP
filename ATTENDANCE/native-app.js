@@ -168,7 +168,8 @@
   }
 
   async function sync() {
-    if (!BG || busy) return; busy = true;
+    if (!BG) { if (!sync.noBg) { sync.noBg = true; setTimeout(() => appDiag("no background location plugin"), 5000); } return; }
+    if (busy) return; busy = true;
     try {
       const want = shouldTrack();
       if (want && wid == null) {
@@ -178,14 +179,15 @@
           backgroundMessage: "Your location is taken during your shift. It stops at check-out.",
           requestPermissions: true, stale: false, distanceFilter: 15
         }, (loc, err) => {
-          if (err) { if (err.code === "NOT_AUTHORIZED") G.err = "Location is off or not allowed. Turn on Location to check in / check out."; return; }
+          if (err) { appDiag("background location error: " + (err.code || err.message || err)); if (err.code === "NOT_AUTHORIZED") G.err = "Location is off or not allowed. Turn on Location to check in / check out."; return; }
           // while the app is on screen the normal location watch already feeds the page
           if (loc && document.hidden) feed(loc);
         });
       } else if (!want && wid != null) {
-        const w = wid; wid = null; await BG.removeWatcher({ id: w });
+        const w = wid; wid = null; await BG.removeWatcher({ id: w }); appDiag("background location stopped");
       }
-    } catch (e) { console.warn("background location", e); wid = null; }
+      if (want && wid != null && !sync.told) { sync.told = true; appDiag("background location started"); }
+    } catch (e) { console.warn("background location", e); appDiag("background location could not start: " + (e.message || e)); wid = null; }
     finally { busy = false; }
   }
   window.nativeTrackingOn = () => wid != null;
