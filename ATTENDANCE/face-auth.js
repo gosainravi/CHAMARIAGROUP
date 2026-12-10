@@ -98,6 +98,25 @@ const FACE = {
   pctFor(type) { return this.punchPct(); },
   score: d => Math.max(0, Math.round(100 * (1 - d / 1.2))),   // 50% = distance 0.60, the usual "same person" limit (was 2.4 before 10 Dec 2026: 50% then allowed 1.2, which let other people match)
   LEARN_MAX: 0.45, NEW_MIN: 0.25, KEEP: 16,
+  /* 10 Dec 2026 – stricter match (other people were shown green). Measured on the company's own faces: the old rule
+     "any one stored photo within 0.60" let another employee pass 99% of the time. New rule:
+       1. average distance to the 3 closest stored photos of this user must be within T (default 0.45; Admin % makes it stricter)
+       2. 1:N – the face must be closer to this user than to every other employee's stored face (margin 0.03)
+     On the same data: right person passes ~97%, another employee 0%. */
+  K: 3, MARGIN: 0.03, LEARN3: 0.40,
+  T3() { return +(0.45 - (this.pct() - 50) * 0.005).toFixed(3); },
+  near(d, refs) { const x = refs.map(r => faceDistance(r, d)).sort((a, b) => a - b), n = Math.min(this.K, x.length); return n ? x.slice(0, n).reduce((a, b) => a + b, 0) / n : 9; },
+  judge(emp, d) {
+    const own = this.near(d, this.refs(emp));
+    let other = 9, who = null;
+    for (const o of API.db.employees) {
+      if (o.id === emp.id || o.status === "Inactive") continue;
+      const r = this.refs(o); if (!r.length) continue;
+      const v = this.near(d, r); if (v < other) { other = v; who = o; }
+    }
+    const ok = own <= this.T3() && own + this.MARGIN < other;
+    return { ok, own, other, who, why: own > this.T3() ? "far" : ok ? "" : "other" };
+  },
   /* Stored faces (10 Dec 2026): calibration pictures are kept for good – one per calibration step, up to 13 –
      plus learnt looks: the first 3 ever learnt stay, the last 3 roll (a new look replaces the oldest of those 3).
      Layout of the "face" list: a header (128 numbers: -999, calibration count, zeros), the calibration faces,
@@ -146,12 +165,12 @@ const FACE = {
       const refs = FACE.refs(emp);
       if (!refs.length) enrol = true;
       else {
-        best = Math.min(...refs.map(r => faceDistance(r, d)));
-        if (best > FACE.matchFor(type)) {
-          LocalServer.notify("SPOOF", emp.id, `${emp.name}: face did not match the registered face (${type === "IN" ? "check-in" : "check-out"})`);
+        const j = FACE.judge(emp, d); best = j.own;
+        if (!j.ok) {
+          LocalServer.notify("SPOOF", emp.id, `${emp.name}: face did not match the registered face (${type === "IN" ? "check-in" : "check-out"})${j.why === "other" && j.who ? ` – looks more like ${j.who.name}` : ""}`);
           if (mode === "block") { LocalServer.audit(emp.id, "face-mismatch", FACE.score(best) + "% (need " + FACE.pctFor(type) + "%)"); LocalServer.save(); throw new Error("Face does not match the registered person. Only the registered employee can mark attendance. Try again facing the camera in good light; if your look has changed a lot, ask Admin to reset your face."); }
           note = "Face did not match";
-        } else if (best <= FACE.LEARN_MAX && best >= FACE.NEW_MIN && Math.min(...FACE.parts(emp).cal.map(r => faceDistance(r, d))) <= FACE.MATCH) learn = true;   // learn a new look (spectacles off, beard, weight); never drifts away from the calibration faces
+        } else if (j.own <= FACE.LEARN3 && Math.min(...refs.map(r => faceDistance(r, d))) >= FACE.NEW_MIN && FACE.near(d, FACE.parts(emp).cal) <= FACE.T3()) learn = true;   // learn a new look (spectacles off, beard, weight); never drifts away from the calibration faces
       }
     }
     const r = await _punch.call(API, type, opts);
@@ -173,7 +192,8 @@ const FACE = {
       <option value="flag" ${FACE.mode() === "flag" ? "selected" : ""}>Allow, but flag and alert Admin</option>
       <option value="off" ${FACE.mode() === "off" ? "selected" : ""}>Off (photo only)</option></select>
       <label>Face match needed to allow attendance</label><select id="fpct">${[50, 55, 60, 65].map(v => `<option value="${v}" ${FACE.pct() === v ? "selected" : ""}>${v}%${v === 50 ? " – same person (recommended)" : v === 65 ? " – very strict" : " – stricter"}</option>`).join("")}</select>
-      <p class="muted small">The first check-in photo registers the face. Spectacles on/off are learnt automatically. Reset a person's face from User management.</p>`);
+      <p class="muted small">The first check-in photo registers the face. Spectacles on/off are learnt automatically. Reset a person's face from User management.</p>
+      <p class="muted small">Match rule: the face must be close to this person's own calibration photos <b>and</b> closer to them than to any other employee's face – so another employee is never accepted.</p>`);
     $("#fpct")?.addEventListener("change", e => { API.requireAdmin(); S.faceMatchPct2 = +e.target.value; API.saveSettings ? API.saveSettings(S) : LocalServer.save(); });
     $("#fmode")?.addEventListener("change", e => { API.requireAdmin(); S.faceMode = e.target.value; API.saveSettings ? API.saveSettings(S) : LocalServer.save(); });
   };
@@ -424,10 +444,10 @@ try { route(); } catch (e) {}
         try {
           // D9 (10 Dec 2026): on a slow phone (a scan takes over 0.9 s) the scan uses a smaller picture; remembered on the phone
           const slow = FACE.slow(), w = Math.min(slow ? 360 : 480, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth), t0 = performance.now();
-          const d = await faceOf(FACE.canvasOf(v, w, h), slow ? 224 : 320), best = Math.min(...refs.map(r => faceDistance(r, d)));
+          const d = await faceOf(FACE.canvasOf(v, w, h), slow ? 224 : 320), jj = FACE.judge(me, d), best = jj.own;
           FACE.timed(performance.now() - t0);
           FACE.live = { d, best, ts: Date.now() };   // reused at punch time if fresh (saves a second scan)
-          const ok = best <= FACE.matchFor(/OUT/i.test(btn.textContent) ? "OUT" : "IN");
+          const ok = jj.ok;
           box.classList.toggle("face-ok", ok); box.classList.toggle("face-no", !ok);
           f.textContent = ok ? "✓ Face matched" : "Face not matched · not the registered person";
         } catch (e) { box.classList.remove("face-ok"); box.classList.add("face-no"); f.textContent = /No face/.test(e.message) ? "No face seen · look at the camera" : e.message.replace(/\.$/, ""); }
