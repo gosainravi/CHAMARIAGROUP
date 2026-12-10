@@ -13,16 +13,21 @@
     return r.length >= 2 && r.slice(-2).every(f => f.accuracy > APPROX_M) ? Math.round(Math.min(...r.slice(-2).map(f => f.accuracy))) : 0;
   }
   window.approxLocation = approxLocation;
+  // closes the box once the phone gives an exact reading again (no Try again button, 10 Dec 2026)
+  function preciseWatch(m) {
+    try { geoRestart(); } catch (e) {}
+    const t = setInterval(() => { if (!document.body.contains(m)) return clearInterval(t); if (!approxLocation() && G.fix && (G.fix.accuracy || 9e9) <= 500) { clearInterval(t); m.remove(); window._redraw?.(); } }, 1500);
+  }
   let preciseHelp = function (acc) {
     if (document.querySelector("#precisehelp")) return;
     const m = modal(`<div id="precisehelp"><h2>Turn on precise location</h2>
       <p class="muted small">Your phone is giving only an approximate location (about ±${acc >= 1000 ? (acc / 1000).toFixed(1) + " km" : acc + " m"}). Attendance needs the exact location.</p>
       <ol><li>Tap the <b>settings / 🔒 icon</b> at the left of the address bar → <b>Permissions</b> → <b>Location</b> → turn on <b>Use precise location</b>.</li>
       <li>Phone <b>Settings</b> → <b>Apps</b> → <b>Chrome</b> → <b>Permissions</b> → <b>Location</b> → turn on <b>Use precise location</b>.</li>
-      <li>Phone <b>Settings</b> → <b>Location</b> → <b>Location services</b> → <b>Google Location Accuracy</b> → <b>On</b>.</li>
-      <li>Come back and tap <b>Try again</b>.</li></ol>
-      <div class="row" style="gap:8px;margin-top:10px"><button class="btn red" id="pretry">Try again</button><button class="btn ghost" data-close>Close</button></div></div>`);
-    m.querySelector("#pretry").onclick = () => { m.remove(); try { geoRestart(); } catch (e) {} };
+      <li>Phone <b>Settings</b> → <b>Location</b> → <b>Location services</b> → <b>Google Location Accuracy</b> → <b>On</b>.</li></ol>
+      <p class="muted small" style="margin:8px 0 0">This box closes by itself when the exact location is found.</p>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost" data-close>Close</button></div></div>`);
+    preciseWatch(m);
   };
   window.preciseHelp = preciseHelp;
   if (typeof geoGate === "function") {
@@ -68,7 +73,7 @@
   if (typeof doPunch === "function") {
     const base = doPunch;
     doPunch = async function (type) {
-      const a = approxLocation(); if (a && !G.err) { preciseHelp(a); return; }
+      const a = approxLocation(); if (a && !G.err) { window.preciseHelp(a); return; }
       const sk = await clockSkew();
       if (sk != null && Math.abs(sk) > 100) { skewAt = 0; clockHelp(sk); const pm = document.querySelector("#pmsg"); if (pm) pm.innerHTML = `<div class="err">Phone time is wrong – turn on automatic date and time.</div>`; return; }
       return base.apply(this, arguments);
@@ -135,9 +140,13 @@
   window.isIOS = IOS;
   function iosHelp(id, title, what, steps) {
     if (document.querySelector("#" + id)) return;
-    const m = modal(`<div id="${id}"><h2>${title}</h2><p class="muted small">${what}</p><ol>${steps.map(x => `<li>${x}</li>`).join("")}<li>Come back here and tap <b>Try again</b>.</li></ol>
-      <div class="row" style="gap:8px;margin-top:10px"><button class="btn red" id="${id}try">Try again</button><button class="btn ghost" data-close>Close</button></div></div>`);
-    m.querySelector(`#${id}try`).onclick = () => { m.remove(); if (id === "camhelp") document.querySelector("#punch")?.click(); else { try { geoRestart(); } catch (e) { location.reload(); } } };
+    const cam = id === "camhelp";   // location boxes: no Try again, they close by themselves when location works
+    const m = modal(`<div id="${id}"><h2>${title}</h2><p class="muted small">${what}</p><ol>${steps.map(x => `<li>${x}</li>`).join("")}${cam ? `<li>Come back here and tap <b>Try again</b>.</li>` : ""}</ol>
+      ${cam ? "" : `<p class="muted small" style="margin:8px 0 0">This box closes by itself when your location is found.</p>`}
+      <div class="row" style="gap:8px;margin-top:10px">${cam ? `<button class="btn red" id="${id}try">Try again</button>` : ""}<button class="btn ghost" data-close>Close</button></div></div>`);
+    if (cam) m.querySelector(`#${id}try`).onclick = () => { m.remove(); document.querySelector("#punch")?.click(); };
+    else if (id === "precisehelp") preciseWatch(m);
+    else { try { geoRestart(); } catch (e) {} closeWhenLocationWorks(m); }
   }
   if (IOS) {
     window.camHelp = camHelp = () => iosHelp("camhelp", "Allow camera for attendance", "A live photo is needed to check in / check out.", [
@@ -147,7 +156,8 @@
     if (typeof geoHelp === "function") {
       const _gh = geoHelp;
       geoHelp = function (kind) {
-        if (kind === "off") return iosHelp("geohelp", "Turn on location", "Attendance needs your location.", [
+        if (kind === "off") return;   // Safari's own location popup only (no box) – 10 Dec 2026
+        if (kind === "off-old") return iosHelp("geohelp", "Turn on location", "Attendance needs your location.", [
           "iPhone <b>Settings</b> → <b>Privacy &amp; Security</b> → <b>Location Services</b> → turn <b>On</b>."]);
         if (kind === "blocked") return iosHelp("geohelp", "Allow location for attendance", "Location is blocked for this site.", [
           "In Safari tap <b>aA</b> → <b>Website Settings</b> → <b>Location</b> → <b>Allow</b>.",

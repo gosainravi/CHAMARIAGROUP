@@ -33,15 +33,25 @@ async function camHelp() {
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn red" id="camtry">Try again</button><button class="btn ghost" data-close>Close</button></div></div>`);
   m.querySelector("#camtry").onclick = () => { m.remove(); document.querySelector("#punch")?.click(); };
 }
+/* 10 Dec 2026: no "Try again" box. Location OFF → only the browser's own "turn on location" popup (asked again on
+   CHECK IN / CHECK OUT and by the home screen). Location BLOCKED for the site → the browser cannot ask, so the steps
+   are shown with only Close; the box closes by itself as soon as location works (quiet retry every 10 s). */
+function geoOkNow() { return !G.err && G.fix && Date.now() - (G.lastTs || 0) < 20000; }
+function closeWhenLocationWorks(m, test) {
+  const t = setInterval(() => { if (!document.body.contains(m)) return clearInterval(t); if ((test || geoOkNow)()) { clearInterval(t); m.remove(); window._redraw?.(); } }, 1500);
+}
 function geoHelp(kind) {
   const blocked = kind === "blocked";
-  const m = modal(`<h2>${blocked ? "Allow location for attendance" : "Turn on Location"}</h2>
+  if (!blocked) return;                       // Location off: the browser's own popup is the only thing shown
+  if (document.querySelector("#geohelp")) return;
+  const m = modal(`<div id="geohelp"><h2>${blocked ? "Allow location for attendance" : "Turn on Location"}</h2>
     ${blocked
-      ? `<ol><li>Tap the <b>settings / 🔒 icon</b> at the left of the address bar.</li><li>Tap <b>Permissions</b> → <b>Location</b> → <b>Allow</b>.</li><li>Tap <b>Try again</b> below.</li></ol>
-         <p class="muted small" style="margin:8px 0 0"><b>Still blocked?</b> The phone may be stopping Chrome itself: open phone <b>Settings</b> → <b>Apps</b> → <b>Chrome</b> → <b>Permissions</b> → <b>Location</b> → <b>Allow</b> (and turn on <b>Use precise location</b>). Then come back and tap Try again.</p>`
-      : `<ol><li>Pull down the phone's top bar (quick settings).</li><li>Turn <b>Location</b> ON.</li><li>Tap <b>Try again</b> below.</li></ol>`}
-    <div class="row" style="gap:8px;margin-top:10px"><button class="btn red" id="geotry">Try again</button><button class="btn ghost" data-close>Close</button></div>`);
-  m.querySelector("#geotry").onclick = async () => { m.remove(); await geoRecover(true); };
+      ? `<ol><li>Tap the <b>settings / 🔒 icon</b> at the left of the address bar.</li><li>Tap <b>Permissions</b> → <b>Location</b> → <b>Allow</b>.</li></ol>
+         <p class="muted small" style="margin:8px 0 0"><b>Still blocked?</b> The phone may be stopping Chrome itself: open phone <b>Settings</b> → <b>Apps</b> → <b>Chrome</b> → <b>Permissions</b> → <b>Location</b> → <b>Allow</b> (and turn on <b>Use precise location</b>).</p>`
+      : ""}
+    <p class="muted small" style="margin:8px 0 0">This box closes by itself when your location is found.</p>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost" data-close>Close</button></div></div>`);
+  closeWhenLocationWorks(m);
 }
 /* returns true when location is working again */
 async function geoRecover(fromUser) {

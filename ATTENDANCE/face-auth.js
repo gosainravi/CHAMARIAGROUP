@@ -343,7 +343,11 @@ async function faceCalibrate() {
     warmed ||= loadFace().then(() => { const c = document.createElement("canvas"); c.width = 320; c.height = 320; c.getContext("2d").fillRect(0, 0, 320, 320); return faceOf(c, 320).catch(() => {}); }).catch(() => { warmed = null; });
   }
   function fcBanner() {
-    const me = API.me(); if (!me || me.noCam === "1" || FACE.mode() === "off" || FACE.refs(me).length >= 6 || !/^#\/?$/.test(location.hash || "#/")) return;
+    // 10 Dec 2026: wait for the cloud copy first (the app opened with an empty local copy and showed the banner before
+    // the saved face arrived), and take the banner away as soon as the face is calibrated
+    if (window.CLOUD && !window.cloudReady) return;
+    const me = API.me(), skip = !me || me.noCam === "1" || FACE.mode() === "off" || FACE.refs(me).length >= 6 || !/^#\/?$/.test(location.hash || "#/");
+    if (skip) { document.querySelector("#fcnote")?.remove(); return; }
     const n = app.querySelector(".narrow") || app; if (n.querySelector("#fcnote")) return;
     const none = FACE.refs(me).length < 6;
     n.insertAdjacentHTML("afterbegin", none

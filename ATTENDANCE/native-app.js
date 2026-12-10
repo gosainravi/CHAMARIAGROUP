@@ -20,9 +20,47 @@
   document.documentElement.classList.add("native-app");
   document.head.insertAdjacentHTML("beforeend", `<style>.native-app a[href="javascript:installHelp()"],.native-app #instcard{display:none!important}</style>`);
 
+  // the app keeps tracking with the screen off, so the "Keep screen on during my shift" option is not needed here
+  try { Object.keys(localStorage).filter(k => k.startsWith("cg-wake-")).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  window.wakeRow = () => ""; window.wakeWire = () => {};
+
   const P = C.Plugins || {};
   const BG = P.BackgroundGeolocation, LN = P.LocalNotifications;
   let wid = null, busy = false, askedNotif = false;
+
+  /* Location off / not allowed inside the app (10 Dec 2026): the page cannot show Chrome's prompt here, so the app's
+     LocationOn plugin asks instead – Android's permission popup, then the phone's own "Turn on location?" popup.
+     No "Try again" help box in the app. Needs APK 1.0 build 2 or later (older APK: the old help box stays). */
+  const LO = P.LocationOn;
+  if (LO) {
+    let asking = null;
+    const fixFrom = p => {
+      G.prev = G.fix;
+      G.fix = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, ts: p.timestamp || Date.now(), speed: p.coords.speed };
+      G.lastTs = Date.now(); G.err = null;
+    };
+    async function appRecover(fromUser) {
+      let s; try { s = await LO.status(); } catch (e) { return false; }
+      const ready = s.gps && s.perm === "granted";
+      if (!fromUser) { if (ready) { geoRestart(); return !G.err; } return false; }
+      if (!ready) {
+        if (!asking) asking = LO.ask().finally(() => { asking = null; });
+        const r = await asking;
+        if (!r || !r.on) return false;          // "No thanks" / not allowed: nothing more on screen
+      }
+      const r = await geoAskOnce();
+      if (r.ok) { fixFrom(r.p); geoRestart(); G.onFix && G.onFix(); window._redraw?.(); return true; }
+      geoRestart(); return false;
+    }
+    geoRecover = appRecover;                    // used by CHECK IN / CHECK OUT and the home screen auto-ask
+    geoHelp = function () { appRecover(true); }; // any old "Location help" box → the phone popup instead
+    // approximate location only → ask again: Android offers "precise", and the phone asks to turn on Location accuracy
+    let preAt = 0;
+    window.preciseHelp = function () {
+      if (Date.now() - preAt < 60000) return; preAt = Date.now();
+      (asking || (asking = LO.ask({ precise: true }).finally(() => { asking = null; }))).then(() => { try { geoRestart(); } catch (e) {} });
+    };
+  }
 
   function feed(loc) {
     G.prev = G.fix;
