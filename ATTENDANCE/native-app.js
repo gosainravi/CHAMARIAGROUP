@@ -22,6 +22,24 @@
   // inside the app the page's own permission check is not reliable (it can say "denied" while the phone allows
   // location), so location is always tried again instead of stopping at "blocked"
   if (inApp && typeof geoPermState === "function") geoPermState = async () => "granted";
+  /* Location report (10 Dec 2026): when the page still has no location 10 s after opening, one line goes to the audit
+     log ("location-report") – Chrome or app, whether the app bridge is there, the site's location permission, the
+     error shown and the version – so a phone that does not show the popup can be understood without the phone. */
+  setTimeout(async () => {
+    try {
+      const me = API.me?.(); if (!me || sessionStorage.getItem("cg-locrep")) return;
+      if (G.fix && !G.err && !window._locOff) return;
+      sessionStorage.setItem("cg-locrep", "1");
+      const ua = navigator.userAgent, wv = /; wv\)/.test(ua);
+      const mode = native ? (window.capBridgeRebuilt ? "app (bridge rebuilt by site)" : "app (bridge from app)")
+        : window.androidBridge ? "app channel present but bridge not started" : wv ? "in-app page without app channel (another app's browser?)" : "Chrome / browser";
+      let perm = "?"; try { perm = (await navigator.permissions.query({ name: "geolocation" })).state; } catch (e) {}
+      const ver = (document.querySelector('script[src^="core.js"]')?.getAttribute("src") || "").split("v=")[1] || "";
+      const dev = (ua.match(/Android [\d.]+/) || [""])[0] + (/GeoAttendanceApp/.test(ua) ? " · app tag" : "") + " · Chrome " + ((ua.match(/Chrome\/(\d+)/) || [])[1] || "?");
+      LocalServer.audit(me.id, "location-report", `${mode} · site permission ${perm} · ${window._locOff ? "phone location OFF" : (G.err || "no fix yet").slice(0, 50)} · ${dev} · v ${ver}`.slice(0, 230));
+      LocalServer.save();
+    } catch (e) {}
+  }, 10000);
   if (inApp && navigator.serviceWorker) {
     navigator.serviceWorker.getRegistrations().then(rs => {
       if (!rs.length) return;
