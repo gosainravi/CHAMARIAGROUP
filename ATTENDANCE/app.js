@@ -96,6 +96,13 @@ function ensureGeo() {
     ping();
   }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
 }
+/* D4: ask for location by itself – at most once in 2 minutes, never on top of the camera or another dialog */
+const _autoAsk = { at: 0 };
+function autoAskLocation() {
+  if (Date.now() - _autoAsk.at < 120000 || document.hidden || document.querySelector(".modal, .cam") || typeof geoRecover !== "function") return;
+  _autoAsk.at = Date.now();
+  geoRecover(true).then(ok => { if (ok) window._redraw?.(); }).catch(() => {});
+}
 function startGeo(onFix) { G.onFix = onFix; ensureGeo(); cleanup.push(() => { G.onFix = null; }); }
 
 function viewEmployee() {
@@ -116,15 +123,15 @@ function viewEmployee() {
     else if (!goodAcc) { st = "GPS accuracy too low"; dot = "warn"; msg = `Accuracy ±${Math.round(f.accuracy)} m — need ±${CFG.maxAccuracyM} m. Move closer to a window or open area.`; }
     else if (!inside) { st = "Outside Office"; dot = "bad"; msg = "You must be physically present inside the authorized office premises to mark attendance."; }
     else { st = "Inside Office"; dot = "ok"; }
-    // D4 (10 Dec 2026): no location after 20 s (or an error) → say so clearly, with Try again and Help buttons
+    // D4 (10 Dec 2026, changed same day): no location after 20 s (or an error) → the phone's own "turn on location"
+    // popup is asked for straight away (same as tapping CHECK IN), no Try again message on the screen
     const stuck = !!office && (!!G.err || (!f && G.since && Date.now() - G.since > 20000));
-    if (stuck && !G.err) { st = "Location not found"; dot = "bad"; msg = "Location is not coming. Turn on Location (GPS) in the phone, then tap Try again."; }
+    if (stuck) setTimeout(autoAskLocation, 0); else _autoAsk.at = 0;
     const inEv = [...evs].reverse().find(e => e.kind === "IN"), outEv = [...evs].reverse().find(e => e.kind === "OUT");
     const html = `<div class="narrow">${empNav("")}
       <div class="card"><div class="status"><span class="dot ${dot}"></span><div style="flex:1"><div style="font-weight:800;font-size:1.15rem">${st}</div>
         <div class="muted small">${office ? esc(office.name) : ""}${dist != null ? ` · ${dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(2) + " km"} from office (${fenceText(office)})` : ""}${f ? ` · ±${Math.round(f.accuracy)} m` : ""}</div></div></div>
         ${msg ? `<p class="${dot === "ok" ? "muted" : ""}" style="margin:12px 0 0;${dot === "bad" ? "color:var(--bad);font-weight:600" : ""}">${esc(msg)}</p>` : ""}
-        ${stuck ? `<div class="row" style="gap:8px;margin-top:10px"><button class="btn red sm" id="georetry">↻ Try again</button><button class="btn ghost sm" id="geohelpb">Help</button></div>` : ""}
         ${typeof wakeRow === "function" ? wakeRow(me) : ""}
       </div>
       <div class="card" style="text-align:center">
@@ -149,8 +156,6 @@ function viewEmployee() {
     const nw = app.querySelector(".narrow"); if (nw) keep.reverse().forEach(k => nw.prepend(k));   // keep the banners in place so the page doesn't jump
     scrollTo(0, y);
     $("#punch").onclick = () => doPunch(checkedIn ? "OUT" : "IN");
-    $("#georetry")?.addEventListener("click", async () => { G.since = Date.now(); G.err = null; draw(); try { await geoRecover(true); } catch (e) {} draw(); });
-    $("#geohelpb")?.addEventListener("click", async () => geoHelp((await geoPermState()) === "denied" ? "blocked" : "off"));
     if (typeof wakeWire === "function") wakeWire(me);
     $("#newday")?.addEventListener("click", async () => {
       if (!confirm(`Check in for today? ${openDay(me)} will show "check-out missing" (you can ask for regularisation).`)) return;
