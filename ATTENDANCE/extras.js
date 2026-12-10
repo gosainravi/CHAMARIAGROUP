@@ -9,6 +9,19 @@ const regs = () => (API.db.regs ||= []);
 const regAllowed = () => API.db.settings.allowReg !== false;
 const regOn = (empId, day) => regs().find(r => r.empId === empId && r.day === day && r.status === "Approved") || null;
 
+/* Regularisation times (10 Dec 2026): standard method - both times are on the chosen date itself, 00:01 to 23:59
+   (24-hour day). Check-out must be after check-in; no check-out after midnight through regularisation. */
+function regCheck(empId, day, inT, outT) {
+  const ok = t => !t || (/^\d{2}:\d{2}$/.test(t) && t >= "00:01" && t <= "23:59");
+  if (!ok(inT) || !ok(outT)) throw new Error("Times must be on the same date, from 00:01 to 23:59.");
+  const evs = API.db.events.filter(x => x.empId === empId && x.day === day && !x.reg), hm = ts => `${pad(new Date(ts).getHours())}:${pad(new Date(ts).getMinutes())}`;
+  const firstIn = evs.filter(x => x.type === "IN").map(x => x.ts).sort((a, b) => a - b)[0];
+  const lastOut = evs.filter(x => x.type === "OUT").map(x => x.ts).sort((a, b) => a - b).at(-1);
+  const inn = inT || (firstIn && dayKey(firstIn) === day ? hm(firstIn) : ""), out = outT || (lastOut && dayKey(lastOut) === day ? hm(lastOut) : "");
+  if (outT && !inn) throw new Error("There is no check-in on this date. Enter the check-in time too.");
+  if (inn && out && out <= inn) throw new Error(`Check-out (${out}) must be after check-in (${inn}) on the same date. A check-out after midnight can't be regularised.`);
+}
+
 /* ---------- 1. regularisation: employee side ---------- */
 API.requestReg = function ({ day, inT, outT, reason }) {
   const me = API.me(); if (!me) throw new Error("Sign in first.");
@@ -16,13 +29,15 @@ API.requestReg = function ({ day, inT, outT, reason }) {
   if (!day || day >= dayKey(Date.now()) && day !== dayKey(Date.now())) throw new Error("Pick a past date.");
   if (!inT && !outT) throw new Error("Enter the correct in time, out time, or both.");
   if (!String(reason || "").trim()) throw new Error("Write a reason.");
+  regCheck(me.id, day, inT, outT);
   if (regs().some(r => r.empId === me.id && r.day === day && r.status === "Pending")) throw new Error("A request for this date is already pending.");
   regs().push({ id: uid(), empId: me.id, day, inT: inT || "", outT: outT || "", reason: String(reason).slice(0, 300), status: "Pending", ts: Date.now() });
   LocalServer.audit(me.id, "reg-request", day); return LocalServer.save();
 };
 function regForm(day = "") {
   const m = modal(`<h2>Request attendance correction</h2><form id="rgf"><label>Date</label><input type="date" name="day" value="${day}" max="${dayKey(Date.now())}" required>
-    <div class="grid2"><div><label>Correct check-in time</label><input type="time" name="inT"></div><div><label>Correct check-out time</label><input type="time" name="outT"></div></div>
+    <div class="grid2"><div><label>Correct check-in time</label><input type="time" name="inT" min="00:01" max="23:59"></div><div><label>Correct check-out time</label><input type="time" name="outT" min="00:01" max="23:59"></div></div>
+    <p class="muted small" style="margin:4px 0 0">Both times on the same date (00:01 to 11:59 PM). Check-out must be after check-in.</p>
     <label>Reason</label><input name="reason" required maxlength="300" placeholder="e.g. Forgot to check out, phone battery died">
     <p class="muted small">Admin will check and approve. Leave a time empty if that punch is already right.</p><div id="rge"></div>
     <div class="row" style="margin-top:12px"><button class="btn red">Send request</button><button type="button" class="btn ghost" data-close>Cancel</button></div></form>`);
@@ -51,11 +66,12 @@ function adRegs(p) {
         <td><span class="pill ${r.status === "Approved" ? "ok" : r.status === "Rejected" ? "bad" : "warn"}">${r.status}</span></td>
         <td>${r.status === "Pending" ? `<button class="btn red sm" data-a="${r.id}">Approve</button> <button class="btn ghost sm" data-x="${r.id}">Reject</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="muted" style="text-align:center;padding:24px">No requests yet.</p>`}</div>`;
   $("#rgon").onchange = e => { API.requireAdmin(); API.db.settings.allowReg = e.target.checked; LocalServer.save(); };
-  p.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { regDecide(b.dataset.a, true); route(); });
+  p.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { try { regDecide(b.dataset.a, true); } catch (x) { alert(x.message + "\nReject it and ask for a new request."); } route(); });
   p.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { regDecide(b.dataset.x, false); route(); });
 }
 function regDecide(id, ok) {
   API.requireAdmin(); const r = regs().find(x => x.id === id); if (!r || r.status !== "Pending") return;
+  if (ok) regCheck(r.empId, r.day, r.inT, r.outT);   // an older request with a time after midnight can't be approved
   r.status = ok ? "Approved" : "Rejected"; r.by = API.me().id; r.at = Date.now();
   if (ok) {
     const e = API.db.employees.find(x => x.id === r.empId), at = t => { const [h, m] = t.split(":").map(Number); const d = new Date(r.day + "T00:00"); d.setHours(h, m, 0, 0); return d.getTime(); };
@@ -172,12 +188,14 @@ function adminRegForm(e, d, done) {
   const m = modal(`<h2>Regularize Attendance</h2><p><b>Name:</b> <span style="color:#1a56db">${esc(e.name)}</span></p>
     <p><b>${s ? `${esc(s.name)} [${s.start} – ${s.end}] (${esc(s.id)})` : "Week off"}</b></p><form id="arf">
     <label>For date</label><input value="${rptDate(d)}" disabled>
-    <div class="grid2"><div><label>Start time</label><input type="time" name="inT" value="${hhmm(r?.s.firstIn) || s?.start || ""}"></div><div><label>End time</label><input type="time" name="outT" value="${hhmm(r?.s.lastOut)}"></div></div>
+    <div class="grid2"><div><label>Start time</label><input type="time" name="inT" min="00:01" max="23:59" value="${hhmm(r?.s.firstIn) || s?.start || ""}"></div><div><label>End time</label><input type="time" name="outT" min="00:01" max="23:59" value="${hhmm(r?.s.lastOut && dayKey(r.s.lastOut) === d ? r.s.lastOut : 0)}"></div></div>
+    <p class="muted small" style="margin:4px 0 0">Same date only, 00:01 to 11:59 PM. End time must be after start time.</p>
     <label>Comment</label><textarea name="reason" rows="3" required></textarea><div id="are"></div>
     <div class="row" style="margin-top:12px"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn red">Regularize</button></div></form>`);
   $("#arf", m).onsubmit = ev => { ev.preventDefault(); try {
     API.requireAdmin(); const f = Object.fromEntries(new FormData(ev.target));
     if (!f.inT && !f.outT) throw new Error("Enter start time, end time, or both.");
+    regCheck(e.id, d, f.inT, f.outT);
     const req = { id: uid(), empId: e.id, day: d, inT: f.inT, outT: f.outT, reason: f.reason.slice(0, 300), status: "Pending", ts: Date.now(), byAdmin: true };
     regs().push(req); regDecide(req.id, true); m.remove(); done();
   } catch (x) { $("#are", m).innerHTML = `<div class="err">${esc(x.message)}</div>`; } };
