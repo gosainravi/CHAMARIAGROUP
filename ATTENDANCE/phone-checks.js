@@ -94,6 +94,42 @@
     c.querySelector("#batok").onclick = () => { localStorage.setItem("cg-battip-" + me.id, "1"); c.remove(); };
   }
 
+  /* ---------- D1: keep the screen on during the shift (live-tracking users) ----------
+     Chrome gives no location while the screen is off, so tracking stops. The user may choose to keep the screen on
+     while the app is open, checked in and inside shift hours (uses more battery). Off by default; remembered per user. */
+  let wl = null;
+  const wakeWant = me => localStorage.getItem("cg-wake-" + me.id) === "1";
+  let wlBusy = false, wlAgain = false;
+  async function wakeApply() {
+    if (wlBusy) { wlAgain = true; return; }   // one request at a time, so a second lock is never left behind
+    wlBusy = true;
+    try { await wakeStep(); } finally { wlBusy = false; }
+    if (wlAgain) { wlAgain = false; wakeApply(); }
+  }
+  async function wakeStep() {
+    const me = API.me?.(), st = me && typeof liveTrackState === "function" ? liveTrackState(me) : null;
+    const should = !!(me && st?.active && wakeWant(me) && !document.hidden && (location.hash || "#/") === "#/");
+    try {
+      if (should && !wl && navigator.wakeLock) { wl = await navigator.wakeLock.request("screen"); wl.addEventListener("release", () => { wl = null; }); }
+      else if (!should && wl) { const w = wl; wl = null; await w.release(); }
+    } catch (e) { wl = null; }
+  }
+  window.wakeRow = function (me) {
+    if (!navigator.wakeLock || !me || typeof liveTrackState !== "function" || !liveTrackState(me)) return "";
+    const st = liveTrackState(me);
+    return `<label class="row" style="gap:8px;margin:12px 0 0;align-items:center;font-weight:600"><input type="checkbox" id="wakechk" ${wakeWant(me) ? "checked" : ""} style="width:auto">Keep screen on during my shift</label>
+      <div class="muted small">Location tracking stops when the screen is off. ${wakeWant(me) ? (st.active ? "Screen stays on while this app is open." : "Will start after check-in, in shift hours.") : "Uses a little more battery."}</div>`;
+  };
+  window.wakeWire = function (me) {
+    const c = document.querySelector("#wakechk");
+    if (c) c.onchange = () => { c.checked ? localStorage.setItem("cg-wake-" + me.id, "1") : localStorage.removeItem("cg-wake-" + me.id); wakeApply(); window._redraw?.(); };
+    wakeApply();
+  };
+  document.addEventListener("visibilitychange", () => setTimeout(wakeApply, 300));
+  setInterval(wakeApply, 60000);
+  addEventListener("hashchange", () => setTimeout(wakeApply, 300));
+  window._wakeState = () => !!wl;
+
   /* ---------- D14: iPhone (Safari) – the help screens show iPhone steps, not Chrome / Android ones ---------- */
   const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   window.isIOS = IOS;
