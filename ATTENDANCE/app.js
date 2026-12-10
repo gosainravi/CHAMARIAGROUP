@@ -118,6 +118,7 @@ function viewEmployee() {
     const can = fresh && goodAcc && inside;
     let st, dot, msg = "";
     if (!office) { st = "No office assigned"; dot = "bad"; msg = "Ask Admin to assign your office location."; }
+    else if (window._locOff) { st = "Location is off"; dot = "bad"; msg = "Turn on your phone's location to check in / check out."; }   // app: the phone says Location is off
     else if (G.err) { st = "Location unavailable"; dot = "bad"; msg = G.err; }
     else if (!f) { st = "Finding your location…"; dot = "warn"; msg = "Keep this page open. GPS can take up to 30 seconds."; }
     else if (!goodAcc) { st = "GPS accuracy too low"; dot = "warn"; msg = `Accuracy ±${Math.round(f.accuracy)} m — need ±${CFG.maxAccuracyM} m. Move closer to a window or open area.`; }
@@ -125,13 +126,14 @@ function viewEmployee() {
     else { st = "Inside Office"; dot = "ok"; }
     // D4 (10 Dec 2026, changed same day): no location after 20 s (or an error) → the phone's own "turn on location"
     // popup is asked for straight away (same as tapping CHECK IN), no Try again message on the screen
-    const stuck = !!office && (!!G.err || (!f && G.since && Date.now() - G.since > 20000));
+    const stuck = !!office && (!!G.err || !!window._locOff || (!f && G.since && Date.now() - G.since > 20000));
     if (stuck) setTimeout(autoAskLocation, 0); else _autoAsk.at = 0;
     const inEv = [...evs].reverse().find(e => e.kind === "IN"), outEv = [...evs].reverse().find(e => e.kind === "OUT");
     const html = `<div class="narrow">${empNav("")}
       <div class="card"><div class="status"><span class="dot ${dot}"></span><div style="flex:1"><div style="font-weight:800;font-size:1.15rem">${st}</div>
-        <div class="muted small">${office ? esc(office.name) : ""}${dist != null ? ` · ${dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(2) + " km"} from office (${fenceText(office)})` : ""}${f ? ` · ±${Math.round(f.accuracy)} m` : ""}</div></div></div>
+        <div class="muted small">${office ? esc(office.name) : ""}${dist != null && !window._locOff ? ` · ${dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(2) + " km"} from office (${fenceText(office)})` : ""}${f && !window._locOff ? ` · ±${Math.round(f.accuracy)} m` : ""}</div></div></div>
         ${msg ? `<p class="${dot === "ok" ? "muted" : ""}" style="margin:12px 0 0;${dot === "bad" ? "color:var(--bad);font-weight:600" : ""}">${esc(msg)}</p>` : ""}
+        ${stuck ? `<button class="btn red block" id="locon" style="margin-top:12px">📍 Turn on location</button>` : ""}
         ${typeof wakeRow === "function" ? wakeRow(me) : ""}
       </div>
       <div class="card" style="text-align:center">
@@ -156,6 +158,8 @@ function viewEmployee() {
     const nw = app.querySelector(".narrow"); if (nw) keep.reverse().forEach(k => nw.prepend(k));   // keep the banners in place so the page doesn't jump
     scrollTo(0, y);
     $("#punch").onclick = () => doPunch(checkedIn ? "OUT" : "IN");
+    // the phone's / browser's "turn on location" popup on demand (10 Dec 2026)
+    $("#locon")?.addEventListener("click", async e => { e.target.disabled = true; try { if (await geoRecover(true)) { window._locOff = false; draw._last = null; } } finally { draw(); } });
     if (typeof wakeWire === "function") wakeWire(me);
     $("#newday")?.addEventListener("click", async () => {
       if (!confirm(`Check in for today? ${openDay(me)} will show "check-out missing" (you can ask for regularisation).`)) return;

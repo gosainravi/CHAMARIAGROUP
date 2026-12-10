@@ -49,7 +49,7 @@
         if (!r || !r.on) return false;          // "No thanks" / not allowed: nothing more on screen
       }
       const r = await geoAskOnce();
-      if (r.ok) { fixFrom(r.p); geoRestart(); G.onFix && G.onFix(); window._redraw?.(); return true; }
+      if (r.ok) { window._locOff = false; fixFrom(r.p); geoRestart(); G.onFix && G.onFix(); window._redraw?.(); return true; }
       geoRestart(); return false;
     }
     geoRecover = appRecover;                    // used by CHECK IN / CHECK OUT and the home screen auto-ask
@@ -68,9 +68,11 @@
        After "No thanks" it is not forced again: a dark bar stays on top – "Allow Geo Attendance to turn on your phone
        location… [Turn On]" – and tapping Turn On opens the popup. The bar goes away by itself when Location is on. */
     let wasReady = true, checking = false, askNext = true;
+    function setOff(off) { if (!!window._locOff !== off) { window._locOff = off; window._redraw?.(); } }
     function bar(show) {
       let b = document.querySelector("#locbar");
-      if (!show) { b?.remove(); return; }
+      // home has its own "Turn on location" button in the location card, so the bar is for the other pages
+      if (!show || /^#\/?$/.test(location.hash || "#/")) { b?.remove(); return; }
       if (b) return;
       document.querySelector("#app")?.insertAdjacentHTML("beforebegin", `<div id="locbar" style="position:sticky;top:0;z-index:50;background:#323232;color:#fff;display:flex;align-items:center;gap:12px;padding:12px 14px;font-size:15px;line-height:1.35">
         <div style="flex:1">Allow Geo Attendance to turn on your phone location for attendance</div>
@@ -84,12 +86,14 @@
         let s; try { s = await LO.status(); } catch (e) { return; }
         const ready = s.gps && s.perm === "granted", justOff = wasReady && !ready;
         wasReady = ready;
+        setOff(!ready);
         if (ready) { bar(false); askNext = false; return; }
         bar(true);
         if ((justOff || askNext) && !document.querySelector(".cam")) { askNext = false; if (await appRecover(true)) bar(false); }
       } finally { checking = false; }
     }
     setTimeout(locCheck, 1500); setInterval(locCheck, 3000);
+    addEventListener("hashchange", () => setTimeout(locCheck, 300));   // bar on/off when moving between pages
     // our own popup sends the app to the background for a moment: coming back from it is not "the app was reopened"
     let hiddenByPopup = false;
     document.addEventListener("visibilitychange", () => {

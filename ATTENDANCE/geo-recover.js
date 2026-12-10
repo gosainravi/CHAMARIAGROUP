@@ -76,9 +76,10 @@ async function geoRecover(fromUser) {
   // CHECK IN / CHECK OUT with a location error → ask again first
   const base = doPunch;
   doPunch = async function (type) {
-    if (G.err) {
+    // location off / not allowed / not found yet → the location popup first (10 Dec 2026: also when no reading yet)
+    if (G.err || window._locOff || !G.fix) {
       const ok = await geoRecover(true);
-      if (!ok) return;
+      if (!ok) { const pm = document.querySelector("#pmsg"); if (pm) pm.innerHTML = `<div class="err">Location is off or not found yet. Turn on location to check in / check out.</div>`; return; }
     }
     return base.apply(this, arguments);
   };
