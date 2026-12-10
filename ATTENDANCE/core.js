@@ -320,6 +320,10 @@ const API = {
   logout() { this.session = null; sessionStorage.removeItem(KEY + "-s"); },
 
   events(empId, day) { return this.db.events.filter(e => e.empId === empId && e.day === day).sort((a, b) => a.ts - b.ts); },
+  /* 10 Dec 2026: tracking, gap and "location off" records come only from the phone that made the open check-in.
+     Another phone or a laptop signed in as the same user (no GPS, page hidden) must not write them. Old check-ins
+     without the phone id keep the earlier behaviour. */
+  trackingPhone(lp) { return !lp?.phone || lp.phone === deviceId(); },
   lastPunch(empId) { return this.db.events.filter(e => e.empId === empId && (e.kind === "IN" || e.kind === "OUT")).sort((a, b) => b.ts - a.ts)[0] || null; },
 
   punch(type, { fix, prevFix, photo, device, face }) {
@@ -333,6 +337,7 @@ const API = {
     LocalServer.audit(emp?.id, "punch-" + type, v.ok ? "accepted" : "rejected: " + v.reason);
     if (!v.ok) { if (v.flags?.length) LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${v.flags.join("; ")}`); LocalServer.save(); throw new Error(v.reason); }
     const ev = { id: uid(), empId: emp.id, day: type === "OUT" && lastPunch?.type === "IN" && lastPunch.day !== dayKey(now) ? lastPunch.day : dayKey(now), kind: type, type, ts: now, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags, ...(anyWhere(emp) && !inFence(fix, office) ? { anywhere: true } : {}) };
+    ev.phone = deviceId();   // which phone made this punch: only that phone writes tracking / gap records afterwards
     this.db.events.push(ev);
     // photo retention: keep only the day's first check-in and last check-out photo
     if (type === "OUT") this.db.events.forEach(e => { if (e !== ev && e.empId === emp.id && e.day === ev.day && e.kind === "OUT" && e.photo) { e.photo = null; e.photoReplaced = true; } });
@@ -348,7 +353,7 @@ const API = {
     const emp = this.me(); if (!emp) return null;
     // the open check-in may be yesterday's (night shift / overnight work after midnight): tracking keeps going for it,
     // and live points are still kept only inside the shift hours (offHrs below)
-    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || openDay(emp, fix.ts) !== lp.day) return null;
+    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || openDay(emp, fix.ts) !== lp.day || !this.trackingPhone(lp)) return null;
     const live = isLive(emp), free = anyWhere(emp);
     // out-of-office time is worked out for everyone, field staff too (10 Dec 2026) – for Admin only, no effect on attendance
     const office = this.officeOf(emp); if (!office) return null;
@@ -412,7 +417,7 @@ const API = {
   /* Called when the page is hidden/closed: tracking can't continue in a browser, so record a gap. */
   markGap() {
     const emp = this.me(); if (!emp) return;
-    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN") return;
+    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || !this.trackingPhone(lp)) return;
     const evs = this.events(emp.id, lp.day), last = evs.at(-1);
     if (last?.kind === "GAP_START") return;
     this.db.events.push({ id: uid(), empId: emp.id, day: lp.day, kind: "GAP_START", ts: Date.now(), source: "geo", reason: "App closed or in background" });
@@ -422,7 +427,7 @@ const API = {
   /* GPS / location switched off on the phone while checked in: recorded for information only, never changes attendance */
   markGpsOff(reason) {
     const emp = this.me(); if (!emp) return;
-    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || openDay(emp) !== lp.day) return;
+    const lp = this.lastPunch(emp.id); if (!lp || lp.type !== "IN" || openDay(emp) !== lp.day || !this.trackingPhone(lp)) return;
     const evs = this.events(emp.id, lp.day), last = [...evs].reverse().find(e => ["IN", "ENTRY", "EXIT", "GAP_START", "GAP_END"].includes(e.kind));
     if (last?.kind === "GAP_START") return;
     this.db.events.push({ id: uid(), empId: emp.id, day: lp.day, kind: "GAP_START", ts: Date.now(), source: "geo", cause: "gps", reason });
