@@ -116,6 +116,7 @@ function viewEmployee() {
         ${doneIn && !checkedIn ? `<div class="muted small">Checked out at ${tm(s.lastOut)}. Came back? Tap CHECK IN again. Day = first check-in to last check-out.</div>` : ""}
         ${checkedIn ? `<div class="stat" id="live">${dur(Date.now() - s.firstIn)}</div><div class="muted small">since check-in at ${tm(s.firstIn)}</div>` : ""}
         <button class="btn ${checkedIn ? "" : "red"} block big" id="punch" style="margin-top:14px" ${office ? "" : "disabled"}>${checkedIn ? "CHECK OUT" : "CHECK IN"}</button>
+        ${checkedIn && openDay(me) !== dayKey(Date.now()) ? `<div class="muted small" style="margin-top:10px">Still checked in from ${esc(openDay(me))}. Forgot to check out? <a href="javascript:void 0" id="newday" style="font-weight:700">Start today's check-in</a> (yesterday will show check-out missing)</div>` : ""}
         <div id="pmsg"></div>
       </div>
       ${lateCard(me)}
@@ -132,6 +133,10 @@ function viewEmployee() {
     const nw = app.querySelector(".narrow"); if (nw) keep.reverse().forEach(k => nw.prepend(k));   // keep the banners in place so the page doesn't jump
     scrollTo(0, y);
     $("#punch").onclick = () => doPunch(checkedIn ? "OUT" : "IN");
+    $("#newday")?.addEventListener("click", async () => {
+      if (!confirm(`Check in for today? ${openDay(me)} will show "check-out missing" (you can ask for regularisation).`)) return;
+      window._punchNewDay = true; try { await doPunch("IN"); } finally { window._punchNewDay = false; }
+    });
   };
   startGeo(draw); draw();
   const iv = setInterval(() => { if (!$("#cam")) draw(); }, 15000); cleanup.push(() => clearInterval(iv));

@@ -95,7 +95,7 @@ function detailedDay(e, d) {
   }
   if (st === "Week Off") out.status = "WO";
   else if (st === "Holiday") out.status = "CH";
-  else if (st === "Leave") { out.status = "L"; out.L = 1; }
+  else if (st === "Leave") { out.status = "L"; out.L = 1; if (r?.s.firstIn) { out.inT = rptTime(r.s.firstIn); out.outT = rptTime(r.s.lastOut); out.workedOnLeave = true; } }   // punched on a leave day: stays L until Admin removes the day
   else if (st === "Absent") { out.status = "A"; out.A = 1; }
   return out;
 }
