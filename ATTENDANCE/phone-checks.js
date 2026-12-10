@@ -29,6 +29,12 @@
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost" data-close>Close</button></div></div>`);
     preciseWatch(m);
   };
+  // 10 Dec 2026 (user): no boxes – the steps are one line under CHECK IN / CHECK OUT; the location is asked again
+  preciseHelp = function (acc) {
+    const pm = document.querySelector("#pmsg");
+    if (pm) pm.innerHTML = `<div class="err">Your phone is giving only an approximate location (about ±${acc >= 1000 ? (acc / 1000).toFixed(1) + " km" : acc + " m"}). Turn on <b>Use precise location</b> for Chrome (phone Settings → Apps → Chrome → Permissions → Location) and <b>Google Location Accuracy</b> (Settings → Location).</div>`;
+    try { geoRestart(); } catch (e) {}
+  };
   window.preciseHelp = preciseHelp;
   if (typeof geoGate === "function") {
     const _gg = geoGate;
@@ -159,13 +165,15 @@
         if (kind === "off") return;   // Safari's own location popup only (no box) – 10 Dec 2026
         if (kind === "off-old") return iosHelp("geohelp", "Turn on location", "Attendance needs your location.", [
           "iPhone <b>Settings</b> → <b>Privacy &amp; Security</b> → <b>Location Services</b> → turn <b>On</b>."]);
-        if (kind === "blocked") return iosHelp("geohelp", "Allow location for attendance", "Location is blocked for this site.", [
+        if (kind === "blocked") return _gh.apply(this, arguments);   // steps in the location card, no box (10 Dec 2026)
+        if (kind === "blocked-old") return iosHelp("geohelp", "Allow location for attendance", "Location is blocked for this site.", [
           "In Safari tap <b>aA</b> → <b>Website Settings</b> → <b>Location</b> → <b>Allow</b>.",
           "iPhone <b>Settings</b> → <b>Privacy &amp; Security</b> → <b>Location Services</b> → <b>Safari Websites</b> → <b>While Using the App</b>, and turn on <b>Precise Location</b>."]);
         return _gh.apply(this, arguments);
       };
     }
-    window.preciseHelp = preciseHelp = acc => iosHelp("precisehelp", "Turn on precise location", `Your iPhone is giving only an approximate location (about ±${acc >= 1000 ? (acc / 1000).toFixed(1) + " km" : acc + " m"}).`, [
+    window.preciseHelp = preciseHelp = acc => { const pm = document.querySelector("#pmsg"); if (pm) pm.innerHTML = `<div class="err">Your iPhone is giving only an approximate location. iPhone Settings → Privacy &amp; Security → Location Services → Safari Websites → turn on <b>Precise Location</b>.</div>`; try { geoRestart(); } catch (e) {} };
+    const _oldIosPrecise = acc => iosHelp("precisehelp", "Turn on precise location", `Your iPhone is giving only an approximate location (about ±${acc >= 1000 ? (acc / 1000).toFixed(1) + " km" : acc + " m"}).`, [
       "iPhone <b>Settings</b> → <b>Privacy &amp; Security</b> → <b>Location Services</b> → <b>Safari Websites</b> → turn on <b>Precise Location</b>."]);
   }
 

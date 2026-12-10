@@ -13,7 +13,27 @@
   const C = window.Capacitor;
   const native = !!(C && typeof C.isNativePlatform === "function" && C.isNativePlatform());
   window.isNativeApp = native;
-  if (!native) return;
+  /* 10 Dec 2026: inside the app the site's offline cache (service worker) must not serve the page – a page served by it
+     does not get the app's bridge, so the app then acted like Chrome (no phone location popup, no background location).
+     In the app (Android WebView): no service worker, the old one and its cache are removed, and the page is reloaded once
+     so it comes straight from the internet with the bridge. */
+  const inApp = native || /GeoAttendanceApp|; wv\)/.test(navigator.userAgent);
+  window.noServiceWorker = inApp;
+  if (inApp && navigator.serviceWorker) {
+    navigator.serviceWorker.getRegistrations().then(rs => {
+      if (!rs.length) return;
+      return Promise.all(rs.map(r => r.unregister()))
+        .then(() => (window.caches ? caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("cg-attendance")).map(k => caches.delete(k)))) : null))
+        .then(() => {
+          if (!native && !sessionStorage.getItem("cg-swfix")) { sessionStorage.setItem("cg-swfix", "1"); location.reload(); }
+        });
+    }).catch(() => {});
+  }
+  if (!native) {
+    // in the app but without its bridge (should not happen any more): note it once so Admin can see it
+    if (/GeoAttendanceApp/.test(navigator.userAgent)) setTimeout(() => { try { const me = API.me?.(); if (me && !sessionStorage.getItem("cg-nobridge")) { sessionStorage.setItem("cg-nobridge", "1"); LocalServer.audit(me.id, "app-report", "page opened without the app bridge"); LocalServer.save(); } } catch (e) {} }, 6000);
+    return;
+  }
 
   // it is an installed app: the PWA install card / popup check this
   try { Object.defineProperty(navigator, "standalone", { value: true, configurable: true }); } catch (e) {}

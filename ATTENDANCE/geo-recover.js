@@ -43,6 +43,13 @@ function closeWhenLocationWorks(m, test) {
 function geoHelp(kind) {
   const blocked = kind === "blocked";
   if (!blocked) return;                       // Location off: the browser's own popup is the only thing shown
+  /* 10 Dec 2026 (user): only the phone's / Google's "turn on location" popup anywhere, no other box. When the site's
+     location is BLOCKED the browser cannot show that popup, so the steps are written in the location card instead. */
+  G.err = window.isIOS
+    ? "Location is blocked for this site. In Safari tap aA → Website Settings → Location → Allow."
+    : "Location is blocked for this site. Tap the 🔒 icon next to the address → Permissions → Location → Allow.";
+  window._redraw?.();
+  return;
   if (document.querySelector("#geohelp")) return;
   const m = modal(`<div id="geohelp"><h2>${blocked ? "Allow location for attendance" : "Turn on Location"}</h2>
     ${blocked
