@@ -161,6 +161,6 @@
 
   if (typeof route === "function") {
     const _r = route;
-    route = function (...a) { const r = _r.apply(this, a); setTimeout(() => { try { keepData(); batteryTip(); } catch (e) { console.warn(e); } }, 60); return r; };
+    route = function (...a) { const r = _r.apply(this, a); setTimeout(() => { try { keepData(); /* batteryTip(); – D13 switched off 10 Dec 2026 on request, kept for later */ document.querySelector("#battip")?.remove(); } catch (e) { console.warn(e); } }, 60); return r; };
   }
 })();
