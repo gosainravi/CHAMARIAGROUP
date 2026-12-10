@@ -33,7 +33,7 @@
      No "Try again" help box in the app. Needs APK 1.0 build 2 or later (older APK: the old help box stays). */
   const LO = P.LocationOn;
   if (LO) {
-    let asking = null;
+    let asking = null, askAt = 0;   // askAt: when our popup was last opened (it sends the app to the background briefly)
     const fixFrom = p => {
       G.prev = G.fix;
       G.fix = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, ts: p.timestamp || Date.now(), speed: p.coords.speed };
@@ -44,7 +44,7 @@
       const ready = s.gps && s.perm === "granted";
       if (!fromUser) { if (ready) { geoRestart(); return !G.err; } return false; }
       if (!ready) {
-        if (!asking) asking = LO.ask().finally(() => { asking = null; });
+        if (!asking) { askAt = Date.now(); asking = LO.ask().finally(() => { asking = null; askAt = Date.now(); }); }
         const r = await asking;
         if (!r || !r.on) return false;          // "No thanks" / not allowed: nothing more on screen
       }
@@ -58,29 +58,45 @@
     let preAt = 0;
     window.preciseHelp = function () {
       if (Date.now() - preAt < 60000) return; preAt = Date.now();
-      (asking || (asking = LO.ask({ precise: true }).finally(() => { asking = null; }))).then(() => { try { geoRestart(); } catch (e) {} });
+      (asking || (askAt = Date.now(), asking = LO.ask({ precise: true }).finally(() => { asking = null; askAt = Date.now(); }))).then(() => { try { geoRestart(); } catch (e) {} });
     };
 
     // the popup comes by itself: when the app opens or comes back on screen and Location is off / not allowed
     // (no waiting for the 20 s "not found" check); at most once a minute so "No thanks" is respected for a while
-    // Like ride apps: Location switched off while the app is open → the popup comes at once (checked every 3 s).
-    // If the user taps "No thanks", it is asked again after a minute (or at once if Location is switched on and off again).
-    let autoAt = 0, wasReady = true, checking = false;
+    /* Like ride apps (Ola): the phone's "Turn on location" popup comes by itself when the app opens, when it comes back
+       on screen, and at once when Location is switched off while the app is open (checked every 3 s, any page).
+       After "No thanks" it is not forced again: a dark bar stays on top – "Allow Geo Attendance to turn on your phone
+       location… [Turn On]" – and tapping Turn On opens the popup. The bar goes away by itself when Location is on. */
+    let wasReady = true, checking = false, askNext = true;
+    function bar(show) {
+      let b = document.querySelector("#locbar");
+      if (!show) { b?.remove(); return; }
+      if (b) return;
+      document.querySelector("#app")?.insertAdjacentHTML("beforebegin", `<div id="locbar" style="position:sticky;top:0;z-index:50;background:#323232;color:#fff;display:flex;align-items:center;gap:12px;padding:12px 14px;font-size:15px;line-height:1.35">
+        <div style="flex:1">Allow Geo Attendance to turn on your phone location for attendance</div>
+        <button id="locbaron" style="background:#4a4a4a;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:15px;font-weight:600">Turn On</button></div>`);
+      document.querySelector("#locbaron").onclick = () => appRecover(true).then(ok => ok && bar(false));
+    }
     async function locCheck() {
-      if (checking || asking || !API.me?.() || document.hidden || document.querySelector(".cam")) return;
+      if (checking || asking || !API.me?.() || document.hidden) return;
       checking = true;
       try {
         let s; try { s = await LO.status(); } catch (e) { return; }
         const ready = s.gps && s.perm === "granted", justOff = wasReady && !ready;
         wasReady = ready;
-        if (ready) return;
-        if (!justOff && Date.now() - autoAt < 60000) return;
-        autoAt = Date.now(); appRecover(true);
+        if (ready) { bar(false); askNext = false; return; }
+        bar(true);
+        if ((justOff || askNext) && !document.querySelector(".cam")) { askNext = false; if (await appRecover(true)) bar(false); }
       } finally { checking = false; }
     }
     setTimeout(locCheck, 1500); setInterval(locCheck, 3000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(locCheck, 600); });
-    addEventListener("hashchange", () => setTimeout(locCheck, 600));
+    // our own popup sends the app to the background for a moment: coming back from it is not "the app was reopened"
+    let hiddenByPopup = false;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { hiddenByPopup = !!asking || Date.now() - askAt < 2000; return; }
+      if (!hiddenByPopup) askNext = true;
+      hiddenByPopup = false; setTimeout(locCheck, 600);
+    });
   } else {
     // first test APK (1.0) has no location popup: ask the user to install the new one
     setInterval(() => {
@@ -134,7 +150,7 @@
           backgroundMessage: "Your location is taken during your shift. It stops at check-out.",
           requestPermissions: true, stale: false, distanceFilter: 15
         }, (loc, err) => {
-          if (err) { if (err.code === "NOT_AUTHORIZED") G.err = "Location is off or not allowed. Turn on Location, then tap CHECK IN / CHECK OUT to try again."; return; }
+          if (err) { if (err.code === "NOT_AUTHORIZED") G.err = "Location is off or not allowed. Turn on Location to check in / check out."; return; }
           // while the app is on screen the normal location watch already feeds the page
           if (loc && document.hidden) feed(loc);
         });
