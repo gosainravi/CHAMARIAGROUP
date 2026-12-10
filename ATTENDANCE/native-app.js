@@ -60,7 +60,53 @@
       if (Date.now() - preAt < 60000) return; preAt = Date.now();
       (asking || (asking = LO.ask({ precise: true }).finally(() => { asking = null; }))).then(() => { try { geoRestart(); } catch (e) {} });
     };
+
+    // the popup comes by itself: when the app opens or comes back on screen and Location is off / not allowed
+    // (no waiting for the 20 s "not found" check); at most once a minute so "No thanks" is respected for a while
+    // Like ride apps: Location switched off while the app is open → the popup comes at once (checked every 3 s).
+    // If the user taps "No thanks", it is asked again after a minute (or at once if Location is switched on and off again).
+    let autoAt = 0, wasReady = true, checking = false;
+    async function locCheck() {
+      if (checking || asking || !API.me?.() || document.hidden || document.querySelector(".cam")) return;
+      checking = true;
+      try {
+        let s; try { s = await LO.status(); } catch (e) { return; }
+        const ready = s.gps && s.perm === "granted", justOff = wasReady && !ready;
+        wasReady = ready;
+        if (ready) return;
+        if (!justOff && Date.now() - autoAt < 60000) return;
+        autoAt = Date.now(); appRecover(true);
+      } finally { checking = false; }
+    }
+    setTimeout(locCheck, 1500); setInterval(locCheck, 3000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(locCheck, 600); });
+    addEventListener("hashchange", () => setTimeout(locCheck, 600));
+  } else {
+    // first test APK (1.0) has no location popup: ask the user to install the new one
+    setInterval(() => {
+      if (!API.me?.() || !/^#\/?$/.test(location.hash || "#/")) return;
+      const n = document.querySelector("#app .narrow") || document.querySelector("#app"); if (!n || n.querySelector("#appold")) return;
+      n.insertAdjacentHTML("afterbegin", `<div class="note" id="appold" style="margin-bottom:10px"><b>New app version available.</b> Please install the latest Geo Attendance app (ask your Admin for the file) – it turns on Location for you automatically.</div>`);
+    }, 2000);
   }
+
+  /* The app is not reloaded when it is reopened (Android keeps it in the background), so a fixed page never arrived.
+     When the app comes back on screen after 30 s or more, check the live page and reload if a newer version is out. */
+  const myVer = ([...document.scripts].map(s => s.src).find(s => /native-app\.js\?v=/.test(s)) || "").split("v=")[1] || "";
+  let hiddenAt = 0;
+  async function freshCheck() {
+    try {
+      const html = await fetch("index.html?fresh=" + Date.now(), { cache: "no-store" }).then(r => r.text());
+      const live = (html.match(/native-app\.js\?v=([\w]+)/) || [])[1];
+      if (live && myVer && live !== myVer && !document.querySelector(".modal, .cam")) location.reload();
+    } catch (e) {}
+  }
+  window._appFreshCheck = freshCheck;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 30000) freshCheck();
+  });
+  setInterval(() => { if (!document.hidden) freshCheck(); }, 30 * 60000);
 
   function feed(loc) {
     G.prev = G.fix;
