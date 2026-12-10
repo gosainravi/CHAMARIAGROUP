@@ -80,9 +80,9 @@ function detailedDay(e, d) {
       // check-out after midnight: day shift = no early going; night shift = compare with the shift end next morning
       const earlyM = !lastOut ? 0 : nextDay ? (night ? toMin(sh.end) - minOf(lastOut) : 0) : night ? 1440 - minOf(lastOut) + toMin(sh.end) : toMin(sh.end) - minOf(lastOut);
       if (lateM > 0) { out.late = rptDur(lateM); out.lateM = lateM; }
-      // Early By is optional: shown and totalled only for users marked "Early exit tracked"
-      if (earlyM > 0 && e.earlyTrack === "1") { out.early = rptDur(earlyM); out.earlyM = earlyM; }
-      if (earlyM > 0) out.earlyAll = earlyM;   // counted in "Total Late Coming (Month)" for everyone
+      // early check-out (10 Dec 2026): noted for everyone in its own "Early By" line and added to "Total Late Coming (Month)",
+      // also on a half day. Coming in early is never counted (lateMinsOf gives 0 before the shift start).
+      if (earlyM > 0) { out.early = rptDur(earlyM); out.earlyM = earlyM; out.earlyAll = earlyM; }
       const full = shiftMs(sh) / 60000;
       // absent: no check-out on a past day, or less than half the shift worked → day is A and its late time is not counted
       if ((!lastOut && d < today) || (lastOut && full && span < full / 2)) { out.status = "A"; out.A = 1; out.late = "--"; out.lateM = 0; out.early = "--"; out.earlyM = 0; out.earlyAll = 0; }
