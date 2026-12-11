@@ -156,6 +156,8 @@ function start() {
       const i = arr.findIndex(x => keyOf(coll, x) === id);
       if (c.type === "removed") { if (i >= 0) arr.splice(i, 1); S.sent.delete(path); return; }
       const d = c.doc.data();
+      // before the "records start" date (records-start.js): left out of memory AND of the sync list, so never deleted
+      if (window.recordHidden?.(coll, d)) { if (i >= 0) arr.splice(i, 1); S.sent.delete(path); return; }
       if (!KEYED[coll] && !d.id) d._k = id;
       S.sent.set(path, stable(d));
       if (coll === "employees") { const old = i >= 0 ? arr[i] : null; if (old?.mobile && !d.mobile) d.mobile = old.mobile; if (!d.mobile && S.contacts[id]) d.mobile = S.contacts[id]; }
@@ -163,6 +165,12 @@ function start() {
     });
     for (const k of ["events", "samples", "audit", "notes"]) db[k]?.sort((a, b) => a.ts - b.ts);
     if (db.leaveTypes && typeof syncLeaveTypes === "function") syncLeaveTypes();   // keeps Earned leave last
+    // start date set or moved while open: drop newly hidden punches / regularisations the same way (memory + sync list)
+    if (window.recordHidden && db.settings?.recordsFrom) for (const [k, col] of [["events", "attEvents"], ["regs", "attRegs"]]) {
+      const a = db[k]; if (!Array.isArray(a)) continue; let j = 0;
+      for (const x of a) { if (window.recordHidden(k, x)) S.sent.delete(`${col}/${keyOf(k, x)}`); else a[j++] = x; }
+      a.length = j;
+    }
     redrawSoon();
   }
   const listen = (q, bag = S.subs) => new Promise(res => { let first = true; bag.push(onSnapshot(q, s => { apply(s); if (first) { first = false; res(); } }, e => {
