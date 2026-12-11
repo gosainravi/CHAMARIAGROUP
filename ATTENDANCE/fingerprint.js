@@ -9,13 +9,27 @@
  *    fingerprint. The key never leaves the phone's lock; the portal keeps only its id and public key.
  *  - A fingerprint punch needs no face match. If the camera shows a usable picture it is still saved with the punch.
  *  - Chrome cannot limit the prompt to fingerprints only: a phone may offer its PIN / pattern instead.
- *  - Not inside the Android app yet (the app's WebView has no WebAuthn); planned later with Android's own fingerprint. */
+ *  - Android app: the WebView has no WebAuthn. APK 1.0.3+ has a native "PhoneLock" plugin (Android Keystore key that signs
+ *    only after the phone's fingerprint / PIN / pattern prompt); the page checks the signature the same way. An older APK
+ *    keeps working: the 👆 button stays and asks the person to update the app. */
 "use strict";
 const FP = (() => {
   const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
   const rnd = n => crypto.getRandomValues(new Uint8Array(n));
-  let avail = null;
+  let avail = null, natState = "";   // app: "ok" | "nolock" | "missing" (APK older than 1.0.3)
+  const std = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  // ES256 DER signature → raw r|s (what WebCrypto checks)
+  const derToRaw = der => { let i = 2; const part = () => { i++; const n = der[i++]; let v = der.slice(i, i + n); i += n; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
+    const sig = new Uint8Array(64); sig.set(part(), 0); sig.set(part(), 32); return sig; };
+  const checkSig = async (pk, sigDer, data) => {
+    const pub = await crypto.subtle.importKey("spki", unb64(pk), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, derToRaw(sigDer), data);
+  };
+  // the app's own plugin (APK 1.0.3+); an older APK answers "not implemented"
+  const nat = (m, o) => { const C = window.Capacitor; if (!C?.nativePromise) return Promise.reject(Object.assign(new Error("no bridge"), { code: "nobridge" }));
+    return Promise.race([C.nativePromise("PhoneLock", m, o || {}), new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("timeout"), { code: "timeout" })), m === "sign" ? 120000 : 4000))]); };
+  const cancelled = () => { const e = new Error("cancelled"); e.name = "NotAllowedError"; return e; };
   // the Android app's WebView has no fingerprint service (APK gets its own later)
   const inApp = () => window.isNativeApp || !!window.androidBridge || !!window.Capacitor?.isNativePlatform?.() || /GeoAttendanceApp|; wv\)/.test(navigator.userAgent);
   const api = {
@@ -24,6 +38,12 @@ const FP = (() => {
     on() { return this.methods().lock; },
     inApp,
     available() {
+      if (inApp()) return (async () => {   // not cached: the app bridge may come after this file loads
+        if (natState === "ok") return true;
+        try { const r = await nat("isAvailable"); natState = r?.available ? "ok" : "nolock"; }
+        catch (e) { natState = e?.code === "nobridge" || e?.code === "timeout" ? "" : "missing"; }
+        return natState === "ok";
+      })();
       if (avail) return avail;
       avail = (async () => {
         if (inApp() || !window.isSecureContext || !window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable) return false;
@@ -32,7 +52,24 @@ const FP = (() => {
       return avail;
     },
     // this employee's key on this phone (id + public key), kept with the employee so Admin can reset it
-    key(emp) { return (emp.fpKeys || []).find(k => k.phone === deviceId()) || null; },
+    key(emp) { const app = inApp(); return (emp.fpKeys || []).find(k => k.phone === deviceId() && (k.kind === "app") === app) || null; },
+    // APK: make the Keystore key, then one prompt to confirm it is this person
+    async registerApp(emp) {
+      const alias = "ga-" + emp.id;
+      let r; try { r = await nat("createKey", { alias }); } catch (e) { throw new Error(e?.code === "nolock" ? "Set a screen lock (fingerprint / PIN / pattern) on this phone first" : (e?.message || "Could not set up the phone lock")); }
+      const k = { id: alias, pk: r.publicKey, phone: deviceId(), at: Date.now(), kind: "app" };
+      await this.signApp(k);   // throws if cancelled → key not saved, next tap starts again
+      emp.fpKeys = [...(emp.fpKeys || []).filter(x => !(x.phone === deviceId() && x.kind === "app")), k];
+      LocalServer.audit(emp.id, "fingerprint-registered", "in the app on this phone"); LocalServer.save();
+      return true;
+    },
+    async signApp(k) {
+      const challenge = rnd(32);
+      let r; try { r = await nat("sign", { alias: k.id, challenge: std(challenge) }); }
+      catch (e) { if (e?.code === "cancelled") throw cancelled(); if (e?.code === "nokey") { const x = new Error("nokey"); x.nokey = true; throw x; } throw new Error(e?.message || "Phone lock not confirmed."); }
+      if (!(await checkSig(k.pk, unb64(r.signature), challenge))) throw new Error("Phone lock not confirmed.");
+      return true;
+    },
     async register(emp) {
       const cred = await navigator.credentials.create({ publicKey: {
         challenge: rnd(32), rp: { name: "Geo Attendance", id: location.hostname },
@@ -49,21 +86,25 @@ const FP = (() => {
     },
     // one fingerprint: registers the key the first time, otherwise checks the fingerprint and the key's signature
     async verify() {
-      if (!(await this.available())) throw new Error(inApp() ? "Fingerprint in the app is coming soon – use the camera for now" : "Fingerprint is not available here – use the camera");
+      if (!(await this.available())) throw new Error(!inApp() ? "Fingerprint is not available here – use the camera"
+        : natState === "nolock" ? "Set a screen lock (fingerprint / PIN / pattern) on this phone first – use the camera for now"
+        : "Update the Geo Attendance app to use fingerprint – use the camera for now");
       const emp = API.me(); if (!emp) throw new Error("Not signed in.");
       const k = this.key(emp);
+      if (inApp()) {
+        if (!k) return this.registerApp(emp);
+        try { return await this.signApp(k); }
+        catch (e) { if (e.nokey) { emp.fpKeys = (emp.fpKeys || []).filter(x => x !== k); return this.registerApp(emp); } throw e; }   // phone lock changed → set up again
+      }
       if (!k) return this.register(emp);
       const challenge = rnd(32);
       const a = await navigator.credentials.get({ publicKey: { challenge, rpId: location.hostname, userVerification: "required", timeout: 60000,
         allowCredentials: [{ type: "public-key", id: unb64(k.id), transports: ["internal"] }] } });
       const r = a.response, auth = new Uint8Array(r.authenticatorData), cd = JSON.parse(new TextDecoder().decode(r.clientDataJSON));
       if (b64(a.rawId) !== k.id || cd.type !== "webauthn.get" || cd.challenge !== b64(challenge) || !(auth[32] & 4)) throw new Error("Fingerprint not confirmed.");
-      // signature check with the saved public key (ES256: DER signature → raw r|s)
-      const der = new Uint8Array(r.signature); let i = 2; const part = () => { i++; const n = der[i++]; let v = der.slice(i, i + n); i += n; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
-      const sig = new Uint8Array(64); sig.set(part(), 0); sig.set(part(), 32);
+      // signature check with the saved public key
       const data = new Uint8Array([...auth, ...new Uint8Array(await crypto.subtle.digest("SHA-256", r.clientDataJSON))]);
-      const pub = await crypto.subtle.importKey("spki", unb64(k.pk), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-      if (!(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, sig, data))) throw new Error("Fingerprint not confirmed.");
+      if (!(await checkSig(k.pk, new Uint8Array(r.signature), data))) throw new Error("Fingerprint not confirmed.");
       return true;
     },
     // C2 (11 Dec 2026): fingerprint impression + finger, pattern dots and PIN stars – one sign for every phone lock
