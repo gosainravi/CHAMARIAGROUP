@@ -8,6 +8,8 @@
  * hidden record is never deleted from the server by accident. */
 (function () {
   const from = () => String(API.db.settings?.recordsFrom || "");
+  // server mode: app.js declares `const CLOUD` – a global binding, not a window property (11 Dec 2026 fix)
+  const onServer = () => (typeof CLOUD !== "undefined" ? !!CLOUD : true);
   // coll = local collection name ("events" | "regs")
   window.recordHidden = function (coll, d) {
     const f = from(); if (!f || !d || (coll !== "events" && coll !== "regs")) return false;
@@ -16,7 +18,7 @@
   };
   // demo / local data (no server): leave hidden records out of memory
   function forgetLocal() {
-    if (window.CLOUD) return;
+    if (onServer()) return;   // server data: cloud.js drops hidden records from memory AND the sync list
     for (const k of ["events", "regs"]) { const a = API.db[k]; if (!Array.isArray(a)) continue; let j = 0; for (const x of a) if (!recordHidden(k, x)) a[j++] = x; a.length = j; }
   }
   forgetLocal();
@@ -52,7 +54,7 @@
       const done = async msg => {
         API.saveSettings ? API.saveSettings(S) : LocalServer.save();
         $("#rsm", p).innerHTML = `<div class="okm">${msg}</div>`;
-        if (window.CLOUD) { await new Promise(r => setTimeout(r, 400)); await window.CLOUD_STATE?.pending; setTimeout(() => location.reload(), 600); }
+        if (onServer()) { await new Promise(r => setTimeout(r, 400)); await window.CLOUD_STATE?.pending; setTimeout(() => location.reload(), 600); }
         else { forgetLocal(); }
       };
       $("#rsa", p).onclick = async () => {
@@ -62,12 +64,12 @@
         const n = backup(d);
         if (!confirm(`Backup downloaded: ${n.evs} punches and ${n.rgs} regularisation requests before ${d}.\n\nHide them from the portal and the app now? Nothing is deleted from the server.`)) return;
         S.recordsFrom = d; LocalServer.audit(API.me().id, "settings", `attendance records start from ${d} (hidden: ${n.evs} punches, ${n.rgs} regularisations; backup downloaded)`);
-        done(`Done. Records before ${d} are hidden.${window.CLOUD ? " Reloading…" : ""}`);
+        done(`Done. Records before ${d} are hidden.${onServer() ? " Reloading…" : ""}`);
       };
       const x = $("#rsx", p); if (x) x.onclick = () => {
         API.requireAdmin(); if (!confirm("Show all old punches and regularisation requests again?")) return;
         delete S.recordsFrom; LocalServer.audit(API.me().id, "settings", "attendance records start date cleared (all records shown)");
-        done(`All records are shown again.${window.CLOUD ? " Reloading…" : " Reload the page to see them."}`);
+        done(`All records are shown again.${onServer() ? " Reloading…" : " Reload the page to see them."}`);
       };
     };
     if (typeof ADMIN_PAGES !== "undefined" && ADMIN_PAGES.settings) ADMIN_PAGES.settings = q => adSettings(q);
