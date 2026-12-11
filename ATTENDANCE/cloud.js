@@ -162,6 +162,7 @@ function start() {
       if (i >= 0) arr[i] = d; else arr.push(d);
     });
     for (const k of ["events", "samples", "audit", "notes"]) db[k]?.sort((a, b) => a.ts - b.ts);
+    if (db.leaveTypes && typeof syncLeaveTypes === "function") syncLeaveTypes();   // keeps Earned leave last
     redrawSoon();
   }
   const listen = (q, bag = S.subs) => new Promise(res => { let first = true; bag.push(onSnapshot(q, s => { apply(s); if (first) { first = false; res(); } }, e => {

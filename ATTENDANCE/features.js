@@ -23,7 +23,11 @@
   runRetention();
   LocalServer.save();
 })();
+// display order (11 Dec 2026, user's choice): Earned leave last, the rest as they are. Applied after every load,
+// because the server keeps leave types by short name (A–Z).
+function orderLeaveTypes(arr) { return (arr || []).sort((a, b) => (a.code === "EL") - (b.code === "EL")); }
 function syncLeaveTypes() {
+  orderLeaveTypes(API.db.leaveTypes);
   const lt = API.db.leaveTypes.map(t => [t.code, t.name, +t.quota]);
   if (API.db.ot.active && API.db.ot.type === "leave" && !lt.some(t => t[0] === "CO")) lt.push(["CO", "Comp-off (overtime)", 0]);
   LEAVE_TYPES.splice(0, LEAVE_TYPES.length, ...lt);
