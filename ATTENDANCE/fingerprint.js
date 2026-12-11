@@ -63,7 +63,8 @@ const FP = (() => {
       if (!(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, sig, data))) throw new Error("Fingerprint not confirmed.");
       return true;
     },
-    icon: `<svg class="fpi" viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="#E53935" stroke-width="2.2" stroke-linecap="round"><path d="M14 16a14 14 0 0 1 24 3"/><path d="M11 24a14 14 0 0 1 1-6"/><path d="M18 30a8 8 0 0 1-1-6 8 8 0 0 1 15-3"/><path d="M33 24c0 4 0 7-2 10"/><path d="M22 34c2-3 2-6 2-10"/><path d="M28 24c0 5-1 9-3 12"/></g><path d="M26 22c0-2 3-2 3 0v9l2-1c2-1 4 0 4 2v1c2-1 4 0 4 2v1c2-1 4 1 4 3v5c0 4-3 6-7 6h-5c-3 0-5-1-7-4l-5-6c-1-2 1-4 3-3l3 2z" fill="#fff" stroke="#374151" stroke-width="2" stroke-linejoin="round"/></svg>`
+    // C2 (11 Dec 2026): fingerprint impression + finger, pattern dots and PIN stars – one sign for every phone lock
+    icon: `<svg class="fpi" viewBox="0 0 48 48" aria-hidden="true"><rect x="1.5" y="5" width="45" height="38" rx="8" fill="#fff" stroke="#374151" stroke-width="2"/><line x1="28" y1="10" x2="28" y2="38" stroke="#D1D5DB" stroke-width="1.4"/><g fill="none" stroke="#E53935" stroke-width="2.1" stroke-linecap="round"><path d="M5.5 18.5a10 10 0 0 1 17 0"/><path d="M7.5 26v-3a6.5 6.5 0 0 1 13 0v3"/><path d="M10.5 28v-5a3.5 3.5 0 0 1 7 0v4"/><path d="M14 23v6"/><path d="M4.5 24a10 10 0 0 1 .4-3"/></g><path d="M15 42.5v-9.5a4.2 4.2 0 0 1 8.4 0v9.5" fill="#fff" stroke="#374151" stroke-width="2" stroke-linejoin="round"/><path d="M17 33.5h4.4" stroke="#9CA3AF" stroke-width="1.3" stroke-linecap="round"/><polyline points="33,14 38,14 38,20 33,26 43,26" fill="none" stroke="#374151" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><g fill="#374151"><circle cx="33" cy="14" r="1.6"/><circle cx="38" cy="14" r="1.6"/><circle cx="43" cy="14" r="1.6"/><circle cx="33" cy="20" r="1.6"/><circle cx="38" cy="20" r="1.6"/><circle cx="43" cy="20" r="1.6"/><circle cx="33" cy="26" r="1.6"/><circle cx="38" cy="26" r="1.6"/><circle cx="43" cy="26" r="1.6"/></g><text x="38" y="37" text-anchor="middle" font-size="7" font-weight="700" fill="#374151" font-family="sans-serif">* * * *</text></svg>`
   };
   return api;
 })();
@@ -85,7 +86,7 @@ window.FP = FP;
   .cam.has-fp .btns .ftxt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;font-size:.7rem;line-height:1.2;max-width:100%;margin-top:3px;text-align:center}
   .cam .btn.fpb{background:#fff!important;color:#111827!important;display:inline-flex;align-items:center;justify-content:center;gap:6px}
   .cam .btn.fpb[disabled]{opacity:.45}
-  .cam .fpi{width:36px;height:36px;flex:none}
+  .cam .fpi{width:40px;height:40px;flex:none}
   .cam .nocam{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:1.05rem;text-align:center;padding:24px;background:#111827}</style>`);
   // Admin → Settings: on / off
   if (typeof adSettings === "function") {
