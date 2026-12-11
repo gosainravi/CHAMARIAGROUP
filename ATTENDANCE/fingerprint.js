@@ -16,11 +16,13 @@ const FP = (() => {
   const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
   const rnd = n => crypto.getRandomValues(new Uint8Array(n));
   let avail = null;
-  const inApp = () => window.isNativeApp || !!window.androidBridge || /; wv\)/.test(navigator.userAgent);
+  // the Android app's WebView has no fingerprint service (APK gets its own later)
+  const inApp = () => window.isNativeApp || !!window.androidBridge || !!window.Capacitor?.isNativePlatform?.() || /GeoAttendanceApp|; wv\)/.test(navigator.userAgent);
   const api = {
     // Admin choice: which ways employees may use. Default: both. (Chrome cannot tell fingerprint from PIN / pattern.)
     methods() { const m = (API.db.settings || {}).punchMethods || {}; return { camera: m.camera !== false, lock: m.lock !== false }; },
     on() { return this.methods().lock; },
+    inApp,
     available() {
       if (avail) return avail;
       avail = (async () => {
@@ -47,6 +49,7 @@ const FP = (() => {
     },
     // one fingerprint: registers the key the first time, otherwise checks the fingerprint and the key's signature
     async verify() {
+      if (!(await this.available())) throw new Error(inApp() ? "Fingerprint in the app is coming soon – use the camera for now" : "Fingerprint is not available here – use the camera");
       const emp = API.me(); if (!emp) throw new Error("Not signed in.");
       const k = this.key(emp);
       if (!k) return this.register(emp);
@@ -87,6 +90,8 @@ window.FP = FP;
   .cam .btn.fpb{background:#fff!important;color:#111827!important;display:inline-flex;align-items:center;justify-content:center;gap:6px}
   .cam .btn.fpb[disabled]{opacity:.45}
   .cam .fpi{width:40px;height:40px;flex:none}
+  /* 11 Dec 2026 fix: .btn sets display, which beat the hidden attribute – a hidden button must stay hidden */
+  .cam [hidden]{display:none!important}
   .cam .nocam{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:1.05rem;text-align:center;padding:24px;background:#111827}</style>`);
   // Admin → Settings: on / off
   if (typeof adSettings === "function") {

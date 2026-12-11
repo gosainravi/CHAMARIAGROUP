@@ -262,6 +262,8 @@ async function capturePhoto(label) {
   const M = window.FP ? FP.methods() : { camera: true, lock: false };
   const lockOk = M.lock && !!window.FP && await FP.available();
   const useCam = M.camera || !lockOk;
+  // APK (11 Dec 2026, user's choice): the 👆 button stays on screen next to the camera even though the app can't use it yet
+  const showFp = lockOk || (M.lock && !!window.FP && FP.inApp());
   if (useCam && !navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera.");
   const stream = !useCam ? null : await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
     .catch(e => { if (e.name === "NotAllowedError" || e.name === "SecurityError") { camHelp(); throw new Error("Camera is not allowed. Follow the steps shown, then try again."); }
@@ -280,7 +282,7 @@ async function capturePhoto(label) {
   let fpBusy = false;
   tick(); const iv = setInterval(tick, 500);
   const stop = () => { clearInterval(iv); stream?.getTracks().forEach(t => t.stop()); box.remove(); };
-  if (lockOk) { fpb.hidden = false; box.classList.add("has-fp"); }
+  if (showFp) { fpb.hidden = false; box.classList.add("has-fp"); }
   // current camera picture with date stamp; null when the picture is blank / dark (covered lens)
   const grab = () => {
     if (!v.videoWidth) return { photo: null, blank: true };
