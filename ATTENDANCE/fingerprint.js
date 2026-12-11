@@ -76,13 +76,16 @@ window.FP = FP;
   .cam.in .gdot{background:#16A34A;box-shadow:0 0 0 3px rgba(22,163,74,.35)}
   .cam .btn .gtxt{display:none}
   /* both ways shown: the two punch buttons side by side, Cancel below */
-  .cam.has-fp .btns{display:grid!important;grid-template-columns:1fr 1fr;gap:10px}
+  /* fixed halves + fixed height: the changing face text ("Face matched", "No face seen…") can no longer push the buttons around */
+  .cam.has-fp .btns{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
   .cam.has-fp .btns [data-a="x"]{grid-column:1/-1;order:3}
   .cam.has-fp .btns [data-a="c"][hidden]+[data-a="f"],.cam.has-fp .btns [data-a="c"][hidden]~[data-a="f"]{grid-column:1/-1}
-  .cam.has-fp .btns .btn{min-height:64px;white-space:nowrap}
+  .cam.has-fp .btns [data-a="c"],.cam.has-fp .btns [data-a="f"]{height:80px;min-width:0;padding:6px 8px!important;overflow:hidden;font-size:1.05rem!important;line-height:1.15;white-space:normal}
+  .cam.has-fp .btns [data-a="x"]{height:52px}
+  .cam.has-fp .btns .ftxt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;font-size:.7rem;line-height:1.2;max-width:100%;margin-top:3px;text-align:center}
   .cam .btn.fpb{background:#fff!important;color:#111827!important;display:inline-flex;align-items:center;justify-content:center;gap:6px}
   .cam .btn.fpb[disabled]{opacity:.45}
-  .cam .fpi{width:40px;height:40px;flex:none}
+  .cam .fpi{width:36px;height:36px;flex:none}
   .cam .nocam{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:1.05rem;text-align:center;padding:24px;background:#111827}</style>`);
   // Admin → Settings: on / off
   if (typeof adSettings === "function") {
