@@ -21,6 +21,13 @@ API.quota = function (emp, t) {
   else if (+r.every15) q = Math.min(q, Math.floor(days / 15 + 1) * +r.every15);
   return q === Infinity ? 0 : q;
 };
+/* Encashed leave (11 Dec 2026): Admin removes days from an employee's balance as on date (e.g. EL paid out).
+ * Stored on the employee: leaveAdj = [{ id, code, days, cyc: cycle start, note, by, at }]. Lowers this cycle's balance
+ * everywhere (user screen, reports) and what is carried forward at end of cycle. Admin can undo an entry. */
+function leaveDeducted(emp, code, cycFrom) { return (emp?.leaveAdj || []).filter(a => a.code === code && a.cyc === cycFrom).reduce((s, a) => s + (+a.days || 0), 0); }
+const _adjQuota = API.quota.bind(API);
+API.quota = function (emp, t) { return _adjQuota(emp, t) - leaveDeducted(emp, t, cycleOf(dayKey(Date.now())).from); };
+
 /* approval rule: manager | either | both */
 const _lpSetLeave = API.setLeave;
 API.setLeave = function (id, status) {

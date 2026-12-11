@@ -316,11 +316,32 @@ function userPerms(t, e) {
 function userLeave(t, e) {
   const cyc = cycleOf(dayKey(Date.now())), types = API.db.leaveTypes || [];
   const mine = (API.db.leaves || []).filter(l => l.empId === e.id).sort((a, b) => b.ts - a.ts);
-  t.innerHTML = `<div class="card"><h3 style="margin-top:0">Leaves overview <small class="muted">(${cyc.label})</small></h3><table class="tbl"><thead><tr><th>Type</th><th>Assigned</th><th>Used</th><th>Balance</th></tr></thead><tbody>
-    ${types.map(lt => { const q = API.quota(e, lt.code), u = API.leaveUsed(e.id, lt.code, cyc); return `<tr><td>${esc(lt.name)} (${esc(lt.code)})</td><td>${q}</td><td>${u}</td><td><b>${q - u}</b></td></tr>`; }).join("")}</tbody></table></div>
+  t.innerHTML = `<div class="card"><h3 style="margin-top:0">Leaves overview <small class="muted">(${cyc.label})</small></h3><table class="tbl"><thead><tr><th>Type</th><th>Assigned</th><th>Used</th><th>Balance</th><th></th></tr></thead><tbody>
+    ${types.map(lt => { const q = API.quota(e, lt.code), u = API.leaveUsed(e.id, lt.code, cyc), dd = typeof leaveDeducted === "function" ? leaveDeducted(e, lt.code, cyc.from) : 0;
+      return `<tr><td>${esc(lt.name)} (${esc(lt.code)})</td><td>${q + dd}${dd ? ` <span class="muted small">− ${dd} encashed</span>` : ""}</td><td>${u}</td><td><b>${q - u}</b></td><td><button class="btn ghost sm" data-ded="${esc(lt.code)}">Deduct days</button></td></tr>`; }).join("")}</tbody></table>
+    ${(e.leaveAdj || []).length ? `<h3>Deducted days (encashed)</h3><table class="tbl"><thead><tr><th>Date</th><th>Type</th><th>Days</th><th>Note</th><th>By</th><th></th></tr></thead><tbody>${[...e.leaveAdj].sort((a, b) => b.at - a.at).map(a => `<tr><td>${fmtDay(dayKey(a.at))}</td><td>${esc(a.code)}</td><td>${a.days}</td><td>${esc(a.note || "")}</td><td>${esc(API.db.employees.find(x => x.id === a.by)?.name || a.by || "")}</td><td>${a.cyc === cyc.from ? `<button class="btn ghost sm" data-undo="${esc(a.id)}">Undo</button>` : ""}</td></tr>`).join("")}</tbody></table>` : ""}</div>
     <div class="card"><h3 style="margin-top:0">Applied leaves</h3><table class="tbl"><thead><tr><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Status</th><th>Reason</th></tr></thead><tbody>
     ${mine.map(l => `<tr><td>${esc(l.type)}</td><td>${fmtDay(l.from)}</td><td>${fmtDay(l.to)}</td><td>${l.days}</td><td>${esc(l.status)}</td><td>${esc(l.reason)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No leaves applied.</td></tr>`}</tbody></table>
     <a href="#/admin/leaves">Approve or reject leaves</a></div>`;
+  // Admin: remove days from the balance (e.g. the employee was paid for them) – 11 Dec 2026
+  t.querySelectorAll("[data-ded]").forEach(b => b.onclick = () => {
+    const code = b.dataset.ded, lt = types.find(x => x.code === code), left = API.quota(e, code) - API.leaveUsed(e.id, code, cyc);
+    const m = modal(`<h2>Deduct ${esc(lt?.name || code)}</h2><p class="muted small">${esc(e.name)} · balance as on today: <b>${left}</b> day(s). The days are removed from this balance and are not carried forward.</p>
+      <form id="dedf"><div class="grid2"><div><label>Days to deduct</label><input type="number" name="days" min="0.5" step="0.5" max="${Math.max(0, left)}" required></div>
+      <div><label>Note</label><input name="note" value="Encashed (paid)" maxlength="80"></div></div><div id="dede"></div>
+      <div class="row" style="margin-top:14px"><button class="btn red">Deduct</button><button type="button" class="btn ghost" data-close>Cancel</button></div></form>`);
+    $("#dedf", m).onsubmit = ev => {
+      ev.preventDefault(); API.requireAdmin(); const d = Object.fromEntries(new FormData(ev.target)), n = +d.days;
+      if (!(n > 0) || n > left) return $("#dede", m).innerHTML = `<div class="err">Enter 0.5 to ${left} day(s).</div>`;
+      e.leaveAdj = [...(e.leaveAdj || []), { id: "LA" + Date.now().toString(36), code, days: n, cyc: cyc.from, note: d.note || "", by: API.me().id, at: Date.now() }];
+      LocalServer.audit(API.me().id, "leave-deduct", `${e.name}: ${code} −${n} (${d.note || ""})`); LocalServer.save(); m.remove(); userLeave(t, e);
+    };
+  });
+  t.querySelectorAll("[data-undo]").forEach(b => b.onclick = () => {
+    const a = (e.leaveAdj || []).find(x => x.id === b.dataset.undo); if (!a || !confirm(`Give back ${a.days} ${a.code} day(s) to ${e.name}?`)) return;
+    API.requireAdmin(); e.leaveAdj = e.leaveAdj.filter(x => x !== a);
+    LocalServer.audit(API.me().id, "leave-deduct-undo", `${e.name}: ${a.code} +${a.days}`); LocalServer.save(); userLeave(t, e);
+  });
 }
 
 /* ---------- employee: update own profile picture when allowed ---------- */

@@ -204,9 +204,9 @@ function adOvertime(p) {
 function adLeavePolicy(p) {
   const D = API.db, cyc = cycleOf(dayKey(Date.now())), prev = cycleOf(dayKey(new Date(cyc.from + "T12:00").getTime() - 864e5));
   p.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Leave types</h2><button class="btn red sm" id="nl">Create leave</button></div>
-    <table class="tbl" style="margin-top:10px"><thead><tr><th>Leave name</th><th>Short name</th><th>Days / cycle</th><th>Carry forward</th><th>Max carry</th><th></th></tr></thead><tbody>
-    ${D.leaveTypes.map((t, i) => `<tr><td>${esc(t.name)}</td><td>${esc(t.code)}</td><td>${t.quota}</td><td>${t.carry ? "Yes" : "No"}</td><td>${t.carry ? t.maxCarry : "—"}</td><td><button class="btn ghost sm" data-t="${i}">Edit</button></td></tr>`).join("")}
-    ${D.ot.active && D.ot.type === "leave" ? `<tr><td>Comp-off (overtime)</td><td>CO</td><td colspan="3" class="muted">Earned from overtime (${D.ot.hoursPerLeave} h = 1 day)</td><td></td></tr>` : ""}</tbody></table>
+    <table class="tbl" style="margin-top:10px"><thead><tr><th>Leave name</th><th>Short name</th><th>Days / cycle</th><th>Carry forward</th><th>Max carry</th><th>Use within</th><th></th></tr></thead><tbody>
+    ${D.leaveTypes.map((t, i) => `<tr><td>${esc(t.name)}</td><td>${esc(t.code)}</td><td>${t.quota}</td><td>${t.carry ? "Yes" : "No"}</td><td>${t.carry ? t.maxCarry : "—"}</td><td>${t.useWithin ? t.useWithin + (t.useWithin > 1 ? " years" : " year") : "N/A"}</td><td><button class="btn ghost sm" data-t="${i}">Edit</button></td></tr>`).join("")}
+    ${D.ot.active && D.ot.type === "leave" ? `<tr><td>Comp-off (overtime)</td><td>CO</td><td colspan="4" class="muted">Earned from overtime (${D.ot.hoursPerLeave} h = 1 day)</td><td></td></tr>` : ""}</tbody></table>
     <p class="muted small">Leave cycle: April to March. Per-employee quotas can be changed in User management → Edit.</p></div>
   <div class="card"><h2>End-of-cycle process</h2><p>Carry forward unused leave from <b>${prev.label}</b> into <b>${cyc.label}</b> for leave types with carry forward on.</p>
     <button class="btn" id="eoc">Run end-of-cycle for ${prev.label}</button><div id="em"></div></div>
@@ -219,7 +219,8 @@ function adLeavePolicy(p) {
     if (!confirm(`Carry forward unused leave from ${prev.label}? Running it again recalculates the same values.`)) return;
     let n = 0;
     D.employees.forEach(e => D.leaveTypes.filter(t => t.carry).forEach(t => {
-      const left = Math.max(0, (e[t.code + "Q"] === "" || e[t.code + "Q"] == null ? +t.quota : +e[t.code + "Q"]) + (+(e.carry?.[t.code + ":" + prev.from]) || 0) - API.leaveUsed(e.id, t.code, prev));
+      const left = Math.max(0, (e[t.code + "Q"] === "" || e[t.code + "Q"] == null ? +t.quota : +e[t.code + "Q"]) + (+(e.carry?.[t.code + ":" + prev.from]) || 0) - API.leaveUsed(e.id, t.code, prev)
+        - (typeof leaveDeducted === "function" ? leaveDeducted(e, t.code, prev.from) : 0));   // days Admin removed (encashed) are not carried
       e.carry ||= {}; e.carry[t.code + ":" + cyc.from] = Math.min(left, +t.maxCarry || 0); n++;
     }));
     LocalServer.audit(API.me().id, "leave-eoc", prev.label); LocalServer.save(); $("#em").innerHTML = `<div class="okm">Carried forward ${n} balances into ${cyc.label}.</div>`;
@@ -231,10 +232,13 @@ function leaveTypeForm(t, idx) {
     <div><label>Short name</label><input name="code" value="${esc(t.code)}" maxlength="4" required ${idx != null ? "readonly" : ""}></div>
     <div><label>Days per cycle</label><input type="number" name="quota" min="0" value="${t.quota}"></div><div><label>Max days carried forward</label><input type="number" name="maxCarry" min="0" value="${t.maxCarry}"></div></div>
     <label class="opt"><input type="checkbox" name="carry" ${t.carry ? "checked" : ""}> <span>Carry unused days forward at end of cycle</span></label>
+    <div class="grid2"><div><label>Use within (compulsory)</label><select name="useWithin">${[["", "Not applicable"], ["1", "1 year"], ["2", "2 years"], ["3", "3 years"]].map(([v, l]) => `<option value="${v}" ${String(t.useWithin || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+    <p class="muted small" style="margin-top:4px">Recorded with the leave type only – the portal does not lapse or remove any leave because of it.</p>
     <div class="row" style="margin-top:14px"><button class="btn red">Save</button><button type="button" class="btn ghost" data-close>Cancel</button></div></form>`);
   $("#tf", m).onsubmit = e => {
     e.preventDefault(); API.requireAdmin(); const d = Object.fromEntries(new FormData(e.target));
-    const o = { code: d.code.toUpperCase(), name: d.name, quota: +d.quota || 0, carry: !!d.carry, maxCarry: +d.maxCarry || 0 };
+    // keep any other settings of the type; useWithin (11 Dec 2026) = "" | 1 | 2 | 3 years, stored only
+    const o = { ...(idx == null ? {} : API.db.leaveTypes[idx]), code: d.code.toUpperCase(), name: d.name, quota: +d.quota || 0, carry: !!d.carry, maxCarry: +d.maxCarry || 0, useWithin: +d.useWithin || 0 };
     if (idx == null && API.db.leaveTypes.some(x => x.code === o.code)) return alert("That short name already exists.");
     if (idx == null) API.db.leaveTypes.push(o); else API.db.leaveTypes[idx] = o;
     syncLeaveTypes(); LocalServer.save(); m.remove(); route();
