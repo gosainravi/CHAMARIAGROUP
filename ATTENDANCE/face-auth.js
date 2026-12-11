@@ -156,7 +156,7 @@ const FACE = {
   const _punch = API.punch;
   API.punch = async function (type, opts) {
     const emp = API.me(), mode = FACE.mode();
-    if (!emp || mode === "off" || !opts?.photo) return _punch.call(API, type, opts);
+    if (!emp || mode === "off" || !opts?.photo || opts?.method === "fp") return _punch.call(API, type, opts);   // fingerprint punch: no face match
     let d, note = null, best = null, enrol = false, learn = false;
     const lv = FACE.live; FACE.live = null;
     try { d = lv && Date.now() - lv.ts < 2500 ? lv.d : await FACE.descr(opts.photo); }

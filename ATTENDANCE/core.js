@@ -108,7 +108,7 @@ function openDay(emp, now = Date.now()) {
 }
 
 /* ---------- The server-side rule set (must run on the server in production) ---------- */
-function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, photo, now, newDay }) {
+function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, photo, now, newDay, method }) {
   if (!emp || emp.status !== "Active") return { ok: false, reason: "Employee account is not active." };
   if (!office || !office.active) return { ok: false, reason: "No active office is assigned to you." };
   if (!fix || typeof fix.lat !== "number") return { ok: false, reason: "Location could not be verified." };
@@ -120,7 +120,8 @@ function validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, ph
     return { ok: false, dist, reason: `You are ${office.shape === "rect" || office.shape === "quad" ? "outside the boundary of" : Math.round(dist) + " m from"} ${office.name}. You must be physically present inside the authorized office premises to mark attendance.` };
   const flags = spoofFlags(fix, prevFix);
   if (flags.some(x => x.startsWith("Impossible"))) return { ok: false, dist, flags, reason: "Location looks spoofed and was rejected: " + flags.join("; ") };
-  if (emp?.noCam !== "1" && (!photo || !/^data:image\/jpeg;base64,/.test(photo) || photo.length < 4000)) return { ok: false, dist, reason: "A live camera photo is required." };
+  // fingerprint punch (11 Dec 2026): the phone's fingerprint replaces the photo; a photo is kept only if the camera had one
+  if (emp?.noCam !== "1" && method !== "fp" && (!photo || !/^data:image\/jpeg;base64,/.test(photo) || photo.length < 4000)) return { ok: false, dist, reason: "A live camera photo is required." };
   // IN and OUT alternate; any number of pairs per day. Day = first check-in to last check-out.
   // newDay (10 Dec 2026): forgot to check out yesterday and came in before the cut-off (06:00) – a fresh check-in
   // for today is allowed; yesterday stays without check-out ("check-out missing" → A, can be regularised)
@@ -333,11 +334,13 @@ const API = {
     const lastPunch = this.lastPunch(emp?.id);
     const inToday = !!emp && this.events(emp.id, dayKey(now)).some(e => e.kind === "IN");
     const newDay = type === "IN" && !!(arguments[1]?.newDay || window._punchNewDay) && !!lastPunch && lastPunch.type === "IN" && lastPunch.day !== dayKey(now);
-    const v = validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, photo, now, newDay });
-    LocalServer.audit(emp?.id, "punch-" + type, v.ok ? "accepted" : "rejected: " + v.reason);
+    const method = arguments[1]?.method === "fp" ? "fp" : undefined;
+    const v = validatePunch({ emp, office, fix, prevFix, type, lastPunch, inToday, photo, now, newDay, method });
+    LocalServer.audit(emp?.id, "punch-" + type, (v.ok ? "accepted" : "rejected: " + v.reason) + (method === "fp" ? " (fingerprint)" : ""));
     if (!v.ok) { if (v.flags?.length) LocalServer.notify("SPOOF", emp.id, `${emp.name}: ${v.flags.join("; ")}`); LocalServer.save(); throw new Error(v.reason); }
     const ev = { id: uid(), empId: emp.id, day: type === "OUT" && lastPunch?.type === "IN" && lastPunch.day !== dayKey(now) ? lastPunch.day : dayKey(now), kind: type, type, ts: now, source: "geo", lat: fix.lat, lng: fix.lng, accuracy: Math.round(fix.accuracy), dist: Math.round(v.dist), photo, device, ip: "(recorded by server)", office: office.id, flags: v.flags, ...(anyWhere(emp) && !inFence(fix, office) ? { anywhere: true } : {}) };
-    ev.phone = deviceId();   // which phone made this punch: only that phone writes tracking / gap records afterwards
+    ev.phone = deviceId();
+    if (method === "fp") ev.method = "fp";   // marked with 👆 in reports   // which phone made this punch: only that phone writes tracking / gap records afterwards
     this.db.events.push(ev);
     // photo retention: keep only the day's first check-in and last check-out photo
     if (type === "OUT") this.db.events.forEach(e => { if (e !== ev && e.empId === emp.id && e.day === ev.day && e.kind === "OUT" && e.photo) { e.photo = null; e.photoReplaced = true; } });

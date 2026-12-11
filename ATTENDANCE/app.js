@@ -149,7 +149,7 @@ function viewEmployee() {
         <div class="kv"><span>First check-in</span><b>${tm(s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${tm(s.lastOut)}</b></div>
         <div class="kv"><span>Working hours (first in → last out)</span><b>${dur(s.span)}</b></div><div class="kv"><span>Out duty / out of office (OUT → IN)</span><b>${dur(s.outDuty)}</b></div>
         ${s.outList.length ? `<div class="kv" style="grid-column:1/-1"><span>Out periods</span><b>${s.outList.map(([a, b]) => `${tm(a)} → ${tm(b)}`).join(", ")}</b></div>` : ""}</div>
-        <div class="photos" style="margin-top:12px">${inEv?.photo ? `<figure><img src="${inEv.photo}" alt="Check-in photo"><figcaption>Check-in ${tm(inEv.ts)}</figcaption></figure>` : ""}${outEv?.photo ? `<figure><img src="${outEv.photo}" alt="Check-out photo"><figcaption>Check-out ${tm(outEv.ts)}</figcaption></figure>` : ""}</div>
+        <div class="photos" style="margin-top:12px">${inEv?.photo ? `<figure><img src="${inEv.photo}" alt="Check-in photo"><figcaption>Check-in ${tm(inEv.ts)}${inEv.method === "fp" ? " · 👆 Fingerprint" : ""}</figcaption></figure>` : inEv?.method === "fp" ? `<figure><figcaption>Check-in ${tm(inEv.ts)} · 👆 Fingerprint (no photo)</figcaption></figure>` : ""}${outEv?.photo ? `<figure><img src="${outEv.photo}" alt="Check-out photo"><figcaption>Check-out ${tm(outEv.ts)}${outEv.method === "fp" ? " · 👆 Fingerprint" : ""}</figcaption></figure>` : outEv?.method === "fp" ? `<figure><figcaption>Check-out ${tm(outEv.ts)} · 👆 Fingerprint (no photo)</figcaption></figure>` : ""}</div>
         <h3 style="margin-top:14px">Activity</h3>${timeline(evs, true)}</div>` : ""}
       ${historyCard(me.id)}
     </div>`;
@@ -257,38 +257,66 @@ async function faceOf(canvas, inputSize = 416) {
 async function capturePhoto(label) {
   // Admin exception: this user may punch without the camera (e.g. broken camera); location is still checked
   if (API.me()?.noCam === "1") { const g = geoGate(); if (!g.ok) throw new Error(g.text); if (!confirm(label + " now? (camera not required for you)")) throw new Error("Cancelled — attendance not marked."); return { photo: null, fix: bestFix(), face: null }; }
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera.");
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
+  // Admin → Settings → "Ways to check in / check out" (11 Dec 2026): camera and / or phone lock (fingerprint / PIN / pattern).
+  // If Admin allowed only the phone lock but this phone has none, the camera is used so the employee is never stuck.
+  const M = window.FP ? FP.methods() : { camera: true, lock: false };
+  const lockOk = M.lock && !!window.FP && await FP.available();
+  const useCam = M.camera || !lockOk;
+  if (useCam && !navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera.");
+  const stream = !useCam ? null : await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
     .catch(e => { if (e.name === "NotAllowedError" || e.name === "SecurityError") { camHelp(); throw new Error("Camera is not allowed. Follow the steps shown, then try again."); }
       if (/NotReadable|TrackStart|Abort/.test(e.name) && typeof camBusy === "function") { camBusy(); throw new Error("The camera is being used by another app. Close it and try again."); }
       throw new Error("Camera unavailable: " + e.message); });
   const box = document.createElement("div"); box.className = "cam"; box.id = "cam";
-  box.innerHTML = `<video playsinline autoplay muted></video>
+  box.innerHTML = `<video playsinline autoplay muted ${useCam ? "" : "hidden"}></video>${useCam ? "" : `<div class="nocam">Camera not used · confirm with your phone lock</div>`}
     <div class="hint" hidden></div>
-    <div class="bar"><div class="btns"><button class="btn ghost" data-a="x">Cancel</button><button class="btn" data-a="c" disabled>${label}<small class="gtxt">Checking location…</small></button></div></div>`;
+    <div class="bar"><div class="gline"><i class="gdot"></i><span class="gl">Checking location…</span></div><div class="btns"><button class="btn ghost" data-a="x">Cancel</button><button class="btn" data-a="c" disabled ${useCam ? "" : "hidden"}>📷 ${label}<small class="gtxt">Checking location…</small></button><button class="btn fpb" data-a="f" hidden disabled>${window.FP ? FP.icon : "👆"}${label}</button></div></div>`;
   document.body.append(box);
-  const v = $("video", box); v.srcObject = stream;
+  const v = $("video", box); if (stream) v.srcObject = stream;
   const cap = $('[data-a="c"]', box);
-  const tick = () => { const g = geoGate(); box.classList.toggle("in", g.ok); $(".gtxt", box).textContent = g.text; cap.disabled = !g.ok; };
+  const fpb = $('[data-a="f"]', box);
+  // GPS rule for this employee (office geo-fence, or anywhere if allowed): green dot = OK, red = not; both buttons follow it
+  const tick = () => { const g = geoGate(); box.classList.toggle("in", g.ok); $(".gtxt", box).textContent = g.text; $(".gl", box).textContent = g.text; cap.disabled = !g.ok; if (!fpBusy) fpb.disabled = !g.ok; };
+  let fpBusy = false;
   tick(); const iv = setInterval(tick, 500);
-  const stop = () => { clearInterval(iv); stream.getTracks().forEach(t => t.stop()); box.remove(); };
+  const stop = () => { clearInterval(iv); stream?.getTracks().forEach(t => t.stop()); box.remove(); };
+  if (lockOk) { fpb.hidden = false; box.classList.add("has-fp"); }
+  // current camera picture with date stamp; null when the picture is blank / dark (covered lens)
+  const grab = () => {
+    if (!v.videoWidth) return { photo: null, blank: true };
+    const w = Math.min(720, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
+    const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d");
+    x.translate(w, 0); x.scale(-1, 1); x.drawImage(v, 0, 0, w, h); x.setTransform(1, 0, 0, 1, 0, 0);
+    // simple liveness hint: reject an almost uniform frame (covered lens / black screen)
+    const d = x.getImageData(0, 0, w, h).data; let sum = 0, sq = 0, n = 0;
+    for (let i = 0; i < d.length; i += 400) { const g = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += g; sq += g * g; n++; }
+    if (Math.sqrt(sq / n - (sum / n) ** 2) < 12) return { photo: null, blank: true };
+    const stamp = new Date().toLocaleString("en-IN");
+    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(0, h - 34, w, 34); x.fillStyle = "#fff"; x.font = "bold 18px system-ui"; x.fillText(stamp, 12, h - 11);
+    return { photo: c.toDataURL("image/jpeg", 0.72), blank: false };
+  };
   return new Promise((res, rej) => {
     let busy = false;
     box.onclick = async e => {
       const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
       if (a === "x") { stop(); rej(new Error("Cancelled — attendance not marked.")); return; }
-      if (!v.videoWidth || !geoGate().ok) return;
-      const w = Math.min(720, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
-      const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d");
-      x.translate(w, 0); x.scale(-1, 1); x.drawImage(v, 0, 0, w, h); x.setTransform(1, 0, 0, 1, 0, 0);
-      // simple liveness hint: reject an almost uniform frame (covered lens / black screen)
-      const d = x.getImageData(0, 0, w, h).data; let sum = 0, sq = 0, n = 0;
-      for (let i = 0; i < d.length; i += 400) { const g = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += g; sq += g * g; n++; }
-      if (Math.sqrt(sq / n - (sum / n) ** 2) < 12) { $(".hint", box).hidden = false; $(".hint", box).textContent = "Image too dark or blank — face the camera in good light"; return; }
-      const stamp = new Date().toLocaleString("en-IN");
-      x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(0, h - 34, w, 34); x.fillStyle = "#fff"; x.font = "bold 18px system-ui"; x.fillText(stamp, 12, h - 11);
+      if (!geoGate().ok) return;
+      if (a === "f") {   // fingerprint: the phone's own fingerprint / screen-lock prompt; no face match
+        if (busy || fpBusy) return; fpBusy = true; fpb.disabled = true; $(".hint", box).hidden = true;
+        try { await FP.verify(); }
+        catch (err) {
+          fpBusy = false; fpb.disabled = !geoGate().ok;
+          $(".hint", box).hidden = false; $(".hint", box).textContent = err?.name === "NotAllowedError" ? "Fingerprint cancelled — try again or use the camera" : (err?.message || "Fingerprint not confirmed");
+          return;
+        }
+        if (busy) return; busy = true;
+        const g = grab(), fix = bestFix(); stop(); res({ photo: g.photo, fix, face: null, method: "fp" }); return;
+      }
+      if (!v.videoWidth) return;
+      const g = grab();
+      if (g.blank) { $(".hint", box).hidden = false; $(".hint", box).textContent = "Image too dark or blank — face the camera in good light"; return; }
       if (busy) return; busy = true;
-      const fix = bestFix(); stop(); res({ photo: c.toDataURL("image/jpeg", 0.72), fix, face: null });
+      const fix = bestFix(); stop(); res({ photo: g.photo, fix, face: null });
     };
   });
 }
@@ -297,9 +325,9 @@ async function doPunch(type) {
   const pm = $("#pmsg"), btn = $("#punch");
   btn.disabled = true; pm.innerHTML = "";
   try {
-    const { photo, fix, face } = await capturePhoto(type === "IN" ? "CHECK IN" : "CHECK OUT");
+    const { photo, fix, face, method } = await capturePhoto(type === "IN" ? "CHECK IN" : "CHECK OUT");
     const device = `${navigator.userAgent.slice(0, 160)} | ${screen.width}x${screen.height}`;
-    const ev = await API.punch(type, { fix, prevFix: G.prev, photo, device, face });
+    const ev = await API.punch(type, { fix, prevFix: G.prev, photo, device, face, method });
     window._redraw(); $("#pmsg").innerHTML = `<div class="okm">Checked ${type === "IN" ? "in" : "out"} at ${tm(ev?.ts || Date.now())}.${ev?.queued ? " No internet: saved on this phone, it will be sent by itself when the internet is back (keep the app open or open it again)." : ""}</div>`;
   } catch (e) { pm.innerHTML = `<div class="err">${esc(e.message)}</div>`; btn.disabled = false; }
 }
@@ -354,7 +382,7 @@ function modal(html) {
   document.body.append(m); return m;
 }
 function showDetail(r) {
-  const ph = r.evs.filter(e => e.photo || e.photoPurged);  // earlier check-out photos are dropped (only first in + last out are kept)
+  const ph = r.evs.filter(e => e.photo || e.photoPurged || e.method === "fp");  // earlier check-out photos are dropped (only first in + last out are kept)
   const samples = API.db.samples.filter(s => s.empId === r.e.id && s.day === r.day);
   const md = modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(r.e.name)} · ${r.day}</h2><button class="btn ghost sm" data-close>Close</button></div>
     <p class="muted small">${esc(r.e.id)} · ${esc(r.e.dept)} · ${esc(r.e.designation)} · ${esc(r.office?.name || "")}</p>
@@ -362,7 +390,7 @@ function showDetail(r) {
       <div class="kv"><span>First in</span><b>${tm(r.s.firstIn)}</b></div><div class="kv"><span>Last out</span><b>${tm(r.s.lastOut)}</b></div>
       <div class="kv"><span>Inside</span><b>${dur(r.s.inside)}</b></div><div class="kv"><span>Outside</span><b>${dur(r.s.outside)}</b></div>${r.s.awayList?.length ? `<div class="kv" style="grid-column:1/-1"><span>Out of geo-fence</span><b>${esc(awayText(r.s))}</b></div>` : ""}
       <div class="kv"><span>Not tracked</span><b>${dur(r.s.unknown)}</b></div><div class="kv"><span>GPS off (info only)</span><b>${dur(r.s.gpsOff)}${r.s.gpsOffList.length ? ` · ${r.s.gpsOffList.map(([a, b]) => `${tm(a)}→${b ? tm(b) : "now"}`).join(", ")}` : ""}</b></div><div class="kv"><span>In → out span</span><b>${dur(r.s.span)}</b></div><div class="kv"><span>Exits</span><b>${r.s.exits}</b></div></div>
-    <h3 style="margin-top:16px">Photos</h3><div class="photos">${ph.map(e => e.photo ? `<figure><img src="${e.photo}" alt=""><figcaption>${e.kind} ${tm(e.ts)} · ${e.dist} m · ±${e.accuracy} m</figcaption></figure>` : `<figure><figcaption>${e.kind} ${tm(e.ts)}: photo purged (demo storage full)</figcaption></figure>`).join("") || '<span class="muted">None</span>'}</div>
+    <h3 style="margin-top:16px">Photos</h3><div class="photos">${ph.map(e => e.photo ? `<figure><img src="${e.photo}" alt=""><figcaption>${e.kind} ${tm(e.ts)}${e.method === "fp" ? " · 👆 Fingerprint" : ""} · ${e.dist} m · ±${e.accuracy} m</figcaption></figure>` : e.method === "fp" && !e.photoPurged ? `<figure><figcaption>${e.kind} ${tm(e.ts)} · 👆 Fingerprint (no photo) · ${e.dist} m · ±${e.accuracy} m</figcaption></figure>` : `<figure><figcaption>${e.kind} ${tm(e.ts)}: photo purged (demo storage full)</figcaption></figure>`).join("") || '<span class="muted">None</span>'}</div>
     <h3 style="margin-top:16px">Exit / re-entry history</h3>${timeline(r.evs)}
     <h3 style="margin-top:16px">${isLive(r.e) ? "Live tracking" : "Location history"} (${samples.length} points)</h3>
     ${isLive(r.e) ? `<div id="trkmap" style="height:300px;border-radius:12px;margin:6px 0 10px"></div><p class="small" id="triplist"></p>` : ""}${isLive(r.e) ? `<p class="muted small">Live tracking on: points are saved only while travelling (moved 50 m or more), nothing while staying in one place. Kept for ${liveDays()} days (more with a live tracking package). Punch time and place are kept as per the data retention.</p>` : ""}
