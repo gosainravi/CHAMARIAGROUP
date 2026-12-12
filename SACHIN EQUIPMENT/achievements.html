@@ -164,9 +164,9 @@
 
 <section id="ranking" class="reveal">
   <div class="kicker">Rankings</div>
-  <div class="sh"><h2>India No. 1, World ranked</h2><p>Year-wise BC3 Men's Individual ranking.</p></div>
+  <div class="sh"><h2>India No. 1 · World No. 22</h2><p>Year-wise BC3 Men's Individual ranking.</p></div>
   <div class="rank">
-    <div class="rbox in"><h3>India ranking · BC3</h3><div class="big">No. 1</div><div style="color:var(--soft)">Every year since 2021</div><div class="yrs" id="inYrs"></div></div>
+    <div class="rbox in"><h3>India ranking · BC3</h3><div class="big">No. 1</div><div style="color:var(--soft);font-size:16px">Ranked from 2021 till date</div></div>
     <div class="rbox wr" id="wrBox"><h3>World Boccia ranking · BC3</h3><div class="big" id="wrBest">–</div><div style="color:var(--soft)" id="wrSub"></div><div class="yrs" id="wrYrs"></div></div>
   </div>
 </section>
@@ -230,18 +230,16 @@ async function openCert(path){const w=window.open('','_blank');const {data,error
 document.addEventListener('click',e=>{const b=e.target.closest('.cert');if(b)openCert(b.dataset.p);});
 const wbTag=r=>{const m=String(r.event_name+' '+(r.championship||'')).match(/World Boccia (Challenger|Cup|Championships|Asia[ -&a-z]*Regional Championships)/i);
   return m?'<span class="wb"><i></i>World Boccia <small>'+esc(m[1].replace(/Asia.*Regional Championships/i,'Regional Championships'))+'</small></span>':'';};
-// Year-wise rankings. India: No. 1 every year from 2021.
 // World Boccia: fill in the year-end world ranking for each year, e.g. 2024: 12
-const INDIA_RANK={2021:1,2022:1,2023:1,2024:1,2025:1,2026:1};
-const WORLD_RANK={};
+// World Boccia BC3 Men Individual, year-end (31 Dec) ranking, from worldboccia.com / worldboccia.io
+const WORLD_RANK={2021:50,2022:41,2023:61,2026:22};
 function renderRanks(){
   const yrs=o=>Object.keys(o).sort().map(y=>'<div class="yr"><b>#'+o[y]+'</b><span>'+y+'</span></div>').join('');
-  document.getElementById('inYrs').innerHTML=yrs(INDIA_RANK);
   const w=Object.keys(WORLD_RANK);
   if(!w.length){document.getElementById('wrBox').style.display='none';return;}
-  const best=Math.min(...w.map(y=>WORLD_RANK[y])), by=w.find(y=>WORLD_RANK[y]===best);
+  const by=w.sort().pop(), best=WORLD_RANK[by];
   document.getElementById('wrBest').textContent='#'+best;
-  document.getElementById('wrSub').textContent='Best world ranking ('+by+')';
+  document.getElementById('wrSub').textContent='Current world ranking, BC3 Men ('+by+')';
   document.getElementById('wrYrs').innerHTML=yrs(WORLD_RANK);
 }
 renderRanks();
