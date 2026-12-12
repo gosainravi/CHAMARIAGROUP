@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sachin Chamaria – Boccia Achievements</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+  :root{--bg:#0B0B12;--card:#14141E;--line:rgba(255,255,255,.08);--ink:#F4F4F8;--soft:#A3A3B8;
+    --gold:#F5C542;--silver:#D3D8E2;--bronze:#D9894B;--blue:#5B8CFF;--saffron:#FF9933;--green:#2EBD6B;
+    --serif:Georgia,'Times New Roman',serif;--sans:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;}
+  *{box-sizing:border-box;} html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);}
+  a{color:inherit;}
+  .nav{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;justify-content:space-between;align-items:center;padding:16px 28px;
+    background:linear-gradient(to bottom,rgba(11,11,18,.9),transparent);font-size:13px;}
+  .nav a{text-decoration:none;color:var(--soft);font-weight:600;} .nav a:hover{color:var(--ink);}
+  .nav .links{display:flex;gap:22px;}
+  /* hero */
+  .hero{position:relative;min-height:92vh;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;padding:110px 24px 70px;}
+  .hero::before{content:"";position:absolute;inset:-20%;background:
+    radial-gradient(circle at 20% 30%,rgba(255,153,51,.22),transparent 40%),
+    radial-gradient(circle at 80% 25%,rgba(91,140,255,.25),transparent 42%),
+    radial-gradient(circle at 50% 90%,rgba(46,189,107,.18),transparent 45%);filter:blur(10px);}
+  .balls{position:absolute;inset:0;pointer-events:none;}
+  .ball{position:absolute;border-radius:50%;opacity:.9;box-shadow:inset -8px -10px 18px rgba(0,0,0,.35),0 20px 40px rgba(0,0,0,.4);animation:float 9s ease-in-out infinite;}
+  .ball.r{background:radial-gradient(circle at 35% 30%,#ff7b7b,#c81e2b);} .ball.b{background:radial-gradient(circle at 35% 30%,#7fa9ff,#1f4fd1);}
+  .ball.w{background:radial-gradient(circle at 35% 30%,#ffffff,#c9ccd6);}
+  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-18px)}}
+  .hero-in{position:relative;max-width:900px;}
+  .eyebrow{display:inline-block;padding:7px 16px;border:1px solid var(--line);border-radius:30px;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--soft);background:rgba(255,255,255,.03);}
+  .hero h1{font-family:var(--serif);font-size:clamp(44px,8vw,96px);line-height:1;margin:22px 0 10px;font-weight:700;letter-spacing:-.01em;}
+  .hero h1 span{background:linear-gradient(120deg,var(--gold),#fff3c4 45%,var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent;}
+  .hero p.lead{font-size:clamp(16px,2.2vw,20px);color:var(--soft);max-width:640px;margin:0 auto;line-height:1.6;}
+  .flag{display:flex;height:4px;width:120px;margin:26px auto 0;border-radius:4px;overflow:hidden;}
+  .flag i{flex:1;} .flag i:nth-child(1){background:var(--saffron);} .flag i:nth-child(2){background:#fff;} .flag i:nth-child(3){background:var(--green);}
+  /* stats */
+  .stats{max-width:1100px;margin:-40px auto 0;padding:0 24px;position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:26px 22px;text-align:center;}
+  .stat .n{font-family:var(--serif);font-size:54px;font-weight:700;line-height:1;}
+  .stat .l{margin-top:8px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);}
+  .stat .s{margin-top:6px;font-size:12.5px;color:var(--soft);}
+  section{max-width:1100px;margin:0 auto;padding:90px 24px 0;}
+  .sh{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:30px;flex-wrap:wrap;}
+  .sh h2{font-family:var(--serif);font-size:clamp(30px,4.5vw,46px);margin:0;}
+  .sh p{margin:0;color:var(--soft);max-width:440px;line-height:1.6;}
+  .kicker{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:10px;}
+  /* highlights */
+  .hl{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;}
+  .hcard{position:relative;overflow:hidden;border-radius:24px;padding:28px;background:var(--card);border:1px solid var(--line);min-height:220px;display:flex;flex-direction:column;}
+  .hcard::after{content:"";position:absolute;right:-40px;top:-40px;width:180px;height:180px;border-radius:50%;opacity:.18;}
+  .hcard.gold::after{background:var(--gold);} .hcard.silver::after{background:var(--silver);} .hcard.bronze::after{background:var(--bronze);}
+  .hcard .m{font-size:40px;} .hcard h3{font-size:20px;margin:14px 0 6px;line-height:1.3;}
+  .hcard .where{color:var(--soft);font-size:14px;} .hcard .when{margin-top:auto;padding-top:18px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--soft);}
+  /* national streak */
+  .streak{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;}
+  .yr{border-radius:20px;padding:20px;background:linear-gradient(160deg,rgba(245,197,66,.14),rgba(245,197,66,.02));border:1px solid rgba(245,197,66,.25);text-align:center;}
+  .yr .y{font-family:var(--serif);font-size:30px;font-weight:700;color:var(--gold);}
+  .yr .t{font-size:13px;margin-top:6px;line-height:1.4;} .yr .p{font-size:12px;color:var(--soft);margin-top:8px;}
+  /* timeline */
+  .tl{position:relative;padding-left:34px;}
+  .tl::before{content:"";position:absolute;left:10px;top:6px;bottom:6px;width:2px;background:linear-gradient(var(--gold),var(--blue),var(--green));opacity:.5;}
+  .ti{position:relative;margin-bottom:18px;padding:18px 22px;border-radius:18px;background:var(--card);border:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:8px 20px;align-items:center;}
+  .ti::before{content:"";position:absolute;left:-30px;top:24px;width:14px;height:14px;border-radius:50%;background:var(--bg);border:3px solid var(--soft);}
+  .ti.gold::before{border-color:var(--gold);} .ti.silver::before{border-color:var(--silver);} .ti.bronze::before{border-color:var(--bronze);} .ti.up::before{border-color:var(--blue);}
+  .ti h4{margin:0;font-size:16px;} .ti .meta{grid-column:1;color:var(--soft);font-size:13px;}
+  .ti .res{grid-row:1/3;grid-column:2;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+  .tag{padding:5px 12px;border-radius:20px;font-size:12px;font-weight:700;background:rgba(255,255,255,.06);color:var(--soft);white-space:nowrap;}
+  .tag.gold{background:rgba(245,197,66,.16);color:var(--gold);} .tag.silver{background:rgba(211,216,226,.14);color:var(--silver);}
+  .tag.bronze{background:rgba(217,137,75,.16);color:var(--bronze);} .tag.up{background:rgba(91,140,255,.16);color:#9DB8FF;}
+  .lv{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin-right:6px;}
+  .certs{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;}
+  .cert{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:20px;border:1px solid rgba(46,189,107,.35);background:rgba(46,189,107,.1);color:#5FE39A;font-size:12px;font-weight:700;cursor:pointer;}
+  .cert:hover{background:rgba(46,189,107,.22);}
+  .hcard .certs{margin-top:14px;}
+  .filters{display:flex;gap:8px;} .filters button{padding:8px 16px;border-radius:20px;border:1px solid var(--line);background:transparent;color:var(--soft);font-weight:600;cursor:pointer;}
+  .filters button.on{background:var(--ink);color:var(--bg);}
+  footer{text-align:center;color:var(--soft);font-size:13px;padding:80px 24px 50px;}
+  .reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease;} .reveal.in{opacity:1;transform:none;}
+  @media(max-width:620px){.ti{grid-template-columns:1fr}.ti .res{grid-row:auto;grid-column:1;justify-content:flex-start}.nav .links{display:none}}
+  @media print{.nav,.balls{display:none}.hero{min-height:auto}.reveal{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="nav"><a href="index.html">← Sachin Chamaria Page</a><div class="links"><a href="#highlights">Highlights</a><a href="#national">National</a><a href="#journey">Journey</a><a href="boccia.html">Records &amp; Certificates</a></div></div>
+
+<header class="hero">
+  <div class="balls" id="balls"></div>
+  <div class="hero-in">
+    <div class="eyebrow">International Boccia Athlete · BC3 · Team India</div>
+    <h1>Sachin <span>Chamaria</span></h1>
+    <p class="lead" id="lead">National champion and international medallist in Boccia, representing India on the World Boccia stage since 2021.</p>
+    <div class="flag"><i></i><i></i><i></i></div>
+  </div>
+</header>
+
+<div class="stats" id="stats"></div>
+
+<section id="highlights" class="reveal">
+  <div class="kicker">On the world stage</div>
+  <div class="sh"><h2>International medals</h2><p>Podium finishes at World Boccia Challengers, competing against the best BC3 athletes in the world.</p></div>
+  <div class="hl" id="hl"></div>
+</section>
+
+<section id="national" class="reveal">
+  <div class="kicker">Unbeaten at home</div>
+  <div class="sh"><h2>National gold, every year</h2><p>Gold in BC3 Male Individual at every national championship he has played.</p></div>
+  <div class="streak" id="streak"></div>
+</section>
+
+<section id="journey" class="reveal">
+  <div class="kicker">2021 – today</div>
+  <div class="sh"><h2>The journey</h2><div class="filters" id="filters"><button class="on" data-f="all">All</button><button data-f="National">National</button><button data-f="International">International</button></div></div>
+  <div class="tl" id="tl"></div>
+</section>
+
+<footer>Boccia achievements of Sachin Chamaria · BC3 category · Data from the live records register</footer>
+
+<script>
+const supa=window.supabase.createClient('https://bnaoylezumflyvfdmsnm.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJuYW95bGV6dW1mbHl2ZmRtc25tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU0OTk3NTIsImV4cCI6MjEwMTA3NTc1Mn0.MG8UmI7d7TrqWnwgAPp5dv3sEdTrNv5vuyV3lZDwYEI',
+  {auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const kind=s=>{s=String(s||'').trim().toLowerCase();return s.startsWith('gold')?'gold':s.startsWith('silver')?'silver':s.startsWith('bronze')?'bronze':s.startsWith('upcoming')?'up':s&&!/^-+$/.test(s)?'other':'';};
+const certBtns=r=>(r.attachments||[]).length?'<div class="certs">'+r.attachments.map((a,i)=>'<button class="cert" data-p="'+esc(a.storagePath)+'" title="'+esc(a.name)+'">📜 Certificate'+(r.attachments.length>1?' '+(i+1):'')+'</button>').join('')+'</div>':'';
+async function openCert(path){const w=window.open('','_blank');const {data,error}=await supa.storage.from('sachin-boccia-certificates').createSignedUrl(path,300);
+  if(error||!data){if(w)w.close();alert('Could not open the certificate.');return;} if(w)w.location=data.signedUrl;else location.href=data.signedUrl;}
+document.addEventListener('click',e=>{const b=e.target.closest('.cert');if(b)openCert(b.dataset.p);});
+const icon={gold:'🥇',silver:'🥈',bronze:'🥉'};
+const nice=s=>{const k=kind(s);return k==='gold'||k==='silver'||k==='bronze'?k[0].toUpperCase()+k.slice(1):String(s).trim();};
+let rows=[], filt='all';
+
+// decorative boccia balls
+[['r',90,'8%','22%'],['b',70,'84%','30%'],['w',40,'72%','70%'],['r',46,'16%','74%'],['b',30,'30%','14%'],['w',24,'62%','16%']].forEach(([c,s,l,t],i)=>{
+  const b=document.createElement('div');b.className='ball '+c;Object.assign(b.style,{width:s+'px',height:s+'px',left:l,top:t,animationDelay:(i*0.8)+'s'});$('balls').appendChild(b);});
+
+function count(lv){const c={gold:0,silver:0,bronze:0};rows.filter(r=>!lv||r.level===lv).forEach(r=>[r.individual_result,r.pair_result].forEach(v=>{const k=kind(v);if(c[k]!==undefined)c[k]++;}));return c;}
+function animate(el,to){let n=0;const step=Math.max(1,Math.ceil(to/30));const t=setInterval(()=>{n=Math.min(to,n+step);el.textContent=n;if(n>=to)clearInterval(t);},35);}
+function render(){
+  const all=count(),nat=count('National'),intl=count('International');
+  const total=all.gold+all.silver+all.bronze;
+  const played=rows.filter(r=>kind(r.individual_result)!=='up');
+  const countries=new Set(rows.filter(r=>r.level==='International'&&kind(r.individual_result)!=='up').map(r=>String(r.location||'').split(',').pop().trim()).filter(Boolean));
+  const st=[[total,'Total medals','National '+(nat.gold+nat.silver+nat.bronze)+' · International '+(intl.gold+intl.silver+intl.bronze),'var(--ink)'],
+    [all.gold,'Gold','National '+nat.gold+' · International '+intl.gold,'var(--gold)'],
+    [all.silver,'Silver','National '+nat.silver+' · International '+intl.silver,'var(--silver)'],
+    [all.bronze,'Bronze','National '+nat.bronze+' · International '+intl.bronze,'var(--bronze)'],
+    [countries.size,'Countries competed in',played.length+' championships played','var(--blue)']];
+  $('stats').innerHTML=st.map(s=>'<div class="stat"><div class="n" style="color:'+s[3]+'" data-n="'+s[0]+'">0</div><div class="l">'+s[1]+'</div><div class="s">'+s[2]+'</div></div>').join('');
+  $('stats').querySelectorAll('[data-n]').forEach(e=>animate(e,+e.dataset.n));
+  $('lead').textContent='National champion and international medallist in Boccia — '+total+' medals across '+played.length+' championships, representing India in '+countries.size+' countries since 2021.';
+
+  // international medal highlights
+  const hl=[];
+  rows.filter(r=>r.level==='International').forEach(r=>[['Individual BC3 Male',r.individual_result],['BC3 Pair Mixed',r.pair_result]].forEach(([cat,v])=>{const k=kind(v);if(icon[k])hl.push({r,cat,k});}));
+  const ord={gold:0,silver:1,bronze:2}; hl.sort((a,b)=>ord[a.k]-ord[b.k]||String(b.r.start_date).localeCompare(String(a.r.start_date)));
+  $('hl').innerHTML=hl.map(h=>'<div class="hcard '+h.k+'"><div class="m">'+icon[h.k]+'</div><h3>'+nice(h.k)+' · '+esc(h.cat)+'</h3><div class="where">'+esc(h.r.event_name)+'</div><div class="when">'+esc(h.r.location)+' · '+esc(String(h.r.start_date||'').slice(0,4))+'</div>'+certBtns(h.r)+'</div>').join('')||'<div class="where">No international medals recorded yet.</div>';
+
+  // national gold streak
+  const nats=rows.filter(r=>r.level==='National'&&kind(r.individual_result)==='gold').sort((a,b)=>String(a.start_date).localeCompare(String(b.start_date)));
+  $('streak').innerHTML=nats.map(r=>'<div class="yr"><div class="y">'+esc(String(r.start_date||'').slice(0,4))+'</div><div class="t">'+esc(r.event_name)+'</div><div class="p">🥇 Individual'+(icon[kind(r.pair_result)]?' · '+icon[kind(r.pair_result)]+' Pair':'')+'</div>'+certBtns(r)+'</div>').join('');
+  renderTl();
+  document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+}
+function renderTl(){
+  const list=rows.filter(r=>filt==='all'||r.level===filt);
+  $('tl').innerHTML=list.map(r=>{const k=kind(r.individual_result)==='up'?'up':['gold','silver','bronze'].find(m=>kind(r.individual_result)===m||kind(r.pair_result)===m)||'';
+    const tag=(lbl,v)=>{const kk=kind(v);if(!kk)return '';return '<span class="tag '+kk+'">'+(icon[kk]?icon[kk]+' ':'')+esc(nice(v))+' · '+lbl+'</span>';};
+    return '<div class="ti '+k+'"><h4><span class="lv">'+(r.level==='National'?'🏟️ National':'🌍 International')+'</span>'+esc(r.event_name)+'</h4>'+
+      '<div class="meta">'+esc(r.location)+' · '+esc(r.dated)+(r.ranking_position?' · Ranked #'+esc(r.ranking_position):'')+'</div>'+
+      '<div class="res">'+tag('Individual',r.individual_result)+tag('Pair',r.pair_result)+'</div>'+certBtns(r)+'</div>';}).join('');
+}
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)e.target.classList.add('in');}),{threshold:.08});
+document.querySelectorAll('#filters button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#filters button').forEach(x=>x.classList.remove('on'));b.classList.add('on');filt=b.dataset.f;renderTl();});
+supa.from('sachin_boccia_records').select('*').order('start_date',{ascending:false}).then(({data,error})=>{
+  if(error){$('lead').textContent='Could not load achievements right now.';return;} rows=data||[]; render();});
+</script>
+</body>
+</html>

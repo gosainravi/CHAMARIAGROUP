@@ -4,34 +4,223 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Boccia Sports Records – Sachin Chamaria</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
-  :root{--ink:#F2F3F8;--ink-soft:#9C9DB3;--surface:#17171D;--line:rgba(255,255,255,0.08);--accent:#4C7FFF;--accent-2:#8B5CF6;
+  :root{--ink:#F2F3F8;--ink-soft:#9C9DB3;--paper:#202027;--surface:#17171D;--line:rgba(255,255,255,0.08);--accent:#4C7FFF;--accent-2:#8B5CF6;
+    --gold:#F5C542;--silver:#C9CED8;--bronze:#D08A4E;--danger:#F0475A;
     --canvas:radial-gradient(circle at 12% 8%,#E9E4FF 0%,transparent 55%),radial-gradient(circle at 90% 15%,#E3EBFF 0%,transparent 50%),radial-gradient(circle at 50% 100%,#FCE7F3 0%,transparent 60%),linear-gradient(135deg,#EFEBFC 0%,#EAF0FE 45%,#FCEBF4 100%);
     --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;}
   *{box-sizing:border-box;} body{margin:0;min-height:100vh;background:var(--canvas);font-family:var(--sans);color:var(--ink);}
-  .wrap{max-width:1000px;margin:0 auto;padding:28px 20px 60px;}
+  .wrap{max-width:1250px;margin:0 auto;padding:28px 20px 60px;}
   .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap;}
   .topbar h1{margin:0;font-size:24px;font-weight:800;color:#1a1a2e;}
+  .topbar .sub{color:#55557a;font-size:13px;margin-top:4px;}
   .back{font-size:13px;color:#4C3FBF;text-decoration:none;font-weight:600;} .back:hover{text-decoration:underline;}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px;}
-  .card{display:flex;flex-direction:column;gap:10px;padding:26px;border-radius:22px;background:var(--surface);border:1px solid var(--line);color:var(--ink);text-decoration:none;box-shadow:0 30px 80px -20px rgba(30,20,60,0.35);transition:transform .15s;}
-  .card:hover{transform:translateY(-3px);border-color:var(--accent);}
-  .card .ic{font-size:34px;} .card h3{margin:4px 0 0;font-size:19px;} .card p{margin:0;color:var(--ink-soft);font-size:14px;line-height:1.5;}
-  .card .go{margin-top:auto;padding-top:14px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);}
-  .panel{padding:30px;border-radius:22px;background:var(--surface);border:1px solid var(--line);box-shadow:0 30px 80px -20px rgba(30,20,60,0.35);}
-  .panel p{color:var(--ink-soft);line-height:1.6;}
+  .shell{background:var(--surface);border-radius:24px;box-shadow:0 30px 80px -20px rgba(30,20,60,0.35);overflow:hidden;}
+  .tally{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;padding:20px;border-bottom:1px solid var(--line);}
+  .tile{background:var(--paper);border-radius:14px;padding:14px 16px;}
+  .tile .n{font-size:28px;font-weight:800;} .tile .l{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);margin-top:2px;}
+  .tile .split{font-size:12px;color:var(--ink-soft);margin-top:6px;}
+  .tabs{display:flex;gap:4px;padding:12px 16px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;}
+  .tab-btn{background:none;border:none;color:var(--ink-soft);font-size:14px;font-weight:600;padding:12px 18px;cursor:pointer;border-radius:10px 10px 0 0;}
+  .tab-btn.active{color:var(--ink);background:var(--paper);}
+  .bar{display:flex;gap:10px;padding:14px 16px;flex-wrap:wrap;align-items:center;}
+  .bar input{width:260px;max-width:60vw;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:13px;}
+  .sp{flex:1;}
+  .btn{padding:9px 16px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;}
+  .btn:hover{border-color:var(--accent);} .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));border-color:transparent;color:#fff;}
+  .btn-sm{padding:5px 10px;font-size:12px;} .btn-danger{color:var(--danger);}
+  .tbl{overflow-x:auto;} table{width:100%;border-collapse:collapse;font-size:13px;}
+  th{text-align:left;padding:11px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);background:var(--paper);white-space:nowrap;}
+  td{padding:11px 12px;border-top:1px solid var(--line);vertical-align:top;}
+  td.ev{min-width:260px;font-weight:600;} td.ev small{display:block;font-weight:400;color:var(--ink-soft);margin-top:3px;}
+  .medal{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--paper);color:var(--ink-soft);}
+  .medal.gold{background:rgba(245,197,66,.15);color:var(--gold);} .medal.silver{background:rgba(201,206,216,.14);color:var(--silver);}
+  .medal.bronze{background:rgba(208,138,78,.16);color:var(--bronze);} .medal.up{background:rgba(76,127,255,.15);color:#8FB0FF;}
+  .pill{display:inline-flex;margin:2px;padding:3px 9px;border-radius:20px;font-size:11.5px;font-weight:600;background:#123128;color:#34D399;border:none;cursor:pointer;}
+  .none{color:var(--ink-soft);font-size:12px;}
+  .overlay{position:fixed;inset:0;background:rgba(10,10,16,.72);display:none;align-items:center;justify-content:center;z-index:100;padding:20px;}
+  .overlay.open{display:flex;}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:20px;max-width:620px;width:100%;max-height:90vh;display:flex;flex-direction:column;}
+  .ph{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line);} .ph h3{margin:0;}
+  .pb{padding:18px 22px;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .pf{padding:14px 22px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end;}
+  .field{display:flex;flex-direction:column;gap:5px;} .field.full{grid-column:1/-1;}
+  .field label{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);font-weight:700;}
+  .field input,.field select,.field textarea{padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:13.5px;font-family:inherit;}
+  .x{background:none;border:none;color:var(--ink-soft);font-size:20px;cursor:pointer;}
+  .att{display:flex;align-items:center;gap:8px;font-size:13px;padding:6px 10px;background:var(--paper);border-radius:8px;margin-top:6px;}
+  .att span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .banner{margin:0 0 14px;padding:10px 14px;border-radius:12px;font-size:13px;display:none;} .banner.show{display:block;}
+  .banner.err{background:#341A22;color:#F0475A;}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--paper);border:1px solid var(--line);padding:12px 20px;border-radius:12px;font-size:13.5px;z-index:200;opacity:0;pointer-events:none;transition:opacity .2s;}
+  .toast.show{opacity:1;}
+  @media(max-width:640px){.pb{grid-template-columns:1fr;}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="topbar">
-    <h1>🏅 Boccia Sports Records</h1>
-    <a class="back" href="index.html">← Back to Sachin Chamaria Page</a>
+    <div><h1>🏅 Boccia Sports Records</h1><div class="sub">Sachin Chamaria · International athlete, BC3 category · 2021 onwards</div></div>
+    <span><a class="back" href="achievements.html" style="margin-right:16px">✨ Achievements showcase</a><a class="back" href="index.html">← Back to Sachin Chamaria Page</a></span>
   </div>
-  <div class="panel">
-    <h3 style="margin-top:0">Records coming soon</h3>
-    <p>This page will hold Sachin&#39;s Boccia tournament records with each certificate attached, searchable and downloadable. It will be set up from the Boccia records Excel file and the certificate files.</p>
+  <div class="banner" id="banner"></div>
+  <div class="shell">
+    <div class="tally" id="tally"></div>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="all">All Events</button>
+      <button class="tab-btn" data-tab="National">🏟️ National</button>
+      <button class="tab-btn" data-tab="International">🌍 International</button>
+    </div>
+    <div class="bar">
+      <input id="q" placeholder="Search event, place, year…" autocomplete="off">
+      <span class="sp"></span>
+      <button class="btn" id="exportBtn">⬇ Export to Excel</button>
+      <button class="btn btn-primary" id="addBtn">+ Add Event</button>
+    </div>
+    <div class="tbl"><table>
+      <thead><tr><th>#</th><th>Level</th><th>Event</th><th>Dated</th><th>Individual BC3 Male</th><th>BC3 Pair Mixed</th><th>Points / Rank</th><th>Certificates</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="9" class="none">Loading…</td></tr></tbody>
+    </table></div>
   </div>
 </div>
+
+<div class="overlay" id="ov"><div class="panel">
+  <div class="ph"><h3 id="fTitle">Add Event</h3><button class="x" id="fClose">✕</button></div>
+  <div class="pb">
+    <div class="field"><label>Level</label><select id="f_level"><option>National</option><option>International</option></select></div>
+    <div class="field"><label>Start date (for sorting)</label><input type="date" id="f_start"></div>
+    <div class="field full"><label>Event name</label><input id="f_event"></div>
+    <div class="field"><label>Championship</label><input id="f_champ"></div>
+    <div class="field"><label>Dated</label><input id="f_dated" placeholder="e.g. 16th July to 22 July 2024"></div>
+    <div class="field full"><label>Location</label><input id="f_loc"></div>
+    <div class="field"><label>Individual BC3 Male</label><input id="f_ind" list="results"></div>
+    <div class="field"><label>BC3 Pair Mixed</label><input id="f_pair" list="results"></div>
+    <div class="field"><label>Ranking points</label><input type="number" step="0.1" id="f_points"></div>
+    <div class="field"><label>Ranking position</label><input id="f_pos"></div>
+    <div class="field full"><label>Notes</label><textarea id="f_notes" rows="2"></textarea></div>
+    <div class="field full"><label>Certificates</label>
+      <div><input type="file" id="f_file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple style="display:none"><button class="btn btn-sm" id="f_pick">+ Add certificate(s)…</button></div>
+      <div id="f_atts"></div></div>
+  </div>
+  <div class="pf"><button class="btn btn-danger" id="fDel" style="margin-right:auto">Delete</button><button class="btn" id="fCancel">Cancel</button><button class="btn btn-primary" id="fSave">Save</button></div>
+</div></div>
+<datalist id="results"><option>Gold</option><option>Silver</option><option>Bronze</option><option>Participated</option><option>Upcoming</option><option>--</option></datalist>
+
+<div class="overlay" id="pwdOv"><div class="panel" style="max-width:380px">
+  <div class="ph"><h3>Confirm delete</h3></div>
+  <div class="pb" style="grid-template-columns:1fr"><div id="pwdMsg" class="none"></div><div class="field"><label>Password</label><input type="password" id="pwdIn"></div><div id="pwdErr" style="color:var(--danger);font-size:12px;display:none">Incorrect password — try again.</div></div>
+  <div class="pf"><button class="btn" id="pwdNo">Cancel</button><button class="btn btn-primary" id="pwdYes">Delete</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPA_URL='https://bnaoylezumflyvfdmsnm.supabase.co';
+const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJuYW95bGV6dW1mbHl2ZmRtc25tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU0OTk3NTIsImV4cCI6MjEwMTA3NTc1Mn0.MG8UmI7d7TrqWnwgAPp5dv3sEdTrNv5vuyV3lZDwYEI';
+// Same reason as medical.html: never inherit another app's signed-in session on this origin.
+const supa=window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+const TABLE='sachin_boccia_records', BUCKET='sachin-boccia-certificates';
+const DELETE_PASSWORD_HASH='8baf299d8d56fa54e03adc21cca7973e6b6b17c984e495ae437be32b995605e9';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let rows=[], tab='all', editing=null, curAtts=[], newFiles=[], removed=[];
+
+function toast(m,err){const t=$('toast');t.textContent=m;t.style.color=err?'var(--danger)':'';t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3200);}
+function medalOf(s){s=String(s||'').trim().toLowerCase();return s.startsWith('gold')?'gold':s.startsWith('silver')?'silver':s.startsWith('bronze')?'bronze':s.startsWith('upcoming')?'up':'';}
+function chip(s){s=String(s||'').trim();if(!s||/^-+$/.test(s))return '<span class="none">—</span>';const m=medalOf(s);
+  return '<span class="medal '+m+'">'+(m==='gold'?'🥇 ':m==='silver'?'🥈 ':m==='bronze'?'🥉 ':'')+esc(m&&m!=='up'?s.charAt(0).toUpperCase()+s.slice(1).toLowerCase():s)+'</span>';}
+
+async function load(){
+  const {data,error}=await supa.from(TABLE).select('*').order('start_date',{ascending:false,nullsFirst:true});
+  if(error){$('banner').className='banner show err';$('banner').textContent='⚠ Could not load records: '+error.message;$('rows').innerHTML='';return;}
+  rows=data||[]; render();
+}
+function tally(){
+  const c={National:{gold:0,silver:0,bronze:0},International:{gold:0,silver:0,bronze:0}};
+  rows.forEach(r=>[r.individual_result,r.pair_result].forEach(v=>{const m=medalOf(v);if(c[r.level]&&c[r.level][m]!==undefined)c[r.level][m]++;}));
+  const t=k=>c.National[k]+c.International[k], all=t('gold')+t('silver')+t('bronze');
+  const played=rows.filter(r=>medalOf(r.individual_result)!=='up').length;
+  const tile=(n,l,split,col)=>'<div class="tile"><div class="n" style="color:'+(col||'var(--ink)')+'">'+n+'</div><div class="l">'+l+'</div>'+(split?'<div class="split">'+split+'</div>':'')+'</div>';
+  $('tally').innerHTML=tile(all,'Total medals','National '+(c.National.gold+c.National.silver+c.National.bronze)+' · International '+(c.International.gold+c.International.silver+c.International.bronze))+
+    tile(t('gold'),'🥇 Gold','National '+c.National.gold+' · Intl '+c.International.gold,'var(--gold)')+
+    tile(t('silver'),'🥈 Silver','National '+c.National.silver+' · Intl '+c.International.silver,'var(--silver)')+
+    tile(t('bronze'),'🥉 Bronze','National '+c.National.bronze+' · Intl '+c.International.bronze,'var(--bronze)')+
+    tile(played,'Events played',rows.filter(r=>r.level==='International'&&medalOf(r.individual_result)!=='up').length+' international');
+}
+function render(){
+  tally();
+  const q=$('q').value.trim().toLowerCase();
+  const list=rows.filter(r=>(tab==='all'||r.level===tab)&&(!q||[r.event_name,r.championship,r.location,r.dated,r.individual_result,r.pair_result,r.notes].join(' ').toLowerCase().includes(q)));
+  if(!list.length){$('rows').innerHTML='<tr><td colspan="9" class="none">No events found.</td></tr>';return;}
+  $('rows').innerHTML=list.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+(r.level==='National'?'🏟️ National':'🌍 International')+'</td>'+
+    '<td class="ev">'+esc(r.event_name)+'<small>'+esc([r.championship!==r.event_name?r.championship:'',r.location].filter(Boolean).join(' · '))+'</small>'+(r.notes?'<small>📝 '+esc(r.notes)+'</small>':'')+'</td>'+
+    '<td style="white-space:nowrap">'+esc(r.dated)+'</td><td>'+chip(r.individual_result)+'</td><td>'+chip(r.pair_result)+'</td>'+
+    '<td>'+(r.points!=null||r.ranking_position?esc((r.points!=null?r.points+' pts':'')+(r.ranking_position?' · #'+r.ranking_position:'')):'<span class="none">—</span>')+'</td>'+
+    '<td>'+((r.attachments||[]).length?r.attachments.map(a=>'<button class="pill" data-p="'+esc(a.storagePath)+'" title="'+esc(a.name)+'">📎 '+esc(a.name.length>22?a.name.slice(0,20)+'…':a.name)+'</button>').join(''):'<span class="none">None yet</span>')+'</td>'+
+    '<td><button class="btn btn-sm" data-e="'+r.id+'">Edit</button></td></tr>').join('');
+  $('rows').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>openFile(b.dataset.p));
+  $('rows').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>openForm(rows.find(r=>r.id===b.dataset.e)));
+}
+async function openFile(path){
+  const w=window.open('','_blank');
+  const {data,error}=await supa.storage.from(BUCKET).createSignedUrl(path,300);
+  if(error||!data){if(w)w.close();toast('Could not open file',true);return;}
+  if(w)w.location=data.signedUrl;else location.href=data.signedUrl;
+}
+function renderAtts(){
+  $('f_atts').innerHTML=curAtts.map((a,i)=>'<div class="att"><span>📎 '+esc(a.name)+'</span><button class="btn btn-sm" data-v="'+i+'">View</button><button class="btn btn-sm btn-danger" data-r="'+i+'">✕</button></div>').join('')+
+    newFiles.map((f,i)=>'<div class="att"><span>⬆ '+esc(f.name)+' (new)</span><button class="btn btn-sm btn-danger" data-n="'+i+'">✕</button></div>').join('');
+  $('f_atts').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>openFile(curAtts[b.dataset.v].storagePath));
+  $('f_atts').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{removed.push(curAtts.splice(b.dataset.r,1)[0].storagePath);renderAtts();});
+  $('f_atts').querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{newFiles.splice(b.dataset.n,1);renderAtts();});
+}
+const F=[['f_level','level'],['f_start','start_date'],['f_event','event_name'],['f_champ','championship'],['f_dated','dated'],['f_loc','location'],['f_ind','individual_result'],['f_pair','pair_result'],['f_points','points'],['f_pos','ranking_position'],['f_notes','notes']];
+function openForm(r){
+  editing=r||null; curAtts=r?(r.attachments||[]).slice():[]; newFiles=[]; removed=[];
+  F.forEach(([id,k])=>$(id).value=r?(r[k]??''):(id==='f_level'?(tab==='International'?'International':'National'):''));
+  $('fTitle').textContent=r?'Edit Event':'Add Event'; $('fDel').style.display=r?'':'none'; renderAtts(); $('ov').classList.add('open');
+}
+async function save(){
+  const d={}; F.forEach(([id,k])=>{const v=$(id).value.trim();d[k]=v===''?null:v;});
+  if(!d.event_name){toast('Event name is required',true);return;}
+  d.points=d.points==null?null:Number(d.points);
+  $('fSave').disabled=true;
+  try{
+    const id=editing?editing.id:crypto.randomUUID();
+    for(const p of removed) await supa.storage.from(BUCKET).remove([p]);
+    for(const f of newFiles){
+      const path=id+'/'+Date.now()+'_'+f.name.replace(/[^\w.\-]+/g,'_');
+      const {error}=await supa.storage.from(BUCKET).upload(path,f,{upsert:true}); if(error) throw error;
+      curAtts.push({name:f.name,storagePath:path});
+    }
+    d.attachments=curAtts;
+    const res=editing?await supa.from(TABLE).update(d).eq('id',id):await supa.from(TABLE).insert({...d,id});
+    if(res.error) throw res.error;
+    $('ov').classList.remove('open'); toast('Saved'); await load();
+  }catch(e){toast('Save failed: '+(e.message||e),true);}
+  $('fSave').disabled=false;
+}
+function askPwd(msg){return new Promise(res=>{$('pwdMsg').textContent=msg;$('pwdIn').value='';$('pwdErr').style.display='none';$('pwdOv').classList.add('open');setTimeout(()=>$('pwdIn').focus(),60);
+  const done=v=>{$('pwdOv').classList.remove('open');$('pwdYes').onclick=$('pwdNo').onclick=$('pwdIn').onkeydown=null;res(v);};
+  const ok=async()=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode($('pwdIn').value));
+    if(Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('')===DELETE_PASSWORD_HASH)done(true);else{$('pwdErr').style.display='';$('pwdIn').value='';}};
+  $('pwdYes').onclick=ok;$('pwdNo').onclick=()=>done(false);$('pwdIn').onkeydown=e=>{if(e.key==='Enter')ok();if(e.key==='Escape')done(false);};});}
+async function del(){
+  if(!editing||!await askPwd('Delete "'+editing.event_name+'" and its certificates?'))return;
+  const paths=(editing.attachments||[]).map(a=>a.storagePath); if(paths.length) await supa.storage.from(BUCKET).remove(paths);
+  const {error}=await supa.from(TABLE).delete().eq('id',editing.id); if(error){toast('Delete failed: '+error.message,true);return;}
+  $('ov').classList.remove('open'); toast('Deleted'); load();
+}
+function exportXlsx(){
+  const data=rows.map((r,i)=>({'Sl. No':i+1,Level:r.level,Event:r.event_name,Championship:r.championship,Location:r.location,Dated:r.dated,'Individual BC3 Male':r.individual_result,'BC3 Pair Mixed':r.pair_result,Points:r.points,Position:r.ranking_position,Notes:r.notes,Certificates:(r.attachments||[]).map(a=>a.name).join(', ')}));
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),'Boccia Records'); XLSX.writeFile(wb,'Sachin Boccia Records.xlsx');
+}
+document.querySelectorAll('.tab-btn').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));b.classList.add('active');tab=b.dataset.tab;render();});
+$('q').oninput=render; $('addBtn').onclick=()=>openForm(null); $('exportBtn').onclick=exportXlsx;
+$('fClose').onclick=$('fCancel').onclick=()=>$('ov').classList.remove('open'); $('fSave').onclick=save; $('fDel').onclick=del;
+$('f_pick').onclick=()=>$('f_file').click(); $('f_file').onchange=e=>{newFiles.push(...e.target.files);e.target.value='';renderAtts();};
+load();
+</script>
 </body>
 </html>
