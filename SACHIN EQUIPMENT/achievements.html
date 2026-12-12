@@ -110,13 +110,20 @@
   .lcard .dates span{color:var(--soft);font-size:11px;letter-spacing:.1em;text-transform:uppercase;}
   .st{align-self:flex-start;margin-top:6px;padding:5px 12px;border-radius:20px;font-size:12px;font-weight:700;}
   .st.ok{background:rgba(46,189,107,.14);color:#5FE39A;} .st.soon{background:rgba(245,197,66,.16);color:var(--gold);} .st.exp{background:rgba(240,71,90,.16);color:#F0475A;}
+  .apg{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;}
+  .acard{position:relative;overflow:hidden;border-radius:24px;padding:28px;background:linear-gradient(150deg,rgba(91,140,255,.16),rgba(255,153,51,.10) 60%,rgba(46,189,107,.10));border:1px solid rgba(91,140,255,.3);}
+  .acard .yr{all:unset;font-family:var(--serif);font-size:44px;font-weight:700;color:var(--ink);display:block;}
+  .acard .city{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#9DB8FF;margin-top:2px;}
+  .acard h3{margin:14px 0 6px;font-size:19px;} .acard .res{color:var(--soft);font-size:14px;}
+  .acard .num{position:absolute;right:20px;top:14px;font-family:var(--serif);font-size:90px;font-weight:700;opacity:.08;}
+  .apg-tag{display:inline-block;margin-bottom:22px;padding:8px 16px;border-radius:30px;background:rgba(91,140,255,.14);color:#9DB8FF;font-weight:700;font-size:13px;}
   .reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease;} .reveal.in{opacity:1;transform:none;}
   @media(max-width:620px){.ti{grid-template-columns:1fr}.ti .res{grid-row:auto;grid-column:1;justify-content:flex-start}.nav .links{display:none}}
   @media print{.nav,.balls{display:none}.hero{min-height:auto}.reveal{opacity:1;transform:none}}
 </style>
 </head>
 <body>
-<div class="nav"><a href="index.html">← Sachin Chamaria Page</a><div class="links"><a href="#highlights">Highlights</a><a href="#national">National</a><a href="#journey">Journey</a><a href="#gallery">Gallery</a><a href="#licences">Licences</a></div></div>
+<div class="nav"><a href="index.html">← Sachin Chamaria Page</a><div class="links"><a href="#highlights">Highlights</a><a href="#asian">Asian Para Games</a><a href="#national">National</a><a href="#journey">Journey</a><a href="#gallery">Gallery</a><a href="#licences">Licences</a></div></div>
 
 <header class="hero split">
   <div class="heroimg" id="heroimg"></div>
@@ -138,6 +145,13 @@
   <div class="kicker">On the world stage</div>
   <div class="sh"><h2>International medals</h2><p>Podium finishes at World Boccia Challengers, competing against the best BC3 athletes in the world.</p></div>
   <div class="hl" id="hl"></div>
+</section>
+
+<section id="asian" class="reveal">
+  <div class="kicker">Asia's biggest para-sport stage</div>
+  <div class="sh"><h2>Asian Para Games</h2><p>Selected for Team India at the Asian Para Games, twice.</p></div>
+  <div class="apg-tag" id="apgTag"></div>
+  <div class="apg" id="apg"></div>
 </section>
 
 <section id="national" class="reveal">
@@ -174,7 +188,7 @@ const supa=window.supabase.createClient('https://bnaoylezumflyvfdmsnm.supabase.c
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const kind=s=>{s=String(s||'').trim().toLowerCase();return s.startsWith('gold')?'gold':s.startsWith('silver')?'silver':s.startsWith('bronze')?'bronze':s.startsWith('upcoming')?'up':s&&!/^-+$/.test(s)?'other':'';};
-const certBtns=r=>(r.attachments||[]).length?'<div class="certs">'+r.attachments.map((a,i)=>'<button class="cert" data-p="'+esc(a.storagePath)+'" title="'+esc(a.name)+'">📜 Certificate'+(r.attachments.length>1?' '+(i+1):'')+'</button>').join('')+'</div>':'';
+const certBtns=r=>(r.attachments||[]).length?'<div class="certs">'+r.attachments.map((a,i)=>'<button class="cert" data-p="'+esc(a.storagePath)+'" title="'+esc(a.name)+'">'+(/accreditation/i.test(a.name)?'🪪 Accreditation Card':/letter/i.test(a.name)?'✉️ Federation Letter':'📜 Certificate'+(r.attachments.filter(x=>!/accreditation|letter/i.test(x.name)).length>1?' '+(i+1):''))+'</button>').join('')+'</div>':'';
 async function openCert(path){const w=window.open('','_blank');const {data,error}=await supa.storage.from('sachin-boccia-certificates').createSignedUrl(path,300);
   if(error||!data){if(w)w.close();alert('Could not open the certificate.');return;} if(w)w.location=data.signedUrl;else location.href=data.signedUrl;}
 document.addEventListener('click',e=>{const b=e.target.closest('.cert');if(b)openCert(b.dataset.p);});
@@ -211,6 +225,12 @@ function render(){
   // national gold streak
   const nats=rows.filter(r=>r.level==='National'&&!/state/i.test(r.championship||'')&&kind(r.individual_result)==='gold').sort((a,b)=>String(a.start_date).localeCompare(String(b.start_date)));
   $('streak').innerHTML=nats.map(r=>'<div class="yr"><div class="y">'+esc(String(r.start_date||'').slice(0,4))+'</div><div class="t">'+esc(r.event_name)+'</div><div class="p">🥇 Individual'+(icon[kind(r.pair_result)]?' · '+icon[kind(r.pair_result)]+' Pair':'')+'</div>'+certBtns(r)+'</div>').join('');
+  const apg=rows.filter(r=>/asian para games/i.test(r.event_name)&&kind(r.individual_result)!=='up').sort((a,b)=>String(a.start_date).localeCompare(String(b.start_date)));
+  $('apgTag').textContent='🏅 '+apg.length+'× Asian Para Games participant';
+  $('apg').innerHTML=apg.map((r,i)=>{const yr=(r.event_name.match(/20\d\d/)||[String(r.start_date).slice(0,4)])[0];
+    return '<div class="acard"><div class="num">'+(i+1)+'</div><span class="yr">'+esc(yr)+'</span><div class="city">'+esc(r.location)+'</div><h3>'+esc(r.event_name)+'</h3>'+
+    '<div class="res">BC3 Men\'s Individual · '+esc(nice(r.individual_result))+(r.pair_result&&!/^-+$/.test(r.pair_result.trim())?' · Pair: '+esc(nice(r.pair_result)):'')+'<br>'+esc(r.dated)+'</div>'+certBtns(r)+'</div>';}).join('');
+  if(!apg.length) $('asian').style.display='none';
   renderTl();
   document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
 }
