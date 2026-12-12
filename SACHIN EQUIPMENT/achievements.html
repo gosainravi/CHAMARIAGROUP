@@ -114,6 +114,8 @@
   .acard{position:relative;overflow:hidden;border-radius:24px;padding:28px;background:linear-gradient(150deg,rgba(91,140,255,.16),rgba(255,153,51,.10) 60%,rgba(46,189,107,.10));border:1px solid rgba(91,140,255,.3);}
   .acard .yr{all:unset;font-family:var(--serif);font-size:44px;font-weight:700;color:var(--ink);display:block;}
   .acard .city{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#9DB8FF;margin-top:2px;}
+  .acard:has(.alogo) h3,.acard:has(.alogo) .city{padding-right:96px;}
+  .acard .alogo{position:absolute;right:18px;top:18px;width:84px;background:#fff;border-radius:14px;padding:6px;}
   .acard h3{margin:14px 0 6px;font-size:19px;} .acard .res{color:var(--soft);font-size:14px;}
   .acard .num{position:absolute;right:20px;top:14px;font-family:var(--serif);font-size:90px;font-weight:700;opacity:.08;}
   .apg-tag{display:inline-block;margin-bottom:22px;padding:8px 16px;border-radius:30px;background:rgba(91,140,255,.14);color:#9DB8FF;font-weight:700;font-size:13px;}
@@ -292,7 +294,7 @@ function render(){
   const apg=rows.filter(r=>/asian para games/i.test(r.event_name)&&kind(r.individual_result)!=='up').sort((a,b)=>String(a.start_date).localeCompare(String(b.start_date)));
   $('apgTag').textContent='🏅 '+apg.length+'× Asian Para Games participant';
   $('apg').innerHTML=apg.map((r,i)=>{const yr=(r.event_name.match(/20\d\d/)||[String(r.start_date).slice(0,4)])[0];
-    return '<div class="acard"><div class="num">'+(i+1)+'</div><span class="yr">'+esc(yr)+'</span><div class="city">'+esc(r.location)+'</div><h3>'+esc(r.event_name)+'</h3>'+
+    return '<div class="acard">'+(/nagoya/i.test(r.event_name)?'<img class="alogo" src="nagoya2026-logo.png" alt="Aichi-Nagoya 2026 Asian Para Games">':'<div class="num">'+(i+1)+'</div>')+'<span class="yr">'+esc(yr)+'</span><div class="city">'+esc(r.location)+'</div><h3>'+esc(r.event_name)+'</h3>'+
     '<div class="res">BC3 Men\'s Individual · '+esc(nice(r.individual_result))+(r.pair_result&&!/^-+$/.test(r.pair_result.trim())?' · Pair: '+esc(nice(r.pair_result)):'')+'<br>'+esc(r.dated)+'</div>'+certBtns(r)+'</div>';}).join('');
   if(!apg.length) $('asian').style.display='none';
   const wcs=rows.filter(r=>/world boccia championships/i.test(r.event_name)&&!/regional/i.test(r.event_name)&&kind(r.individual_result)!=='up');
