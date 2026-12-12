@@ -15,8 +15,8 @@
   a{color:inherit;}
   .nav{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;justify-content:space-between;align-items:center;padding:16px 28px;
     background:linear-gradient(to bottom,rgba(11,11,18,.9),transparent);font-size:13px;}
-  .nav a{text-decoration:none;color:var(--soft);font-weight:600;} .nav a:hover{color:var(--ink);}
-  .nav .links{display:flex;gap:22px;}
+  .nav a{text-decoration:none;color:#C9C9DA;font-weight:600;font-size:16px;} .nav a:hover{color:var(--ink);}
+  .nav .links{display:flex;gap:26px;}
   /* hero */
   .hero{position:relative;min-height:92vh;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;padding:110px 24px 70px;}
   .hero::before{content:"";position:absolute;inset:-20%;background:
@@ -242,14 +242,14 @@ const wbTag=r=>{const m=String(r.event_name+' '+(r.championship||'')).match(/Wor
 // World Boccia BC3 Men Individual, year-end (31 Dec) ranking, from worldboccia.com / worldboccia.io
 const WORLD_RANK={2021:50,2022:41,2023:61,2024:22,2025:20,2026:22};
 const WR_PDF={
-  2021:'https://www.worldboccia.com/wp-content/uploads/2022/07/Rankings-_-31_12_2021_BMS_V.01_06_2022.pdf',
-  2022:'https://www.worldboccia.com/wp-content/uploads/2023/04/Rankings-_-31_12_2022_BMS-compressed.pdf',
-  2023:'https://www.worldboccia.com/wp-content/uploads/2024/05/Rankings-_-Boccia-Management-System_31stDec2023-compressed1.pdf',
+  2021:'rankings/World-Boccia-Ranking-2021-BC3-Men.pdf',
+  2022:'rankings/World-Boccia-Ranking-2022-BC3-Men.pdf',
+  2023:'rankings/World-Boccia-Ranking-2023-BC3-Men.pdf',
   2024:'https://bisfedcom.sharepoint.com/:b:/g/EXfxzTzaR0ZBjC85Mec3dP0Bkk8EbNenHII0DXXZS8L6ow?e=jnoJP3',
-  2025:'https://www.worldboccia.com/wp-content/uploads/2026/03/2025_Final-Rankings.pdf',
-  2026:'https://worldboccia.io/rankings'};
+  2025:'rankings/World-Boccia-Ranking-2025-BC3-Men.pdf',
+  2026:'rankings/World-Boccia-Ranking-2026-BC3-Men.pdf'};
 function renderRanks(){
-  const yrs=o=>Object.keys(o).sort().map(y=>WR_PDF[y]?'<a class="yr ylink" href="'+WR_PDF[y]+'" target="_blank" rel="noopener" title="Open World Boccia '+y+' ranking"><b>#'+o[y]+'</b><span>'+y+' 📄</span></a>':'<div class="yr"><b>#'+o[y]+'</b><span>'+y+'</span></div>').join('');
+  const yrs=o=>Object.keys(o).sort().map(y=>WR_PDF[y]?'<a class="yr ylink" href="'+WR_PDF[y]+'"'+(WR_PDF[y].startsWith('rankings/')?' download':'')+' target="_blank" rel="noopener" title="Open World Boccia '+y+' ranking"><b>#'+o[y]+'</b><span>'+y+' 📄</span></a>':'<div class="yr"><b>#'+o[y]+'</b><span>'+y+'</span></div>').join('');
   const w=Object.keys(WORLD_RANK);
   if(!w.length){document.getElementById('wrBox').style.display='none';return;}
   const by=w.sort().pop(), best=WORLD_RANK[by];
