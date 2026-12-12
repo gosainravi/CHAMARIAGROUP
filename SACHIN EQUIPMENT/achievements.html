@@ -103,13 +103,20 @@
   .brand{display:inline-flex;align-items:center;gap:10px;margin-bottom:18px;}
   .brand img{width:54px;height:54px;filter:drop-shadow(0 6px 18px rgba(245,197,66,.35));}
   .brand span{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);font-weight:700;line-height:1.4;}
+  .lic{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;}
+  .lcard{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:6px;}
+  .lcard h4{margin:0;font-size:17px;} .lcard .t{color:var(--soft);font-size:13.5px;line-height:1.5;}
+  .lcard .dates{display:flex;gap:18px;margin-top:8px;font-size:13px;} .lcard .dates b{display:block;font-size:15px;color:var(--ink);}
+  .lcard .dates span{color:var(--soft);font-size:11px;letter-spacing:.1em;text-transform:uppercase;}
+  .st{align-self:flex-start;margin-top:6px;padding:5px 12px;border-radius:20px;font-size:12px;font-weight:700;}
+  .st.ok{background:rgba(46,189,107,.14);color:#5FE39A;} .st.soon{background:rgba(245,197,66,.16);color:var(--gold);} .st.exp{background:rgba(240,71,90,.16);color:#F0475A;}
   .reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease;} .reveal.in{opacity:1;transform:none;}
   @media(max-width:620px){.ti{grid-template-columns:1fr}.ti .res{grid-row:auto;grid-column:1;justify-content:flex-start}.nav .links{display:none}}
   @media print{.nav,.balls{display:none}.hero{min-height:auto}.reveal{opacity:1;transform:none}}
 </style>
 </head>
 <body>
-<div class="nav"><a href="index.html">← Sachin Chamaria Page</a><div class="links"><a href="#highlights">Highlights</a><a href="#national">National</a><a href="#journey">Journey</a><a href="#gallery">Gallery</a><a href="boccia.html">Records &amp; Certificates</a></div></div>
+<div class="nav"><a href="index.html">← Sachin Chamaria Page</a><div class="links"><a href="#highlights">Highlights</a><a href="#national">National</a><a href="#journey">Journey</a><a href="#gallery">Gallery</a><a href="#licences">Licences</a></div></div>
 
 <header class="hero split">
   <div class="heroimg" id="heroimg"></div>
@@ -153,7 +160,13 @@
 
 <div class="lb" id="lb"><button class="c" id="lbc">✕</button><button class="p" id="lbp">‹</button><img id="lbimg" alt=""><div class="cap" id="lbcap"></div><button class="n" id="lbn">›</button></div>
 
-<footer>Boccia achievements of Sachin Chamaria · BC3 category · Data from the live records register</footer>
+<section id="licences" class="reveal">
+  <div class="kicker">Compliance</div>
+  <div class="sh"><h2>Licences</h2><p>Anti-doping and other certificates with their expiry dates. Renew before the badge turns red.</p></div>
+  <div class="lic" id="lic"></div>
+</section>
+
+<footer>Boccia achievements of Sachin Chamaria · BC3 category · Data from the live records register · <a href="boccia.html" style="color:var(--soft)">Edit records</a></footer>
 
 <script>
 const supa=window.supabase.createClient('https://bnaoylezumflyvfdmsnm.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJuYW95bGV6dW1mbHl2ZmRtc25tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU0OTk3NTIsImV4cCI6MjEwMTA3NTc1Mn0.MG8UmI7d7TrqWnwgAPp5dv3sEdTrNv5vuyV3lZDwYEI',
@@ -233,6 +246,19 @@ $('lbc').onclick=()=>$('lb').classList.remove('open'); $('lbp').onclick=()=>show
 $('lb').onclick=e=>{if(e.target.id==='lb')$('lb').classList.remove('open');};
 document.addEventListener('keydown',e=>{if(!$('lb').classList.contains('open'))return;if(e.key==='Escape')$('lb').classList.remove('open');if(e.key==='ArrowLeft')show(cur-1);if(e.key==='ArrowRight')show(cur+1);});
 loadPhotos();
+
+// ---- licences with expiry ----
+const fmtD=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'—';
+function stat(exp){if(!exp)return '';const days=Math.round((new Date(exp+'T00:00:00')-new Date(new Date().toDateString()))/864e5);
+  if(days<0)return '<span class="st exp">Expired '+(-days)+' days ago — renew</span>';
+  if(days<=60)return '<span class="st soon">Expires in '+days+' days</span>';
+  return '<span class="st ok">Valid · '+(days>=365?(days/365).toFixed(1)+' yrs':days+' days')+' left</span>';}
+supa.from('sachin_boccia_documents').select('*').order('expiry_date',{ascending:true}).then(({data,error})=>{
+  if(error||!data||!data.length){$('licences').style.display='none';return;}
+  $('lic').innerHTML=data.map(d=>'<div class="lcard"><h4>'+esc(d.holder)+'</h4><div class="t">'+esc(d.title)+'<br>'+esc(d.issued_by||'')+'</div>'+
+    '<div class="dates"><div><span>Issued</span><b>'+fmtD(d.issue_date)+'</b></div><div><span>Expires</span><b>'+fmtD(d.expiry_date)+'</b></div></div>'+stat(d.expiry_date)+certBtns(d)+'</div>').join('');
+  io.observe($('licences'));
+});
 </script>
 </body>
 </html>
