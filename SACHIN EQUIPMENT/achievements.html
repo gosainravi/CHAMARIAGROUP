@@ -164,10 +164,12 @@
 
 <section id="ranking" class="reveal">
   <div class="kicker">Rankings</div>
-  <div class="sh"><h2>India No. 1 · World No. 22</h2><p>Year-wise BC3 Men's Individual ranking.</p></div>
+  <div class="sh"><h2>National No. 1 · World No. 22</h2><p>Year-wise BC3 Men's Individual ranking.</p></div>
   <div class="rank">
-    <div class="rbox in"><h3>India ranking · BC3</h3><div class="big">No. 1</div><div style="color:var(--soft);font-size:16px">Ranked from 2021 till date</div></div>
-    <div class="rbox wr" id="wrBox"><h3>World Boccia ranking · BC3</h3><div class="big" id="wrBest">–</div><div style="color:var(--soft)" id="wrSub"></div><div class="yrs" id="wrYrs"></div></div>
+    <div class="rbox in"><h3>National Ranking · BC3</h3><div class="big">No. 1</div><div style="color:var(--soft);font-size:16px">Ranked from 2021 till date</div><div class="yrs" style="flex-direction:column;gap:8px">
+      <div class="yr" style="text-align:left;padding:10px 14px"><b style="font-size:17px">🥇 6-time National Gold Medallist</b></div>
+      <div class="yr" style="text-align:left;padding:10px 14px"><b style="font-size:17px">🏆 1-time National Champion</b><span>Boccia Federation Cup · Purple Fest, Goa 2025</span></div></div></div>
+    <div class="rbox wr" id="wrBox"><h3>World Boccia ranking · BC3</h3><div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><div><div class="big" id="wrBest">–</div><div style="color:var(--soft)" id="wrSub"></div></div><svg id="wrChart" viewBox="0 0 300 130" style="flex:1;min-width:220px;max-width:340px;height:auto"></svg></div><div class="yrs" id="wrYrs"></div></div>
   </div>
 </section>
 
@@ -232,7 +234,7 @@ const wbTag=r=>{const m=String(r.event_name+' '+(r.championship||'')).match(/Wor
   return m?'<span class="wb"><i></i>World Boccia <small>'+esc(m[1].replace(/Asia.*Regional Championships/i,'Regional Championships'))+'</small></span>':'';};
 // World Boccia: fill in the year-end world ranking for each year, e.g. 2024: 12
 // World Boccia BC3 Men Individual, year-end (31 Dec) ranking, from worldboccia.com / worldboccia.io
-const WORLD_RANK={2021:50,2022:41,2023:61,2026:22};
+const WORLD_RANK={2021:50,2022:41,2023:61,2024:22,2025:20,2026:22};
 function renderRanks(){
   const yrs=o=>Object.keys(o).sort().map(y=>'<div class="yr"><b>#'+o[y]+'</b><span>'+y+'</span></div>').join('');
   const w=Object.keys(WORLD_RANK);
@@ -241,6 +243,15 @@ function renderRanks(){
   document.getElementById('wrBest').textContent='#'+best;
   document.getElementById('wrSub').textContent='Current world ranking, BC3 Men ('+by+')';
   document.getElementById('wrYrs').innerHTML=yrs(WORLD_RANK);
+  const ys=Object.keys(WORLD_RANK).sort(), v=ys.map(y=>WORLD_RANK[y]), mx=Math.max(...v)+5, mn=Math.max(1,Math.min(...v)-5);
+  const X=i=>20+i*(260/(ys.length-1||1)), Y=r=>14+(r-mn)/(mx-mn)*86;
+  const pts=ys.map((y,i)=>X(i)+','+Y(v[i])).join(' ');
+  document.getElementById('wrChart').innerHTML=
+    '<defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5B8CFF" stop-opacity=".45"/><stop offset="1" stop-color="#5B8CFF" stop-opacity="0"/></linearGradient></defs>'+
+    '<text x="0" y="12" fill="#A3A3B8" font-size="9">better ↑</text>'+
+    '<polygon points="'+X(0)+',100 '+pts+' '+X(ys.length-1)+',100" fill="url(#wg)"/>'+
+    '<polyline points="'+pts+'" fill="none" stroke="#9DB8FF" stroke-width="2.5" stroke-linejoin="round"/>'+
+    ys.map((y,i)=>'<circle cx="'+X(i)+'" cy="'+Y(v[i])+'" r="4" fill="'+(i==ys.length-1?'#F5C542':'#9DB8FF')+'"/><text x="'+X(i)+'" y="'+(Y(v[i])-8)+'" fill="#F4F4F8" font-size="10" font-weight="700" text-anchor="middle">#'+v[i]+'</text><text x="'+X(i)+'" y="122" fill="#A3A3B8" font-size="9.5" text-anchor="middle">'+y+'</text>').join('');
 }
 renderRanks();
 const icon={gold:'🥇',silver:'🥈',bronze:'🥉'};
