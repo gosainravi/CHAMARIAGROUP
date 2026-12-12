@@ -19,17 +19,23 @@ const daysBetween = (a, b) => { const out = []; for (let d = new Date(a + "T12:0
 Object.assign(API, {
   quota(emp, t) { const v = emp[t + "Q"]; return v === "" || v == null ? LEAVE_TYPES.find(x => x[0] === t)[2] : +v; },
   leaveUsed(empId, t, cyc) { return API.db.leaves.filter(l => l.empId === empId && l.type === t && lvActive(l) && l.from >= cyc.from && l.from <= cyc.to).reduce((s, l) => s + l.days, 0); },
-  applyLeave({ type, from, to, reason }) {
+  applyLeave({ type, from, to, reason, half }) {
     const me = API.me(); if (!me) throw new Error("Sign in first.");
+    half = half === "1" || half === "2" ? half : "";
+    if (half) to = from;
     if (!from || !to || to < from) throw new Error("Choose a valid from and to date.");
-    // leave is applied in the system before the leave day (no back-dated leave from the app) – 10 Dec 2026
-    if (from <= dayKey(Date.now())) throw new Error("Leave must be applied before the leave day. For a past or today's date, ask Admin.");
-    const sp = leaveSpan(me, from, to); from = sp.from; to = sp.to; const days = sp.days;
+    // leave is applied in the system before the leave day (no back-dated leave from the app) – 10 Dec 2026;
+    // second-half leave may also be applied on the same day, before the middle of the shift – 12 Dec 2026
+    const today = dayKey(Date.now());
+    if (half === "2" && from === today) { const sh = typeof shiftFor === "function" ? shiftFor(me, from) : null; if (!sh || sh === "OFF" || minOf(Date.now()) >= toMin(shiftMid(sh))) throw new Error(`Second-half leave for today must be applied before ${sh && sh !== "OFF" ? shiftMid(sh) : "the middle of the shift"}. Ask Admin.`); }
+    else if (from <= today) throw new Error("Leave must be applied before the leave day. For a past or today's date, ask Admin.");
+    let days; if (half) { const s1 = halfLeaveDay(me, from); days = s1.days; } else { const sp = leaveSpan(me, from, to); from = sp.from; to = sp.to; days = sp.days; var spNote = sp.note; }
+    const sp = { note: spNote || "" };
     const cyc = cycleOf(from), left = API.quota(me, type) - API.leaveUsed(me.id, type, cyc);
     if (days > left) throw new Error(`Only ${left} day(s) of this leave left.`);
     if (API.db.leaves.some(l => l.empId === me.id && lvActive(l) && !(to < l.from || from > l.to))) throw new Error("You already have leave on these dates.");
-    API.db.leaves.push({ id: uid(), empId: me.id, type, from, to, days, reason: String(reason || "").slice(0, 300) + (sp.note || ""), status: "Pending", ts: Date.now(), mgr: me.manager || "" });
-    LocalServer.notify("LEAVE", me.id, `${me.name} applied for ${days} day(s) ${type} from ${from}`); LocalServer.save();
+    API.db.leaves.push({ id: uid(), empId: me.id, type, from, to, days, ...(half ? { half } : {}), reason: String(reason || "").slice(0, 300) + (sp.note || ""), status: "Pending", ts: Date.now(), mgr: me.manager || "" });
+    LocalServer.notify("LEAVE", me.id, `${me.name} applied for ${days} day(s) ${type} from ${from}${half ? " (" + lvHalfName(half) + ")" : ""}`); LocalServer.save();
   },
   setLeave(id, status) {
     const l = API.db.leaves.find(x => x.id === id), me = API.me(); if (!l) return;
@@ -43,7 +49,9 @@ Object.assign(API, {
     const today = dayKey(Date.now());
     if (day > today) return null;
     // worked on a leave day (10 Dec 2026): it stays a leave day until the employee asks and Admin removes that day
-    if (API.leaveOn(emp.id, day) && !API.holiday(day)) return "Leave";
+    const lv = API.leaveOn(emp.id, day);
+    // half-day leave (12 Dec 2026): worked the other half → Present (the report shows P:L / L:P)
+    if (lv && !API.holiday(day)) return lv.half && API.events(emp.id, day).some(e => e.kind === "IN") ? "Present" : "Leave";
     if (API.events(emp.id, day).some(e => e.kind === "IN")) return "Present";
     if (API.holiday(day)) return "Holiday";
     if (new Date(day + "T12:00").getDay() === 0) return "Week Off";
@@ -108,12 +116,16 @@ function viewLeaves() {
   app.innerHTML = `<div class="narrow">${empNav("leaves")}
     <div class="card"><h2>Leave cycle ${cyc.label}</h2>${LEAVE_TYPES.map(([t, name]) => { const q = API.quota(me, t), left = q - API.leaveUsed(me.id, t, cyc); return `<div class="kv" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center"><div><b>${name}</b><span>${left} / ${q} days left</span></div><div class="lbar"><i style="width:${q ? left / q * 100 : 0}%"></i></div></div>`; }).join("")}</div>
     <div class="card"><h2>Apply for leave</h2><form id="lf"><div class="grid2">
-      <div><label>Leave type</label><select name="type">${LEAVE_TYPES.map(([t, n]) => `<option value="${t}">${n}</option>`).join("")}</select></div><div></div>
-      <div><label>From</label><input type="date" name="from" min="${(d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date())}" required></div><div><label>To</label><input type="date" name="to" min="${(d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date())}" required></div></div>
-      <p class="muted small" style="margin:6px 0 0">Apply before the leave day. Week off between leave days is counted as leave.</p>
+      <div><label>Leave type</label><select name="type">${LEAVE_TYPES.map(([t, n]) => `<option value="${t}">${n}</option>`).join("")}</select></div><div><label>Day</label><select name="half" id="lfhalf"><option value="">Full day</option><option value="1">Half day – first half</option><option value="2">Half day – second half</option></select></div>
+      <div><label id="lffl">From</label><input type="date" name="from" id="lffrom" min="${(d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date())}" required></div><div id="lftow"><label>To</label><input type="date" name="to" id="lfto2" min="${(d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date())}" required></div></div>
+      <p class="muted small" style="margin:6px 0 0" id="lfnote">Apply before the leave day. Week off between leave days is counted as leave.</p>
       <label>Reason</label><input name="reason" maxlength="300"><div id="lm"></div><button class="btn red" style="margin-top:12px">Apply</button></form></div>
-    <div class="card"><h2>Applied leaves</h2>${mine.map(l => `<div class="acc"><div style="flex:1"><b>${LEAVE_TYPES.find(x => x[0] === l.type)[1]} · ${l.days} day(s)</b><div class="muted small">${l.from}${l.to !== l.from ? " to " + l.to : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
+    <div class="card"><h2>Applied leaves</h2>${mine.map(l => `<div class="acc"><div style="flex:1"><b>${LEAVE_TYPES.find(x => x[0] === l.type)[1]} · ${l.days} day(s)${l.half ? " · " + lvHalfName(l.half) : ""}</b><div class="muted small">${l.from}${l.to !== l.from ? " to " + l.to : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
       <span class="pill ${lvStatus(l) === "Approved" ? "ok" : lvStatus(l) === "Pending" ? "warn" : "grey"}">${lvStatus(l)}</span>${wdWorkedDay(l) ? ` <span class="pill warn">Removal asked for ${wdWorkedDay(l)}</span>` : wdDaysOf(l) ? ` <span class="pill warn">Withdrawal asked: ${wdDaysOf(l).join(", ")}</span>` : l.wdReq ? ` <span class="pill warn">Withdrawal asked</span>` : lvActive(l) ? (leaveFutureDays(l).length ? ` <button class="btn ghost sm" data-c="${l.id}">Withdraw</button>` : "") + workedLeaveDays(l).map(d => ` <button class="btn ghost sm" data-wk="${l.id}" data-d="${d}">Worked on ${d} · remove leave</button>`).join("") : ""}${l.removed ? `<div class="muted small">Removed (worked): ${l.removed.join(", ")}</div>` : ""}</div>`).join("") || `<p class="muted">No leave applied.</p>`}</div></div>`;
+  // half day: one date only, 0.5 day; second half can also be applied today before the middle of the shift
+  $("#lfhalf").onchange = () => { const h = $("#lfhalf").value, f = $("#lffrom"), t = $("#lfto2"), tmr = (d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date());
+    $("#lftow").hidden = !!h; t.required = !h; $("#lffl").textContent = h ? "Date" : "From"; f.min = h === "2" ? dayKey(Date.now()) : tmr;
+    $("#lfnote").textContent = h ? `Half day = 0.5 day of leave. ${h === "1" ? "Come in by the middle of your shift." : "You may leave after the middle of your shift; for today apply before then."}` : "Apply before the leave day. Week off between leave days is counted as leave."; };
   $("#lf").onsubmit = e => { e.preventDefault(); try { API.applyLeave(Object.fromEntries(new FormData(e.target))); viewLeaves(); } catch (err) { $("#lm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
   app.querySelectorAll("[data-wk]").forEach(b => b.onclick = () => { if (!confirm(`You worked on ${b.dataset.d}. Ask Admin to remove the leave for that day?`)) return; try { API.requestWithdraw(b.dataset.wk, b.dataset.d); viewLeaves(); } catch (err) { alert(err.message); } });
   app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
@@ -175,6 +187,14 @@ function leaveAutoApprove() {
    between leave days are leave ("sandwich") – also when the leave on the other side was applied separately
    (Fri leave + Mon leave with Sat/Sun off = Sat and Sun are leave too). A Saturday that is a working day is
    simply a leave day. Holidays are never counted as leave. */
+/* half-day leave (12 Dec 2026): one working day, 0.5 day; middle of the shift splits the halves */
+function shiftMid(sh) { const s = toMin(sh.start), len = ((toMin(sh.end) - s + 1440) % 1440) || 1440, m = (s + Math.round(len / 2)) % 1440; return pad(Math.floor(m / 60)) + ":" + pad(m % 60); }
+const lvHalfName = h => h === "1" ? "First half" : h === "2" ? "Second half" : "";
+function halfLeaveDay(emp, day) {
+  const wo = typeof shiftFor === "function" ? shiftFor(emp, day) === "OFF" : new Date(day + "T12:00").getDay() === 0;
+  if (wo || API.holiday(day)) throw new Error("That day is a week off or holiday.");
+  return { days: 0.5 };
+}
 function leaveSpan(emp, from, to) {
   const step = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return dayKey(x.getTime()); };
   const wo = d => typeof shiftFor === "function" ? shiftFor(emp, d) === "OFF" : new Date(d + "T12:00").getDay() === 0;

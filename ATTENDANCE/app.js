@@ -174,7 +174,8 @@ function viewEmployee() {
   window._redraw = draw;
 }
 
-/* Total late coming this month so far (late check-in + early check-out minutes, same rule as the Excel report) */
+/* Late coming this month so far (late check-in minutes, same rule as the Excel report). Early check-out is shown
+   on its own and is not added to late coming (12 Dec 2026). */
 let _lateMemo = null;
 function lateCard(me) {
   const today = dayKey(Date.now()), key = me.id + today + API.db.events.length;
@@ -188,11 +189,11 @@ function lateCard(me) {
     } catch (e) { console.warn(e); }
     _lateMemo = { key, late, early, days, list };
   }
-  const m = _lateMemo, t = m.late + m.early, hm = n => n >= 60 ? `${Math.floor(n / 60)} hr ${n % 60} min` : `${n} min`;
+  const m = _lateMemo, t = m.late, hm = n => n >= 60 ? `${Math.floor(n / 60)} hr ${n % 60} min` : `${n} min`;
   return `<details class="card" style="cursor:pointer" ${window._lateOpen ? "open" : ""} ontoggle="window._lateOpen=this.open"><summary style="list-style:none"><h2>Late coming – ${new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" })} (so far)</h2>
     <div class="stat" style="color:${t ? "var(--bad)" : "inherit"}">${Math.round(t)} min</div><div class="muted small">${t ? hm(Math.round(t)) + " · " : ""}${m.days} day(s)</div>
-    <div class="grid2" style="margin-top:10px"><div class="kv"><span>Late check-in</span><b>${Math.round(m.late)} min</b></div><div class="kv"><span>Early check-out</span><b>${Math.round(m.early)} min</b></div></div>${m.list.length ? `<div class="muted small" style="margin-top:8px">Tap to see dates ▾</div>` : ""}</summary>
-    ${m.list.length ? `<table class="tbl" style="margin-top:10px"><thead><tr><th>Date</th><th>Check-in</th><th>Late</th><th>Check-out</th><th>Early</th><th>Total</th></tr></thead><tbody>${m.list.map(r => `<tr><td>${new Date(r.d + "T12:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" })}</td><td>${r.inT}</td><td style="color:${r.l ? "var(--bad)" : ""}">${r.l ? Math.round(r.l) + " min" : "-"}</td><td>${r.outT}</td><td style="color:${r.e ? "var(--bad)" : ""}">${r.e ? Math.round(r.e) + " min" : "-"}</td><td><b>${Math.round(r.l + r.e)} min</b></td></tr>`).join("")}</tbody></table>` : `<p class="muted small">No late coming this month.</p>`}</details>`;
+    <div class="grid2" style="margin-top:10px"><div class="kv"><span>Late check-in</span><b>${Math.round(m.late)} min</b></div><div class="kv"><span>Early check-out (shown separately, not added)</span><b>${Math.round(m.early)} min</b></div></div>${m.list.length ? `<div class="muted small" style="margin-top:8px">Tap to see dates ▾</div>` : ""}</summary>
+    ${m.list.length ? `<table class="tbl" style="margin-top:10px"><thead><tr><th>Date</th><th>Check-in</th><th>Late</th><th>Check-out</th><th>Early</th></tr></thead><tbody>${m.list.map(r => `<tr><td>${new Date(r.d + "T12:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" })}</td><td>${r.inT}</td><td style="color:${r.l ? "var(--bad)" : ""}">${r.l ? Math.round(r.l) + " min" : "-"}</td><td>${r.outT}</td><td style="color:${r.e ? "var(--bad)" : ""}">${r.e ? Math.round(r.e) + " min" : "-"}</td></tr>`).join("")}</tbody></table>` : `<p class="muted small">No late coming this month.</p>`}</details>`;
 }
 
 function historyCard(empId) {

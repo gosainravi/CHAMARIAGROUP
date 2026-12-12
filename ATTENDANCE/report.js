@@ -70,6 +70,8 @@ function detailedDay(e, d) {
   const out = { earlyAll: 0, status: "--", inT: "--", outT: "--", dur: "--", late: "--", early: "--", ot: "--", shift: off ? (e.shift || API.db.shifts[0]?.id || "WO") : sh?.id || "--", P: 0, A: 0, L: 0, mins: 0, lateM: 0, earlyM: 0, outside: "--", outM: 0, gps: "--", gpsM: 0 };
   if (!st || d > today) return out;
   const present = st === "Present" && r?.s.firstIn;
+  // half-day leave (12 Dec 2026): "1" = first half on leave, "2" = second half on leave
+  const lvH = API.leaveOn(e.id, d), half = lvH && lvH.half ? lvH.half : "";
   if (present) {
     const s = r.s, lastOut = s.lastOut && s.lastOut >= s.firstIn ? s.lastOut : null, span = lastOut ? (lastOut - s.firstIn) / 60000 : 0;
     out.inT = rptTime(s.firstIn); out.outT = rptTime(lastOut); out.dur = rptDur(span); out.mins = span;
@@ -78,13 +80,25 @@ function detailedDay(e, d) {
     // each time out of the geo-fence: Out – In (Admin information only, no effect on attendance)
     const xs = s.exitTimes || [], ns = s.entryTimes || [];
     if (xs.length) out.outTimes = xs.map((x, i) => { const back = ns.find(n => n > x && (xs[i + 1] == null || n <= xs[i + 1])); return `${rptTime(x)} – ${back ? rptTime(back) : "--"}`; }).join(", ");
-    if (!off && !hol && sh) {
+    if (!off && !hol && sh && half) {
+      // the leave half is not work time: late is counted from the middle of the shift (first half on leave),
+      // early going up to the middle of the shift (second half on leave)
+      const mid = shiftMid(sh), w = half === "1" ? { ...sh, start: mid } : { ...sh, end: mid };
+      const lateM = lateMinsOf(s.firstIn, w), wn = toMin(w.end) <= toMin(w.start), nd = lastOut && dayKey(lastOut) > d;
+      const earlyM = !lastOut ? 0 : nd ? (wn ? toMin(w.end) - minOf(lastOut) : 0) : wn ? 1440 - minOf(lastOut) + toMin(w.end) : toMin(w.end) - minOf(lastOut);
+      if (lateM > 0) { out.late = rptDur(lateM); out.lateM = lateM; }
+      if (earlyM > 0) { out.early = rptDur(earlyM); out.earlyM = earlyM; out.earlyAll = earlyM; }
+      const halfMin = shiftMs(sh) / 120000;
+      out.L = 0.5;
+      if ((!lastOut && d < today) || (lastOut && halfMin && span < halfMin / 2)) { out.status = half === "1" ? "L:A" : "A:L"; out.A = 0.5; out.late = "--"; out.lateM = 0; out.early = "--"; out.earlyM = 0; out.earlyAll = 0; }
+      else { out.status = half === "1" ? "L:P" : "P:L"; out.P = 0.5; }
+    } else if (!off && !hol && sh) {
       const lateM = lateMinsOf(s.firstIn, sh), night = toMin(sh.end) <= toMin(sh.start), nextDay = lastOut && dayKey(lastOut) > d;
       // check-out after midnight: day shift = no early going; night shift = compare with the shift end next morning
       const earlyM = !lastOut ? 0 : nextDay ? (night ? toMin(sh.end) - minOf(lastOut) : 0) : night ? 1440 - minOf(lastOut) + toMin(sh.end) : toMin(sh.end) - minOf(lastOut);
       if (lateM > 0) { out.late = rptDur(lateM); out.lateM = lateM; }
-      // early check-out (10 Dec 2026): noted for everyone in its own "Early By" line and added to "Total Late Coming (Month)",
-      // also on a half day. Coming in early is never counted (lateMinsOf gives 0 before the shift start).
+      // early check-out: noted for everyone in its own "Early By" line, also on a half day (12 Dec 2026: shown on its own,
+      // NOT added to late coming). Coming in early is never counted (lateMinsOf gives 0 before the shift start).
       if (earlyM > 0) { out.early = rptDur(earlyM); out.earlyM = earlyM; out.earlyAll = earlyM; }
       const full = shiftMs(sh) / 60000;
       // absent: no check-out on a past day, or less than half the shift worked → day is A and its late time is not counted
@@ -98,6 +112,7 @@ function detailedDay(e, d) {
   }
   if (st === "Week Off") out.status = "WO";
   else if (st === "Holiday") out.status = "CH";
+  else if (st === "Leave" && half) { out.status = d === today ? "L" : half === "1" ? "L:A" : "A:L"; out.L = 0.5; out.A = d === today ? 0 : 0.5; }   // half-day leave, other half not worked
   else if (st === "Leave") { out.status = "L"; out.L = 1; if (r?.s.firstIn) { out.inT = rptTime(r.s.firstIn); out.outT = rptTime(r.s.lastOut); out.workedOnLeave = true; } }   // punched on a leave day: stays L until Admin removes the day
   else if (st === "Absent") { out.status = "A"; out.A = 1; }
   return out;
@@ -115,7 +130,7 @@ function detailedReport(from, to, emps) {
     { cells: [{ v: "Generated For:" }, B(`${rptDate(from)} - ${rptDate(to)}`), B(""), B("")] },
     { cells: [{ v: "Generated On:" }, B(`${rptDate(dayKey(now))} at ${rptTime(now)} Hrs`), B(""), B("")] },
     {}, {},
-    { cells: ["User", "Employee Code", "User Email", "Reporting Manager Email", "Employee Type", "Days", ...days.map(rptDate), "Total Late Coming (Month)", "Allowed Late Coming (Month)", "Final Late Coming (Month)", "Half Day Penalty (Days)"].map(B) }
+    { cells: ["User", "Employee Code", "User Email", "Reporting Manager Email", "Employee Type", "Days", ...days.map(rptDate), "Total Late Coming (Month)", "Total Early Going (Month)", "Allowed Late Coming (Month)", "Final Late Coming (Month)", "Half Day Penalty (Days)"].map(B) }
   ];
   const LINES = [["Status", "status"], ["InTime", "inT"], ["OutTime", "outT"], ["Duration", "dur"], ["Late By", "late"], ["Early By", "early"], ["OT", "ot"], ["Outside Office", "outside"], ["Out of Office (Out – In)", "outTimes"], ["GPS Off", "gps"], ["Shift", "shift"], ["OD", "od"], ["STL", "stl"]];
   for (const e of emps) {
@@ -125,10 +140,10 @@ function detailedReport(from, to, emps) {
     const summary = `Total Work Duration: ${r1(sum("mins") / 60)}) (Present: ${r1(sum("P"))}) (Absent: ${r1(sum("A"))}) (Late By Hrs: ${r1(sum("lateM") / 60)}) (Early Exit By Hrs: ${r1(sum("earlyM") / 60)}) (Leaves Taken: ${r1(sum("L"))}) (Outside Office Hrs: ${r1(sum("outM") / 60)}) (GPS Off Hrs: ${r1(sum("gpsM") / 60)})`;
     // late coming: only for users with a late coming rule (directly or through a user group)
     const rule = typeof lateRuleOf === "function" ? lateRuleOf(e) : null;
-    // Total Late Coming (Month) = late coming minutes + early going minutes
-    const byMonth = {}; per.forEach((x, i) => { const m = days[i].slice(0, 7); byMonth[m] = (byMonth[m] || 0) + x.lateM + x.earlyAll; });
-    const months = Object.keys(byMonth), lateTot = sum("lateM") + sum("earlyAll"), hm = m => rptDur(m) === "--" ? "0 min" : rptDur(m);
-    let lateCells = [C(hm(lateTot)), C("No rule"), C("--"), C("--")];
+    // Total Late Coming (Month) = late coming minutes only; early going has its own total (12 Dec 2026) and no penalty
+    const byMonth = {}; per.forEach((x, i) => { const m = days[i].slice(0, 7); byMonth[m] = (byMonth[m] || 0) + Math.max(x.lateM, 0); });
+    const months = Object.keys(byMonth), lateTot = per.reduce((s, x) => s + Math.max(x.lateM, 0), 0), earlyTot = sum("earlyAll"), hm = m => rptDur(m) === "--" ? "0 min" : rptDur(m);
+    let lateCells = [C(hm(lateTot)), C(hm(earlyTot)), C("No rule"), C("--"), C("--")];
     if (rule) {
       const A = +rule.allowMin || 0, step = +rule.step || 0, run = +rule.streakDays || 5, pen = +rule.penalty || 0;
       const lateNet = months.reduce((t, m) => t + Math.max(0, byMonth[m] - A), 0);
@@ -138,12 +153,12 @@ function detailedReport(from, to, emps) {
       const used = {}, streak = {}; let penalty = 0;
       per.forEach((x, i) => {
         const m = days[i].slice(0, 7); if (!x.P) return;
-        const late = x.lateM > 0 ? x.lateM : 0, lateEarly = late + (x.earlyAll || 0); used[m] = (used[m] || 0) + lateEarly;   // same total as "Total Late Coming" (late + early going)
-        if (lateEarly && used[m] > A) { penalty += pen; streak[m] = 0; return; }
+        const late = x.lateM > 0 ? x.lateM : 0; used[m] = (used[m] || 0) + late;   // same total as "Total Late Coming" (late only)
+        if (late && used[m] > A) { penalty += pen; streak[m] = 0; return; }
         if (late > step) { streak[m] = (streak[m] || 0) + 1; if (streak[m] === run) { penalty += pen; streak[m] = 0; } }
         else streak[m] = 0;
       });
-      lateCells = [C(hm(lateTot)), C(hm(A * months.length)), C(hm(lateNet)), C(r1(penalty))];
+      lateCells = [C(hm(lateTot)), C(hm(earlyTot)), C(hm(A * months.length)), C(hm(lateNet)), C(r1(penalty))];
     }
     // colours: week off + holiday = yellow (whole day); leave / not punched = light pink (whole day);
     // late coming = InTime + Late By pink; early checkout = OutTime + Early By pink
@@ -154,7 +169,7 @@ function detailedReport(from, to, emps) {
     rows.push({}, {});
   }
   const merges = ["B1:D1", "B2:D2", "B3:D3", "B4:D4"];
-  return { name: `${type.replace(/ /g, "_")}_${from}_to_${to}.xlsx`, blob: XL.book("Sheet1", rows, [30, 30, -40, -40, 20, 60, ...days.map(() => 20), 26, 28, 26, 24], merges) };
+  return { name: `${type.replace(/ /g, "_")}_${from}_to_${to}.xlsx`, blob: XL.book("Sheet1", rows, [30, 30, -40, -40, 20, 60, ...days.map(() => 20), 26, 26, 28, 26, 24], merges) };
 }
 
 /* ---------- button on Admin › Reports ---------- */

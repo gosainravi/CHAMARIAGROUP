@@ -301,7 +301,8 @@ function attGrid(p, { mode = "month", ref = dayKey(Date.now()), dep = "" } = {})
   const byDay = Object.fromEntries(days.map(d => [d, dayRows(d)]));
   const shift = k => { const d = new Date(ref + "T12:00"); if (mode === "week") d.setDate(d.getDate() + 7 * k); else d.setMonth(d.getMonth() + k, 1); return dayKey(d); };
   const rows = emps.map(e => { const c = { P: 0, A: 0, L: 0, H: 0, WO: 0 }; let ins = 0, ot = 0;
-    const cells = days.map(d => { const s = API.dayStatus(e, d), k = ST_SHORT[s] || ""; if (k in c) c[k]++; const r = byDay[d].find(x => x.e.id === e.id); ins += r?.s.span || 0; ot += r ? otMinutes(r) : 0; return k; });
+    const cells = days.map(d => { const s = API.dayStatus(e, d), lvh = (s === "Present" || s === "Leave") && API.leaveOn(e.id, d)?.half; let k = ST_SHORT[s] || "";
+      if (lvh) { c.L += 0.5; if (s === "Present") c.P += 0.5; else if (d < dayKey(Date.now())) c.A += 0.5; k = "L½"; } else if (k in c) c[k]++; const r = byDay[d].find(x => x.e.id === e.id); ins += r?.s.span || 0; ot += r ? otMinutes(r) : 0; return k; });
     return { e, cells, c, ins, ot }; });
   p.innerHTML = `<div class="filters"><div><label>View</label><select id="gm"><option value="week" ${mode === "week" ? "selected" : ""}>Weekly</option><option value="month" ${mode === "month" ? "selected" : ""}>Monthly</option></select></div>
     <div><label>Department</label><select id="gd"><option value="">All</option>${[...new Set(API.db.employees.map(e => e.dept).filter(Boolean))].map(d => `<option ${d === dep ? "selected" : ""}>${esc(d)}</option>`).join("")}</select></div>
@@ -426,7 +427,7 @@ function viewTeam() {
   const pend = API.db.leaves.filter(l => ((l.status === "Pending" && !leaveAutoDue(l)) || (l.wdReq && lvActive(l))) && T.some(t => t.id === l.empId));
   app.innerHTML = `<div class="narrow">${empNav("team")}
     <div class="card"><h2>Today · ${T.length} team members</h2>${rows.map(r => `<div class="acc"><div style="flex:1"><b>${esc(r.e.name)}</b><div class="muted small">${r.s.firstIn ? `In ${tm(r.s.firstIn)}${r.s.lastOut ? " · Out " + tm(r.s.lastOut) : ""}` : "Not checked in"}</div></div><span class="pill ${r.s.firstIn ? "ok" : "grey"}">${API.dayStatus(r.e, today) || "—"}</span></div>`).join("") || '<p class="muted">No team members.</p>'}</div>
-    <div class="card"><h2>Leave requests</h2>${pend.map(l => `<div class="acc"><div style="flex:1"><b>${esc(API.db.employees.find(e => e.id === l.empId)?.name)}</b><div class="muted small">${l.type} · ${l.days} day(s) · ${fmtDay(l.from)}${l.to !== l.from ? " to " + fmtDay(l.to) : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
+    <div class="card"><h2>Leave requests</h2>${pend.map(l => `<div class="acc"><div style="flex:1"><b>${esc(API.db.employees.find(e => e.id === l.empId)?.name)}</b><div class="muted small">${l.type} · ${l.days} day(s)${l.half ? " (" + lvHalfName(l.half) + ")" : ""} · ${fmtDay(l.from)}${l.to !== l.from ? " to " + fmtDay(l.to) : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
       ${l.status === "Pending" ? `<button class="btn sm" data-a="Approved" data-id="${l.id}">Approve</button> <button class="btn ghost sm" data-a="Rejected" data-id="${l.id}">Reject</button>` : ""} ${wdButtons(l)}</div>`).join("") || '<p class="muted">No pending requests.</p>'}</div></div>`;
   app.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { API.setLeave(b.dataset.id, b.dataset.a); viewTeam(); });
   app.querySelectorAll("[data-w]").forEach(b => b.onclick = e => wdClick(e, viewTeam));

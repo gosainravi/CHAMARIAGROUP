@@ -1,7 +1,7 @@
 /* Weekly | Monthly view and Calendar view (Dec 2026).
  * Weekly | Monthly: one summary row per user, "View" opens the day-by-day Detailed View.
  * Calendar: every user in one month grid with coloured P / AB / WO / CH / L cells and totals. */
-const CAL_COL = { P: "#cdeccf", AB: "#f6c3c0", "A:P": "#fde3b5", "P:A": "#fde3b5", WO: "#c9c8f5", CH: "#d6e4fb", "WO-P": "#cdeccf", "CH-P": "#cdeccf", L: "#eceff1" };
+const CAL_COL = { P: "#cdeccf", AB: "#f6c3c0", "A:P": "#fde3b5", "P:A": "#fde3b5", WO: "#c9c8f5", CH: "#d6e4fb", "WO-P": "#cdeccf", "CH-P": "#cdeccf", L: "#eceff1", "P:L": "#dcefe0", "L:P": "#dcefe0", "A:L": "#f3d9dc", "L:A": "#f3d9dc" };
 const calCode = st => st === "A" ? "AB" : st === "--" ? "-" : st;
 const periodOf = (mode, ref) => {
   if (mode === "week") { const d = new Date(ref + "T12:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const f = dayKey(d); d.setDate(d.getDate() + 6); return [f, dayKey(d)]; }
@@ -42,7 +42,7 @@ attGrid = function (p, { mode = "week", ref = dayKey(Date.now()), q = "", type =
 };
 function detailView(row, from, to) {
   const tdC = (v, red) => `<td style="${red ? "color:#c62828;font-weight:600" : ""}">${v}</td>`;
-  const stCol = s => s === "P" || s.endsWith("-P") ? "#1e7d32" : s === "WO" || s === "CH" ? "#6b6bd6" : s === "--" ? "#9aa0a6" : "#c62828";
+  const stCol = s => s === "P" || s.endsWith("-P") || s === "P:L" || s === "L:P" ? "#1e7d32" : s === "WO" || s === "CH" ? "#6b6bd6" : s === "--" ? "#9aa0a6" : "#c62828";
   const m = modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Detailed View</h2><button class="btn ghost sm" data-close>✕</button></div>
     <p class="muted">User – ${esc(row.e.name)} · ${rptDate(from)} – ${rptDate(to)}</p>
     <div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>First entry</th><th>Last exit</th><th>Shift</th><th>Hours in</th><th>Hours out</th><th>Overtime</th><th>Status</th><th>Remark</th><th></th></tr></thead><tbody>
@@ -74,7 +74,7 @@ attCal = function (p, { month = dayKey(Date.now()).slice(0, 7), q = "" } = {}) {
     const cells = days.map(d => { if (d > today) return "-"; const x = detailedDay(e, d), c = calCode(x.status);
       t.P += x.P; t.AB += x.A; t.L += x.L; if (c === "WO") t.WO++; if (c === "CH") t.H++; return c; });
     return { e, cells, t }; });
-  const legend = [["P", "Present (P)"], ["AB", "Absent (AB)"], ["A:P", "Half day (A:P / P:A)"], ["CH", "Holiday (CH)"], ["WO", "Week off (WO)"], ["L", "Leave (L)"]];
+  const legend = [["P", "Present (P)"], ["AB", "Absent (AB)"], ["A:P", "Half day (A:P / P:A)"], ["CH", "Holiday (CH)"], ["WO", "Week off (WO)"], ["L", "Leave (L)"], ["P:L", "Half-day leave (P:L / L:P)"]];
   const fmtN = v => Number.isInteger(v) ? v : v.toFixed(1);
   p.innerHTML = `<div class="card" style="margin-bottom:12px"><b>Legends</b><div class="row" style="gap:16px;flex-wrap:wrap;margin-top:8px">${legend.map(([k, l]) => `<span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${CAL_COL[k]};vertical-align:middle"></i> ${l}</span>`).join("")}</div></div>
   <div class="filters"><div><label>Name</label><input id="cq" value="${esc(q)}" placeholder="Search"></div>

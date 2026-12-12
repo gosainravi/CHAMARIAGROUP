@@ -67,7 +67,7 @@ ADMIN_PAGES.reports = adReports;
 function leaveMail(l, emp) {
   const mgr = API.db.employees.find(x => x.id === emp.manager), to = mgr?.email || "";
   const lt = API.db.leaveTypes.find(x => x.code === l.type)?.name || l.type;
-  const body = `Dear ${mgr?.name || "Sir/Madam"},\n\nLeave application\n\nName: ${emp.name}\nEmployee ID: ${emp.id}\nDepartment: ${emp.dept || "-"}\nLeave type: ${lt}\nFrom: ${fmtDay(l.from)}\nTo: ${fmtDay(l.to)}\nNumber of days: ${l.days}\nReason: ${l.reason || "-"}\n\nKindly approve it in CG Attendance: ${location.origin + location.pathname}#/admin/leaves\n\nRegards,\n${emp.name}`;
+  const body = `Dear ${mgr?.name || "Sir/Madam"},\n\nLeave application\n\nName: ${emp.name}\nEmployee ID: ${emp.id}\nDepartment: ${emp.dept || "-"}\nLeave type: ${lt}\nFrom: ${fmtDay(l.from)}\nTo: ${fmtDay(l.to)}\nNumber of days: ${l.days}${l.half ? " (" + lvHalfName(l.half) + ")" : ""}\nReason: ${l.reason || "-"}\n\nKindly approve it in CG Attendance: ${location.origin + location.pathname}#/admin/leaves\n\nRegards,\n${emp.name}`;
   return { to, subject: `Leave application – ${emp.name} – ${fmtDay(l.from)}${l.to !== l.from ? " to " + fmtDay(l.to) : ""}`, body };
 }
 function openLeaveMail(l, emp) {
@@ -80,22 +80,25 @@ function adminLeaveForm(done) {
   const m = modal(`<h2 style="margin-top:0">Create leave</h2>
     <label>Employee</label><select id="lfe">${emps.map(e => `<option value="${e.id}">${esc(e.name)} (${esc(e.id)})</option>`).join("")}</select>
     <label>Leave type</label><select id="lft">${D.leaveTypes.map(x => `<option value="${x.code}">${esc(x.name)}</option>`).join("")}</select>
-    <div class="row" style="gap:8px"><div style="flex:1"><label>From</label><input type="date" id="lff" value="${t}"></div><div style="flex:1"><label>To</label><input type="date" id="lfto" value="${t}"></div></div>
+    <label>Day</label><select id="lfh"><option value="">Full day</option><option value="1">Half day – first half</option><option value="2">Half day – second half</option></select>
+    <div class="row" style="gap:8px"><div style="flex:1"><label id="lffl">From</label><input type="date" id="lff" value="${t}"></div><div style="flex:1" id="lftw"><label>To</label><input type="date" id="lfto" value="${t}"></div></div>
     <label>Reason</label><input id="lfr" maxlength="300">
     <label>Status</label><select id="lfs"><option>Approved</option><option>Pending</option></select>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="lfm" checked style="width:auto"> E-mail the reporting manager</label>
     <div class="err" id="lferr" hidden></div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" data-close style="flex:1">Cancel</button><button class="btn red" id="lfgo" style="flex:1">Save leave</button></div>`);
+  m.querySelector("#lfh").onchange = () => { const h = m.querySelector("#lfh").value; m.querySelector("#lftw").hidden = !!h; m.querySelector("#lffl").textContent = h ? "Date" : "From"; };
   m.querySelector("#lfgo").onclick = () => {
-    const q = s => m.querySelector(s).value, emp = D.employees.find(e => e.id === q("#lfe")); let from = q("#lff"), to = q("#lfto");
+    const q = s => m.querySelector(s).value, emp = D.employees.find(e => e.id === q("#lfe")), half = q("#lfh"); let from = q("#lff"), to = half ? q("#lff") : q("#lfto");
     const err = x => { const b = m.querySelector("#lferr"); b.hidden = false; b.textContent = x; };
     try {
       API.requireAdmin();
       if (!from || !to || to < from) return err("Choose a valid From and To date.");
-      let sp; try { sp = leaveSpan(emp, from, to); } catch (x) { return err(x.message); }
+      let sp; try { sp = half ? halfLeaveDay(emp, from) : leaveSpan(emp, from, to); } catch (x) { return err(x.message); }
+      if (half) sp = { ...sp, from, to: from };
       const days = sp.days; from = sp.from; to = sp.to;   // same day count as the employee's own leave (week off between leave days = leave)
       if (D.leaves.some(l => l.empId === emp.id && lvActive(l) && !(to < l.from || from > l.to))) return err("This employee already has leave on these dates.");
-      const l = { id: uid(), empId: emp.id, type: q("#lft"), from, to, days, reason: q("#lfr").slice(0, 300), status: q("#lfs"), ts: Date.now(), by: API.me().id };
+      const l = { id: uid(), empId: emp.id, type: q("#lft"), from, to, days, ...(half ? { half } : {}), reason: q("#lfr").slice(0, 300), status: q("#lfs"), ts: Date.now(), by: API.me().id };
       D.leaves.push(l); LocalServer.audit(API.me().id, "leave-create", `${emp.id} ${from}..${to}`); LocalServer.save();
       m.remove(); if (m.querySelector("#lfm").checked) openLeaveMail(l, emp); done && done();
     } catch (e) { err(e.message); }
