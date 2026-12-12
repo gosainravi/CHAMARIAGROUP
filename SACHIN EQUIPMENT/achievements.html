@@ -117,6 +117,9 @@
   .acard h3{margin:14px 0 6px;font-size:19px;} .acard .res{color:var(--soft);font-size:14px;}
   .acard .num{position:absolute;right:20px;top:14px;font-family:var(--serif);font-size:90px;font-weight:700;opacity:.08;}
   .apg-tag{display:inline-block;margin-bottom:22px;padding:8px 16px;border-radius:30px;background:rgba(91,140,255,.14);color:#9DB8FF;font-weight:700;font-size:13px;}
+  .wb{display:inline-flex;align-items:center;gap:7px;align-self:flex-start;margin-top:12px;padding:5px 12px 5px 6px;border-radius:20px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--ink);}
+  .wb i{width:18px;height:18px;border-radius:50%;background:conic-gradient(#e53935 0 25%,#1e88e5 0 50%,#fdd835 0 75%,#43a047 0);box-shadow:inset 0 0 0 4px var(--card);}
+  .wb small{color:var(--soft);font-weight:600;letter-spacing:.06em;text-transform:none;font-size:11px;}
   .reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease;} .reveal.in{opacity:1;transform:none;}
   @media(max-width:620px){.ti{grid-template-columns:1fr}.ti .res{grid-row:auto;grid-column:1;justify-content:flex-start}.nav .links{display:none}}
   @media print{.nav,.balls{display:none}.hero{min-height:auto}.reveal{opacity:1;transform:none}}
@@ -143,7 +146,7 @@
 
 <section id="highlights" class="reveal">
   <div class="kicker">On the world stage</div>
-  <div class="sh"><h2>International medals</h2><p>Podium finishes at World Boccia Challengers, competing against the best BC3 athletes in the world.</p></div>
+  <div class="sh"><h2>International medals</h2><p>Podium finishes at World Boccia events, competing against the best BC3 athletes in the world.</p></div>
   <div class="hl" id="hl"></div>
 </section>
 
@@ -192,6 +195,8 @@ const certBtns=r=>(r.attachments||[]).length?'<div class="certs">'+r.attachments
 async function openCert(path){const w=window.open('','_blank');const {data,error}=await supa.storage.from('sachin-boccia-certificates').createSignedUrl(path,300);
   if(error||!data){if(w)w.close();alert('Could not open the certificate.');return;} if(w)w.location=data.signedUrl;else location.href=data.signedUrl;}
 document.addEventListener('click',e=>{const b=e.target.closest('.cert');if(b)openCert(b.dataset.p);});
+const wbTag=r=>{const m=String(r.event_name+' '+(r.championship||'')).match(/World Boccia (Challenger|Cup|Championships|Asia[ -&a-z]*Regional Championships)/i);
+  return m?'<span class="wb"><i></i>World Boccia <small>'+esc(m[1].replace(/Asia.*Regional Championships/i,'Regional Championships'))+'</small></span>':'';};
 const icon={gold:'🥇',silver:'🥈',bronze:'🥉'};
 const nice=s=>{const k=kind(s);return k==='gold'||k==='silver'||k==='bronze'?k[0].toUpperCase()+k.slice(1):String(s).trim();};
 let rows=[], filt='all';
@@ -220,7 +225,7 @@ function render(){
   const hl=[];
   rows.filter(r=>r.level==='International').forEach(r=>[['Individual BC3 Male',r.individual_result],['BC3 Pair Mixed',r.pair_result]].forEach(([cat,v])=>{const k=kind(v);if(icon[k])hl.push({r,cat,k});}));
   const ord={gold:0,silver:1,bronze:2}; hl.sort((a,b)=>ord[a.k]-ord[b.k]||String(b.r.start_date).localeCompare(String(a.r.start_date)));
-  $('hl').innerHTML=hl.map(h=>'<div class="hcard '+h.k+'"><div class="m">'+icon[h.k]+'</div><h3>'+nice(h.k)+' · '+esc(h.cat)+'</h3><div class="where">'+esc(h.r.event_name)+'</div><div class="when">'+esc(h.r.location)+' · '+esc(String(h.r.start_date||'').slice(0,4))+'</div>'+certBtns(h.r)+'</div>').join('')||'<div class="where">No international medals recorded yet.</div>';
+  $('hl').innerHTML=hl.map(h=>'<div class="hcard '+h.k+'"><div class="m">'+icon[h.k]+'</div><h3>'+nice(h.k)+' · '+esc(h.cat)+'</h3><div class="where">'+esc(h.r.event_name)+'</div>'+wbTag(h.r)+'<div class="when">'+esc(h.r.location)+' · '+esc(String(h.r.start_date||'').slice(0,4))+'</div>'+certBtns(h.r)+'</div>').join('')||'<div class="where">No international medals recorded yet.</div>';
 
   // national gold streak
   const nats=rows.filter(r=>r.level==='National'&&!/state/i.test(r.championship||'')&&kind(r.individual_result)==='gold').sort((a,b)=>String(a.start_date).localeCompare(String(b.start_date)));
