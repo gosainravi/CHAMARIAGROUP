@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE7A0"/><stop offset=".5" stop-color="#F5C542"/><stop offset="1" stop-color="#B8860B"/></linearGradient>
+    <radialGradient id="rb" cx=".35" cy=".3"><stop offset="0" stop-color="#ff8a8a"/><stop offset="1" stop-color="#c81e2b"/></radialGradient>
+    <radialGradient id="bb" cx=".35" cy=".3"><stop offset="0" stop-color="#8fb3ff"/><stop offset="1" stop-color="#1f4fd1"/></radialGradient>
+    <radialGradient id="wb" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#c9ccd6"/></radialGradient>
+  </defs>
+  <circle cx="60" cy="60" r="57" fill="#14141E" stroke="url(#g)" stroke-width="4"/>
+  <circle cx="60" cy="60" r="49" fill="none" stroke="url(#g)" stroke-width="1" opacity=".5"/>
+  <path d="M20 86h80" stroke="#FF9933" stroke-width="3" stroke-linecap="round"/>
+  <path d="M20 91h80" stroke="#2EBD6B" stroke-width="3" stroke-linecap="round"/>
+  <!-- athlete in power chair -->
+  <g fill="url(#g)">
+    <circle cx="38" cy="36" r="7"/>
+    <path d="M33 45h10l3 15h12v6H42z"/>
+    <path d="M30 46h4l1 20h-5z"/>
+    <circle cx="40" cy="74" r="9" fill="none" stroke="url(#g)" stroke-width="4"/>
+    <circle cx="57" cy="78" r="4"/>
+    <path d="M44 52l12-8 3 3-13 9z"/>
+  </g>
+  <!-- ramp -->
+  <path d="M58 40 L86 70" stroke="url(#g)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M61 38 L89 68" stroke="url(#g)" stroke-width="1.5" stroke-linecap="round" opacity=".7"/>
+  <!-- balls -->
+  <circle cx="92" cy="76" r="5.5" fill="url(#rb)"/>
+  <circle cx="80" cy="79" r="4.5" fill="url(#bb)"/>
+  <circle cx="98" cy="66" r="3" fill="url(#wb)"/>
+</svg>

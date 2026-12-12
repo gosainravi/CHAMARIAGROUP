@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sachin Chamaria – Boccia Achievements</title>
+<link rel="icon" href="sc-logo.svg" type="image/svg+xml">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <style>
   :root{--bg:#0B0B12;--card:#14141E;--line:rgba(255,255,255,.08);--ink:#F4F4F8;--soft:#A3A3B8;
@@ -99,6 +100,9 @@
   .player .badge{position:absolute;left:-18px;bottom:34px;padding:10px 16px;border-radius:14px;background:rgba(20,20,30,.85);border:1px solid var(--line);backdrop-filter:blur(8px);font-size:13px;font-weight:700;}
   .player .badge b{color:var(--gold);}
   @media(max-width:860px){.hero.split .hero-in{grid-template-columns:1fr;text-align:center}.hero.split .flag{margin:26px auto 0}.hero.split p.lead{margin:0 auto}.player{width:min(320px,80%)}}
+  .brand{display:inline-flex;align-items:center;gap:10px;margin-bottom:18px;}
+  .brand img{width:54px;height:54px;filter:drop-shadow(0 6px 18px rgba(245,197,66,.35));}
+  .brand span{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);font-weight:700;line-height:1.4;}
   .reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease;} .reveal.in{opacity:1;transform:none;}
   @media(max-width:620px){.ti{grid-template-columns:1fr}.ti .res{grid-row:auto;grid-column:1;justify-content:flex-start}.nav .links{display:none}}
   @media print{.nav,.balls{display:none}.hero{min-height:auto}.reveal{opacity:1;transform:none}}
@@ -111,6 +115,7 @@
   <div class="heroimg" id="heroimg"></div>
   <div class="balls" id="balls"></div>
   <div class="hero-in"><div>
+    <div class="brand"><img src="sc-logo.svg" alt="Sachin Chamaria Boccia emblem"><span>Sachin Chamaria<br>Boccia · BC3</span></div><br>
     <div class="eyebrow">International Boccia Athlete · BC3 · Team India</div>
     <h1>Sachin <span>Chamaria</span></h1>
     <p class="lead" id="lead">National champion and international medallist in Boccia, representing India on the World Boccia stage since 2021.</p>
