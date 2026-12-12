@@ -122,6 +122,7 @@
   .wb small{color:var(--soft);font-weight:600;letter-spacing:.06em;text-transform:none;font-size:11px;}
   .wc{position:relative;overflow:hidden;border-radius:28px;padding:36px;display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:center;
     background:radial-gradient(circle at 90% 10%,rgba(245,197,66,.18),transparent 50%),linear-gradient(140deg,#1a1730,#14141E 60%);border:1px solid rgba(245,197,66,.3);}
+  .wc-banner{grid-column:1/-1;margin:-36px -36px 4px;height:220px;background:url(seoul2026-banner.jpg) center 78%/cover;border-radius:28px 28px 0 0;}
   .wc .elogo{width:220px;border-radius:18px;display:block;box-shadow:0 10px 30px -10px rgba(0,0,0,.7);}
   .wc .globe{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;font-size:58px;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.12),rgba(255,255,255,.02));border:2px solid rgba(245,197,66,.45);}
   .wc h3{font-family:var(--serif);font-size:clamp(24px,3.4vw,34px);margin:6px 0 8px;} .wc .lbl{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);font-weight:700;}
@@ -295,7 +296,7 @@ function render(){
     '<div class="res">BC3 Men\'s Individual · '+esc(nice(r.individual_result))+(r.pair_result&&!/^-+$/.test(r.pair_result.trim())?' · Pair: '+esc(nice(r.pair_result)):'')+'<br>'+esc(r.dated)+'</div>'+certBtns(r)+'</div>';}).join('');
   if(!apg.length) $('asian').style.display='none';
   const wcs=rows.filter(r=>/world boccia championships/i.test(r.event_name)&&!/regional/i.test(r.event_name)&&kind(r.individual_result)!=='up');
-  $('wcList').innerHTML=wcs.map(r=>'<div class="wc">'+(/seoul 2026/i.test(r.event_name)?'<img class="elogo" src="seoul2026-logo.png" alt="Seoul 2026 World Boccia Championships">':'<div class="globe">🌏</div>')+'<div><div class="lbl">Team India · BC3 Men\'s Individual</div><h3>'+esc(r.event_name)+'</h3>'+
+  $('wcList').innerHTML=wcs.map(r=>'<div class="wc">'+(/seoul 2026/i.test(r.event_name)?'<div class="wc-banner"></div><img class="elogo" src="seoul2026-logo.png" alt="Seoul 2026 World Boccia Championships">':'<div class="globe">🌏</div>')+'<div><div class="lbl">Team India · BC3 Men\'s Individual</div><h3>'+esc(r.event_name)+'</h3>'+
     '<div class="meta">'+esc(r.location)+' · '+esc(r.dated)+'</div><div class="chips"><span class="chip">🎽 Represented India</span><span class="chip">'+esc(nice(r.individual_result))+'</span><span class="chip">World-level field</span></div>'+certBtns(r)+'</div></div>').join('');
   if(!wcs.length) $('worlds').style.display='none';
   renderTl();
