@@ -116,6 +116,10 @@
   .acard .city{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#9DB8FF;margin-top:2px;}
   .acard:has(.alogo) h3,.acard:has(.alogo) .city{padding-right:96px;}
   .acard .alogo{position:absolute;right:18px;top:18px;width:84px;background:#fff;border-radius:14px;padding:6px;}
+  .acard .wm{position:absolute;inset:0;background-size:cover;background-position:center 30%;opacity:0;transition:opacity 1s;pointer-events:none;}
+  .acard .wm.on{opacity:.16;}
+  .acard>*:not(.wm){position:relative;}
+  .acard .alogo,.acard .num{position:absolute;}
   .acard h3{margin:14px 0 6px;font-size:19px;} .acard .res{color:var(--soft);font-size:14px;}
   .acard .num{position:absolute;right:20px;top:14px;font-family:var(--serif);font-size:90px;font-weight:700;opacity:.08;}
   .apg-tag{display:inline-block;margin-bottom:22px;padding:8px 16px;border-radius:30px;background:rgba(91,140,255,.14);color:#9DB8FF;font-weight:700;font-size:13px;}
@@ -303,9 +307,14 @@ function render(){
   const apg=rows.filter(r=>/asian para games/i.test(r.event_name)&&kind(r.individual_result)!=='up').sort((a,b)=>String(a.start_date).localeCompare(String(b.start_date)));
   $('apgTag').textContent='🏅 '+apg.length+'× Asian Para Games participant';
   $('apg').innerHTML=apg.map((r,i)=>{const yr=(r.event_name.match(/20\d\d/)||[String(r.start_date).slice(0,4)])[0];
-    return '<div class="acard">'+(/nagoya/i.test(r.event_name)?'<img class="alogo" src="nagoya2026-logo.png" alt="Aichi-Nagoya 2026 Asian Para Games">':'<div class="num">'+(i+1)+'</div>')+'<span class="yr">'+esc(yr)+'</span><div class="city">'+esc(r.location)+'</div><h3>'+esc(r.event_name)+'</h3>'+
+    return '<div class="acard" data-city="'+esc(String(r.location||'').split(',')[0])+'"><div class="wm"></div>'+(/nagoya/i.test(r.event_name)?'<img class="alogo" src="nagoya2026-logo.png" alt="Aichi-Nagoya 2026 Asian Para Games">':'')+'<span class="yr">'+esc(yr)+'</span><div class="city">'+esc(r.location)+'</div><h3>'+esc(r.event_name)+'</h3>'+
     '<div class="res">BC3 Men\'s Individual · '+esc(nice(r.individual_result))+(r.pair_result&&!/^-+$/.test(r.pair_result.trim())?' · Pair: '+esc(nice(r.pair_result)):'')+'<br>'+esc(r.dated)+'</div>'+certBtns(r)+'</div>';}).join('');
   if(!apg.length) $('asian').style.display='none';
+  (async()=>{const B=supa.storage.from('sachin-boccia-certificates');const {data}=await B.list('photos',{limit:200,sortBy:{column:'name',order:'asc'}});if(!data)return;
+    for(const c of document.querySelectorAll('.acard[data-city]')){const city=c.dataset.city.toLowerCase();if(!city)continue;
+      const m=data.filter(x=>x.name.toLowerCase().includes(city));const f=m.find(x=>/on court/i.test(x.name))||m[0];if(!f)continue;
+      const {data:u}=await B.createSignedUrl('photos/'+f.name,3600);if(!u)continue;
+      const wm=c.querySelector('.wm');const im=new Image();im.onload=()=>{wm.style.backgroundImage='url("'+u.signedUrl+'")';wm.classList.add('on');};im.src=u.signedUrl;}})();
   const wcs=rows.filter(r=>/world boccia championships/i.test(r.event_name)&&!/regional/i.test(r.event_name)&&kind(r.individual_result)!=='up');
   $('wcList').innerHTML=wcs.map(r=>'<div class="wc">'+(/seoul 2026/i.test(r.event_name)?'<div class="wc-banner"></div><img class="elogo" src="seoul2026-logo.png" alt="Seoul 2026 World Boccia Championships">':'<div class="globe">🌏</div>')+'<div><div class="lbl">Team India · BC3 Men\'s Individual</div><h3>'+esc(r.event_name)+'</h3>'+
     '<div class="meta">'+esc(r.location)+' · '+esc(r.dated)+'</div><div class="chips"><span class="chip">🎽 Represented India</span><span class="chip">'+esc(nice(r.individual_result))+'</span><span class="chip">World-level field</span></div>'+certBtns(r)+'</div></div>').join('');
