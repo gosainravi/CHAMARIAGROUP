@@ -56,6 +56,10 @@
   .banner.err{background:#341A22;color:#F0475A;}
   .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--paper);border:1px solid var(--line);padding:12px 20px;border-radius:12px;font-size:13.5px;z-index:200;opacity:0;pointer-events:none;transition:opacity .2s;}
   .toast.show{opacity:1;}
+  .docs{margin-top:22px;}
+  .docs h2{margin:0;font-size:18px;} .docs .hint{color:var(--ink-soft);font-size:12.5px;margin-top:4px;}
+  .st{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700;white-space:nowrap;}
+  .st.ok{background:#123128;color:#34D399;} .st.soon{background:#3a2e10;color:#F5C542;} .st.exp{background:#341A22;color:#F0475A;} .st.na{background:var(--paper);color:var(--ink-soft);}
   @media(max-width:640px){.pb{grid-template-columns:1fr;}}
 </style>
 </head>
@@ -83,8 +87,30 @@
       <thead><tr><th>#</th><th>Level</th><th>Event</th><th>Dated</th><th>Individual BC3 Male</th><th>BC3 Pair Mixed</th><th>Points / Rank</th><th>Certificates</th><th></th></tr></thead>
       <tbody id="rows"><tr><td colspan="9" class="none">Loading…</td></tr></tbody>
     </table></div>
+  <div class="shell docs">
+    <div class="bar"><div><h2>🛡️ Licences &amp; Compliance</h2><div class="hint">Anti-doping (ADEL) and other certificates that expire — renew before the badge turns red.</div></div><span class="sp"></span><button class="btn btn-primary" id="dAddBtn">+ Add Certificate</button></div>
+    <div class="tbl"><table>
+      <thead><tr><th>#</th><th>Holder</th><th>Certificate</th><th>Issued</th><th>Expires</th><th>Status</th><th>File</th><th></th></tr></thead>
+      <tbody id="drows"><tr><td colspan="8" class="none">Loading…</td></tr></tbody>
+    </table></div>
   </div>
 </div>
+
+<div class="overlay" id="dov"><div class="panel">
+  <div class="ph"><h3 id="dTitle">Add Certificate</h3><button class="x" id="dClose">✕</button></div>
+  <div class="pb">
+    <div class="field"><label>Holder</label><input id="d_holder" placeholder="e.g. Sachin Chamaria"></div>
+    <div class="field"><label>Issued by</label><input id="d_issuer" placeholder="e.g. WADA – ADEL"></div>
+    <div class="field full"><label>Certificate</label><input id="d_title"></div>
+    <div class="field"><label>Issue / completion date</label><input type="date" id="d_issue"></div>
+    <div class="field"><label>Expiry date</label><input type="date" id="d_expiry"></div>
+    <div class="field full"><label>Notes</label><textarea id="d_notes" rows="2"></textarea></div>
+    <div class="field full"><label>File(s)</label>
+      <div><input type="file" id="d_file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple style="display:none"><button class="btn btn-sm" id="d_pick">+ Add file(s)…</button></div>
+      <div id="d_atts"></div></div>
+  </div>
+  <div class="pf"><button class="btn btn-danger" id="dDel" style="margin-right:auto">Delete</button><button class="btn" id="dCancel">Cancel</button><button class="btn btn-primary" id="dSave">Save</button></div>
+</div></div>
 
 <div class="overlay" id="ov"><div class="panel">
   <div class="ph"><h3 id="fTitle">Add Event</h3><button class="x" id="fClose">✕</button></div>
@@ -221,6 +247,61 @@ $('q').oninput=render; $('addBtn').onclick=()=>openForm(null); $('exportBtn').on
 $('fClose').onclick=$('fCancel').onclick=()=>$('ov').classList.remove('open'); $('fSave').onclick=save; $('fDel').onclick=del;
 $('f_pick').onclick=()=>$('f_file').click(); $('f_file').onchange=e=>{newFiles.push(...e.target.files);e.target.value='';renderAtts();};
 load();
+
+// ---- Licences & Compliance (certificates with expiry) ----
+const DTABLE='sachin_boccia_documents';
+let docs=[], dEditing=null, dAtts=[], dNew=[], dRemoved=[];
+const fmtD=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'—';
+function status(exp){ if(!exp) return '<span class="st na">No expiry</span>';
+  const days=Math.round((new Date(exp+'T00:00:00')-new Date(new Date().toDateString()))/864e5);
+  if(days<0) return '<span class="st exp">Expired '+(-days)+' days ago — renew</span>';
+  if(days<=60) return '<span class="st soon">Expires in '+days+' days</span>';
+  return '<span class="st ok">Valid · '+(days>=365?(days/365).toFixed(1)+' yrs':days+' days')+' left</span>'; }
+async function loadDocs(){
+  const {data,error}=await supa.from(DTABLE).select('*').order('expiry_date',{ascending:true,nullsFirst:false});
+  if(error){$('drows').innerHTML='<tr><td colspan="8" class="none">Could not load: '+esc(error.message)+'</td></tr>';return;}
+  docs=data||[]; renderDocs(); }
+function renderDocs(){
+  if(!docs.length){$('drows').innerHTML='<tr><td colspan="8" class="none">No certificates yet.</td></tr>';return;}
+  $('drows').innerHTML=docs.map((d,i)=>'<tr><td>'+(i+1)+'</td><td style="font-weight:600">'+esc(d.holder)+'</td><td class="ev">'+esc(d.title)+'<small>'+esc(d.issued_by||'')+'</small>'+(d.notes?'<small>📝 '+esc(d.notes)+'</small>':'')+'</td>'+
+    '<td style="white-space:nowrap">'+fmtD(d.issue_date)+'</td><td style="white-space:nowrap;font-weight:600">'+fmtD(d.expiry_date)+'</td><td>'+status(d.expiry_date)+'</td>'+
+    '<td>'+((d.attachments||[]).length?d.attachments.map(a=>'<button class="pill" data-p="'+esc(a.storagePath)+'" title="'+esc(a.name)+'">📎 '+esc(a.name.length>22?a.name.slice(0,20)+'…':a.name)+'</button>').join(''):'<span class="none">—</span>')+'</td>'+
+    '<td><button class="btn btn-sm" data-de="'+d.id+'">Edit</button></td></tr>').join('');
+  $('drows').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>openFile(b.dataset.p));
+  $('drows').querySelectorAll('[data-de]').forEach(b=>b.onclick=()=>openDoc(docs.find(d=>d.id===b.dataset.de)));
+}
+function renderDAtts(){
+  $('d_atts').innerHTML=dAtts.map((a,i)=>'<div class="att"><span>📎 '+esc(a.name)+'</span><button class="btn btn-sm" data-v="'+i+'">View</button><button class="btn btn-sm btn-danger" data-r="'+i+'">✕</button></div>').join('')+
+    dNew.map((f,i)=>'<div class="att"><span>⬆ '+esc(f.name)+' (new)</span><button class="btn btn-sm btn-danger" data-n="'+i+'">✕</button></div>').join('');
+  $('d_atts').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>openFile(dAtts[b.dataset.v].storagePath));
+  $('d_atts').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{dRemoved.push(dAtts.splice(b.dataset.r,1)[0].storagePath);renderDAtts();});
+  $('d_atts').querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{dNew.splice(b.dataset.n,1);renderDAtts();});
+}
+const DF=[['d_holder','holder'],['d_issuer','issued_by'],['d_title','title'],['d_issue','issue_date'],['d_expiry','expiry_date'],['d_notes','notes']];
+function openDoc(d){ dEditing=d||null; dAtts=d?(d.attachments||[]).slice():[]; dNew=[]; dRemoved=[];
+  DF.forEach(([id,k])=>$(id).value=d?(d[k]??''):''); $('dTitle').textContent=d?'Edit Certificate':'Add Certificate'; $('dDel').style.display=d?'':'none'; renderDAtts(); $('dov').classList.add('open'); }
+async function saveDoc(){
+  const d={}; DF.forEach(([id,k])=>{const v=$(id).value.trim();d[k]=v===''?null:v;});
+  if(!d.holder||!d.title){toast('Holder and certificate are required',true);return;}
+  $('dSave').disabled=true;
+  try{ const id=dEditing?dEditing.id:crypto.randomUUID();
+    for(const p of dRemoved) await supa.storage.from(BUCKET).remove([p]);
+    for(const f of dNew){ const path='docs/'+id+'/'+Date.now()+'_'+f.name.replace(/[^\w.\-]+/g,'_');
+      const {error}=await supa.storage.from(BUCKET).upload(path,f,{upsert:true}); if(error) throw error; dAtts.push({name:f.name,storagePath:path}); }
+    d.attachments=dAtts;
+    const res=dEditing?await supa.from(DTABLE).update(d).eq('id',id):await supa.from(DTABLE).insert({...d,id}); if(res.error) throw res.error;
+    $('dov').classList.remove('open'); toast('Saved'); loadDocs();
+  }catch(e){toast('Save failed: '+(e.message||e),true);} $('dSave').disabled=false; }
+async function delDoc(){
+  if(!dEditing||!await askPwd('Delete "'+dEditing.title+'" for '+dEditing.holder+'?'))return;
+  const paths=(dEditing.attachments||[]).map(a=>a.storagePath); if(paths.length) await supa.storage.from(BUCKET).remove(paths);
+  const {error}=await supa.from(DTABLE).delete().eq('id',dEditing.id); if(error){toast('Delete failed: '+error.message,true);return;}
+  $('dov').classList.remove('open'); toast('Deleted'); loadDocs(); }
+$('dAddBtn').onclick=()=>openDoc(null); $('dClose').onclick=$('dCancel').onclick=()=>$('dov').classList.remove('open');
+$('dSave').onclick=saveDoc; $('dDel').onclick=delDoc; $('d_pick').onclick=()=>$('d_file').click();
+$('d_file').onchange=e=>{dNew.push(...e.target.files);e.target.value='';renderDAtts();};
+$('d_issue').onchange=()=>{ if(!$('d_expiry').value&&$('d_issue').value){const [y,m,d]=$('d_issue').value.split('-');$('d_expiry').value=(+y+2)+'-'+m+'-'+d;} };
+loadDocs();
 </script>
 </body>
 </html>

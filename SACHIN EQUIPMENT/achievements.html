@@ -76,15 +76,27 @@
   .filters{display:flex;gap:8px;} .filters button{padding:8px 16px;border-radius:20px;border:1px solid var(--line);background:transparent;color:var(--soft);font-weight:600;cursor:pointer;}
   .filters button.on{background:var(--ink);color:var(--bg);}
   footer{text-align:center;color:var(--soft);font-size:13px;padding:80px 24px 50px;}
+  .heroimg{position:absolute;inset:0;background-size:cover;background-position:center 35%;opacity:0;transition:opacity 1.2s;}
+  .heroimg.on{opacity:.28;} .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgba(11,11,18,.35),var(--bg));pointer-events:none;}
+  .hero-in,.balls{z-index:1;}
+  .gal{columns:3 280px;column-gap:14px;}
+  .ph{break-inside:avoid;margin:0 0 14px;border-radius:18px;overflow:hidden;position:relative;cursor:zoom-in;background:var(--card);border:1px solid var(--line);}
+  .ph img{width:100%;display:block;transition:transform .5s;} .ph:hover img{transform:scale(1.04);}
+  .ph figcaption{position:absolute;left:0;right:0;bottom:0;padding:28px 14px 12px;font-size:13px;font-weight:600;background:linear-gradient(transparent,rgba(0,0,0,.8));}
+  .lb{position:fixed;inset:0;z-index:50;background:rgba(5,5,10,.94);display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:20px;}
+  .lb.open{display:flex;} .lb img{max-width:94vw;max-height:82vh;border-radius:12px;} .lb .cap{color:var(--soft);font-size:14px;}
+  .lb button{position:absolute;background:rgba(255,255,255,.08);border:1px solid var(--line);color:#fff;width:46px;height:46px;border-radius:50%;font-size:20px;cursor:pointer;}
+  .lb .c{top:20px;right:20px;} .lb .p{left:20px;top:50%;} .lb .n{right:20px;top:50%;}
   .reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease;} .reveal.in{opacity:1;transform:none;}
   @media(max-width:620px){.ti{grid-template-columns:1fr}.ti .res{grid-row:auto;grid-column:1;justify-content:flex-start}.nav .links{display:none}}
   @media print{.nav,.balls{display:none}.hero{min-height:auto}.reveal{opacity:1;transform:none}}
 </style>
 </head>
 <body>
-<div class="nav"><a href="index.html">← Sachin Chamaria Page</a><div class="links"><a href="#highlights">Highlights</a><a href="#national">National</a><a href="#journey">Journey</a><a href="boccia.html">Records &amp; Certificates</a></div></div>
+<div class="nav"><a href="index.html">← Sachin Chamaria Page</a><div class="links"><a href="#highlights">Highlights</a><a href="#national">National</a><a href="#journey">Journey</a><a href="#gallery">Gallery</a><a href="boccia.html">Records &amp; Certificates</a></div></div>
 
 <header class="hero">
+  <div class="heroimg" id="heroimg"></div>
   <div class="balls" id="balls"></div>
   <div class="hero-in">
     <div class="eyebrow">International Boccia Athlete · BC3 · Team India</div>
@@ -113,6 +125,14 @@
   <div class="sh"><h2>The journey</h2><div class="filters" id="filters"><button class="on" data-f="all">All</button><button data-f="National">National</button><button data-f="International">International</button></div></div>
   <div class="tl" id="tl"></div>
 </section>
+
+<section id="gallery" class="reveal">
+  <div class="kicker">Moments</div>
+  <div class="sh"><h2>In action</h2><p>From the courts of Nagoya, Seoul and Cairo, representing India on the world stage.</p></div>
+  <div class="gal" id="gal"></div>
+</section>
+
+<div class="lb" id="lb"><button class="c" id="lbc">✕</button><button class="p" id="lbp">‹</button><img id="lbimg" alt=""><div class="cap" id="lbcap"></div><button class="n" id="lbn">›</button></div>
 
 <footer>Boccia achievements of Sachin Chamaria · BC3 category · Data from the live records register</footer>
 
@@ -174,6 +194,26 @@ const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)e.targe
 document.querySelectorAll('#filters button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#filters button').forEach(x=>x.classList.remove('on'));b.classList.add('on');filt=b.dataset.f;renderTl();});
 supa.from('sachin_boccia_records').select('*').order('start_date',{ascending:false}).then(({data,error})=>{
   if(error){$('lead').textContent='Could not load achievements right now.';return;} rows=data||[]; render();});
+
+// ---- photo gallery (private bucket, signed URLs) ----
+let photos=[], cur=0;
+async function loadPhotos(){
+  const B=supa.storage.from('sachin-boccia-certificates');
+  const {data,error}=await B.list('photos',{limit:200,sortBy:{column:'name',order:'asc'}});
+  if(error||!data||!data.length){$('gallery').style.display='none';return;}
+  const files=data.filter(f=>/\.(jpe?g|png|webp)$/i.test(f.name));
+  const {data:urls}=await B.createSignedUrls(files.map(f=>'photos/'+f.name),3600);
+  photos=files.map((f,i)=>({url:urls[i].signedUrl,cap:f.name.replace(/^\d+_/,'').replace(/\.[^.]+$/,'')}));
+  $('gal').innerHTML=photos.map((p,i)=>'<figure class="ph" data-i="'+i+'"><img loading="lazy" src="'+p.url+'" alt="'+esc(p.cap)+'"><figcaption>'+esc(p.cap)+'</figcaption></figure>').join('');
+  $('gal').querySelectorAll('.ph').forEach(f=>f.onclick=()=>show(+f.dataset.i));
+  const hero=photos.find(p=>/podium/i.test(p.cap))||photos[0];
+  const im=new Image(); im.onload=()=>{$('heroimg').style.backgroundImage='url("'+hero.url+'")';$('heroimg').classList.add('on');}; im.src=hero.url;
+}
+function show(i){cur=(i+photos.length)%photos.length;$('lbimg').src=photos[cur].url;$('lbcap').textContent=photos[cur].cap;$('lb').classList.add('open');}
+$('lbc').onclick=()=>$('lb').classList.remove('open'); $('lbp').onclick=()=>show(cur-1); $('lbn').onclick=()=>show(cur+1);
+$('lb').onclick=e=>{if(e.target.id==='lb')$('lb').classList.remove('open');};
+document.addEventListener('keydown',e=>{if(!$('lb').classList.contains('open'))return;if(e.key==='Escape')$('lb').classList.remove('open');if(e.key==='ArrowLeft')show(cur-1);if(e.key==='ArrowRight')show(cur+1);});
+loadPhotos();
 </script>
 </body>
 </html>
