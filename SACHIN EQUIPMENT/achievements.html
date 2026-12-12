@@ -87,6 +87,18 @@
   .lb.open{display:flex;} .lb img{max-width:94vw;max-height:82vh;border-radius:12px;} .lb .cap{color:var(--soft);font-size:14px;}
   .lb button{position:absolute;background:rgba(255,255,255,.08);border:1px solid var(--line);color:#fff;width:46px;height:46px;border-radius:50%;font-size:20px;cursor:pointer;}
   .lb .c{top:20px;right:20px;} .lb .p{left:20px;top:50%;} .lb .n{right:20px;top:50%;}
+  .hero.split{justify-content:center;text-align:left;}
+  .hero.split .hero-in{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;max-width:1180px;width:100%;}
+  .hero.split .flag{margin-left:0;} .hero.split p.lead{margin:0;}
+  .player{position:relative;justify-self:center;width:min(440px,90%);aspect-ratio:3/4;}
+  .player::before{content:"";position:absolute;inset:-14px;border-radius:50% 50% 46% 46%;background:conic-gradient(from 200deg,var(--saffron),var(--gold),#fff,var(--green),var(--blue),var(--saffron));filter:blur(18px);opacity:.55;animation:spin 14s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .player .frame{position:absolute;inset:0;border-radius:50% 50% 46% 46%;overflow:hidden;border:3px solid rgba(245,197,66,.7);box-shadow:0 40px 90px -20px rgba(0,0,0,.8);}
+  .player img{width:100%;height:100%;object-fit:cover;object-position:40% 30%;filter:saturate(1.25) contrast(1.08) brightness(1.05);transform:scale(1.04);}
+  .player .frame::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(11,11,18,.75),transparent 45%),radial-gradient(circle at 70% 20%,rgba(91,140,255,.25),transparent 55%);mix-blend-mode:normal;}
+  .player .badge{position:absolute;left:-18px;bottom:34px;padding:10px 16px;border-radius:14px;background:rgba(20,20,30,.85);border:1px solid var(--line);backdrop-filter:blur(8px);font-size:13px;font-weight:700;}
+  .player .badge b{color:var(--gold);}
+  @media(max-width:860px){.hero.split .hero-in{grid-template-columns:1fr;text-align:center}.hero.split .flag{margin:26px auto 0}.hero.split p.lead{margin:0 auto}.player{width:min(320px,80%)}}
   .reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease;} .reveal.in{opacity:1;transform:none;}
   @media(max-width:620px){.ti{grid-template-columns:1fr}.ti .res{grid-row:auto;grid-column:1;justify-content:flex-start}.nav .links{display:none}}
   @media print{.nav,.balls{display:none}.hero{min-height:auto}.reveal{opacity:1;transform:none}}
@@ -95,14 +107,16 @@
 <body>
 <div class="nav"><a href="index.html">← Sachin Chamaria Page</a><div class="links"><a href="#highlights">Highlights</a><a href="#national">National</a><a href="#journey">Journey</a><a href="#gallery">Gallery</a><a href="boccia.html">Records &amp; Certificates</a></div></div>
 
-<header class="hero">
+<header class="hero split">
   <div class="heroimg" id="heroimg"></div>
   <div class="balls" id="balls"></div>
-  <div class="hero-in">
+  <div class="hero-in"><div>
     <div class="eyebrow">International Boccia Athlete · BC3 · Team India</div>
     <h1>Sachin <span>Chamaria</span></h1>
     <p class="lead" id="lead">National champion and international medallist in Boccia, representing India on the World Boccia stage since 2021.</p>
     <div class="flag"><i></i><i></i><i></i></div>
+  </div>
+    <div class="player" id="player" style="display:none"><div class="frame"><img id="playerImg" alt="Sachin Chamaria playing Boccia"></div><div class="badge">🥇 <b id="goldN">10×</b> Gold medallist</div></div>
   </div>
 </header>
 
@@ -151,14 +165,14 @@ const nice=s=>{const k=kind(s);return k==='gold'||k==='silver'||k==='bronze'?k[0
 let rows=[], filt='all';
 
 // decorative boccia balls
-[['r',90,'8%','22%'],['b',70,'84%','30%'],['w',40,'72%','70%'],['r',46,'16%','74%'],['b',30,'30%','14%'],['w',24,'62%','16%']].forEach(([c,s,l,t],i)=>{
+[['r',90,'8%','22%'],['b',70,'84%','30%'],['w',40,'72%','70%'],['r',46,'6%','86%'],['b',30,'30%','14%'],['w',24,'62%','16%']].forEach(([c,s,l,t],i)=>{
   const b=document.createElement('div');b.className='ball '+c;Object.assign(b.style,{width:s+'px',height:s+'px',left:l,top:t,animationDelay:(i*0.8)+'s'});$('balls').appendChild(b);});
 
 function count(lv){const c={gold:0,silver:0,bronze:0};rows.filter(r=>!lv||r.level===lv).forEach(r=>[r.individual_result,r.pair_result].forEach(v=>{const k=kind(v);if(c[k]!==undefined)c[k]++;}));return c;}
 function animate(el,to){let n=0;const step=Math.max(1,Math.ceil(to/30));const t=setInterval(()=>{n=Math.min(to,n+step);el.textContent=n;if(n>=to)clearInterval(t);},35);}
 function render(){
   const all=count(),nat=count('National'),intl=count('International');
-  const total=all.gold+all.silver+all.bronze;
+  const total=all.gold+all.silver+all.bronze; $('goldN').textContent=all.gold+'×';
   const played=rows.filter(r=>kind(r.individual_result)!=='up');
   const countries=new Set(rows.filter(r=>r.level==='International'&&kind(r.individual_result)!=='up').map(r=>String(r.location||'').split(',').pop().trim()).filter(Boolean));
   const st=[[total,'Total medals','National '+(nat.gold+nat.silver+nat.bronze)+' · International '+(intl.gold+intl.silver+intl.bronze),'var(--ink)'],
@@ -206,8 +220,8 @@ async function loadPhotos(){
   photos=files.map((f,i)=>({url:urls[i].signedUrl,cap:f.name.replace(/^\d+_/,'').replace(/\.[^.]+$/,'')}));
   $('gal').innerHTML=photos.map((p,i)=>'<figure class="ph" data-i="'+i+'"><img loading="lazy" src="'+p.url+'" alt="'+esc(p.cap)+'"><figcaption>'+esc(p.cap)+'</figcaption></figure>').join('');
   $('gal').querySelectorAll('.ph').forEach(f=>f.onclick=()=>show(+f.dataset.i));
-  const hero=photos.find(p=>/podium/i.test(p.cap))||photos[0];
-  const im=new Image(); im.onload=()=>{$('heroimg').style.backgroundImage='url("'+hero.url+'")';$('heroimg').classList.add('on');}; im.src=hero.url;
+  const pl=photos.find(p=>/lining up/i.test(p.cap))||photos.find(p=>/in play/i.test(p.cap))||photos[0];
+  $('playerImg').onload=()=>{$('player').style.display='';}; $('playerImg').src=pl.url;
 }
 function show(i){cur=(i+photos.length)%photos.length;$('lbimg').src=photos[cur].url;$('lbcap').textContent=photos[cur].cap;$('lb').classList.add('open');}
 $('lbc').onclick=()=>$('lb').classList.remove('open'); $('lbp').onclick=()=>show(cur-1); $('lbn').onclick=()=>show(cur+1);
