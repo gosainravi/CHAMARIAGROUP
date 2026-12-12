@@ -157,7 +157,7 @@ function render(){
   $('hl').innerHTML=hl.map(h=>'<div class="hcard '+h.k+'"><div class="m">'+icon[h.k]+'</div><h3>'+nice(h.k)+' · '+esc(h.cat)+'</h3><div class="where">'+esc(h.r.event_name)+'</div><div class="when">'+esc(h.r.location)+' · '+esc(String(h.r.start_date||'').slice(0,4))+'</div>'+certBtns(h.r)+'</div>').join('')||'<div class="where">No international medals recorded yet.</div>';
 
   // national gold streak
-  const nats=rows.filter(r=>r.level==='National'&&kind(r.individual_result)==='gold').sort((a,b)=>String(a.start_date).localeCompare(String(b.start_date)));
+  const nats=rows.filter(r=>r.level==='National'&&!/state/i.test(r.championship||'')&&kind(r.individual_result)==='gold').sort((a,b)=>String(a.start_date).localeCompare(String(b.start_date)));
   $('streak').innerHTML=nats.map(r=>'<div class="yr"><div class="y">'+esc(String(r.start_date||'').slice(0,4))+'</div><div class="t">'+esc(r.event_name)+'</div><div class="p">🥇 Individual'+(icon[kind(r.pair_result)]?' · '+icon[kind(r.pair_result)]+' Pair':'')+'</div>'+certBtns(r)+'</div>').join('');
   renderTl();
   document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
