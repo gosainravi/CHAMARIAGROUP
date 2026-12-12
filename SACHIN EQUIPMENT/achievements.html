@@ -141,6 +141,8 @@
   .rbox.in .big{color:var(--gold);} .rbox.wr .big{color:#9DB8FF;}
   .yrs{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
   .yr{min-width:64px;padding:8px 10px;border-radius:14px;text-align:center;background:rgba(255,255,255,.05);border:1px solid var(--line);}
+  .ylink{text-decoration:none;color:inherit;cursor:pointer;transition:border-color .2s,transform .2s;} .ylink:hover{border-color:#9DB8FF;transform:translateY(-2px);}
+  #wrChart a{cursor:pointer;}
   .yr b{display:block;font-family:var(--serif);font-size:20px;} .yr span{font-size:11px;color:var(--soft);}
   .reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease;} .reveal.in{opacity:1;transform:none;}
   @media(max-width:620px){.ti{grid-template-columns:1fr}.ti .res{grid-row:auto;grid-column:1;justify-content:flex-start}.nav .links{display:none}}
@@ -173,7 +175,7 @@
     <div class="rbox in"><h3>National Ranking · BC3</h3><div class="big">No. 1</div><div style="color:var(--soft);font-size:16px">Ranked from 2021 till date</div><div class="yrs" style="flex-direction:column;gap:8px">
       <div class="yr" style="text-align:left;padding:10px 14px"><b style="font-size:17px">🥇 6-time National Gold Medallist</b></div>
       <div class="yr" style="text-align:left;padding:10px 14px"><b style="font-size:17px">🏆 1-time National Champion</b><span>Boccia Federation Cup · Purple Fest, Goa 2025</span></div></div></div>
-    <div class="rbox wr" id="wrBox"><h3>World Boccia ranking · BC3</h3><div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><div><div class="big" id="wrBest">–</div><div style="color:var(--soft)" id="wrSub"></div></div><svg id="wrChart" viewBox="0 0 300 130" style="flex:1;min-width:220px;max-width:340px;height:auto"></svg></div><div class="yrs" id="wrYrs"></div><div style="margin-top:12px;font-size:12px;color:var(--soft)">Source: World Boccia year-end (31 Dec) rankings, BC3 Individuals · Male — <a href="https://www.worldboccia.com/rankings/" target="_blank" rel="noopener" style="color:#9DB8FF">worldboccia.com/rankings</a></div></div>
+    <div class="rbox wr" id="wrBox"><h3>World Boccia ranking · BC3</h3><div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><div><div class="big" id="wrBest">–</div><div style="color:var(--soft)" id="wrSub"></div></div><svg id="wrChart" viewBox="0 0 300 130" style="flex:1;min-width:220px;max-width:340px;height:auto"></svg></div><div class="yrs" id="wrYrs"></div><div style="margin-top:8px;font-size:12px;color:var(--soft)">Tap a year or a point on the graph to open that year's official ranking PDF.</div><div style="margin-top:12px;font-size:12px;color:var(--soft)">Source: World Boccia year-end (31 Dec) rankings, BC3 Individuals · Male — <a href="https://www.worldboccia.com/rankings/" target="_blank" rel="noopener" style="color:#9DB8FF">worldboccia.com/rankings</a></div></div>
   </div>
 </section>
 
@@ -239,8 +241,15 @@ const wbTag=r=>{const m=String(r.event_name+' '+(r.championship||'')).match(/Wor
 // World Boccia: fill in the year-end world ranking for each year, e.g. 2024: 12
 // World Boccia BC3 Men Individual, year-end (31 Dec) ranking, from worldboccia.com / worldboccia.io
 const WORLD_RANK={2021:50,2022:41,2023:61,2024:22,2025:20,2026:22};
+const WR_PDF={
+  2021:'https://www.worldboccia.com/wp-content/uploads/2022/07/Rankings-_-31_12_2021_BMS_V.01_06_2022.pdf',
+  2022:'https://www.worldboccia.com/wp-content/uploads/2023/04/Rankings-_-31_12_2022_BMS-compressed.pdf',
+  2023:'https://www.worldboccia.com/wp-content/uploads/2024/05/Rankings-_-Boccia-Management-System_31stDec2023-compressed1.pdf',
+  2024:'https://bisfedcom.sharepoint.com/:b:/g/EXfxzTzaR0ZBjC85Mec3dP0Bkk8EbNenHII0DXXZS8L6ow?e=jnoJP3',
+  2025:'https://www.worldboccia.com/wp-content/uploads/2026/03/2025_Final-Rankings.pdf',
+  2026:'https://worldboccia.io/rankings'};
 function renderRanks(){
-  const yrs=o=>Object.keys(o).sort().map(y=>'<div class="yr"><b>#'+o[y]+'</b><span>'+y+'</span></div>').join('');
+  const yrs=o=>Object.keys(o).sort().map(y=>WR_PDF[y]?'<a class="yr ylink" href="'+WR_PDF[y]+'" target="_blank" rel="noopener" title="Open World Boccia '+y+' ranking"><b>#'+o[y]+'</b><span>'+y+' 📄</span></a>':'<div class="yr"><b>#'+o[y]+'</b><span>'+y+'</span></div>').join('');
   const w=Object.keys(WORLD_RANK);
   if(!w.length){document.getElementById('wrBox').style.display='none';return;}
   const by=w.sort().pop(), best=WORLD_RANK[by];
@@ -255,7 +264,7 @@ function renderRanks(){
     '<text x="0" y="12" fill="#A3A3B8" font-size="9">better ↑</text>'+
     '<polygon points="'+X(0)+',100 '+pts+' '+X(ys.length-1)+',100" fill="url(#wg)"/>'+
     '<polyline points="'+pts+'" fill="none" stroke="#9DB8FF" stroke-width="2.5" stroke-linejoin="round"/>'+
-    ys.map((y,i)=>'<circle cx="'+X(i)+'" cy="'+Y(v[i])+'" r="4" fill="'+(i==ys.length-1?'#F5C542':'#9DB8FF')+'"/><text x="'+X(i)+'" y="'+(Y(v[i])-8)+'" fill="#F4F4F8" font-size="10" font-weight="700" text-anchor="middle">#'+v[i]+'</text><text x="'+X(i)+'" y="122" fill="#A3A3B8" font-size="9.5" text-anchor="middle">'+y+'</text>').join('');
+    ys.map((y,i)=>'<a href="'+WR_PDF[y]+'" target="_blank" rel="noopener"><title>Open World Boccia '+y+' ranking</title><circle cx="'+X(i)+'" cy="'+Y(v[i])+'" r="12" fill="transparent"/><circle cx="'+X(i)+'" cy="'+Y(v[i])+'" r="4" fill="'+(i==ys.length-1?'#F5C542':'#9DB8FF')+'"/><text x="'+X(i)+'" y="'+(Y(v[i])-8)+'" fill="#F4F4F8" font-size="10" font-weight="700" text-anchor="middle">#'+v[i]+'</text><text x="'+X(i)+'" y="122" fill="#A3A3B8" font-size="9.5" text-anchor="middle">'+y+'</text></a>').join('');
 }
 renderRanks();
 const icon={gold:'🥇',silver:'🥈',bronze:'🥉'};
