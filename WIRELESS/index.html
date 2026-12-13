@@ -330,7 +330,14 @@ footer{margin-top:30px;color:var(--ink-soft);font-size:13px;text-align:center}
   <h2>Data ka Safar — Sender se Receiver tak</h2>
   <p>Message likho aur <b>Send</b> dabao. Har stage par ruk kar dikhega ki data kis roop mein hai.</p>
   <div class="ctrls">
+   <span class="spd" id="jKind"><button data-k="text" class="on">✍️ Text</button><button data-k="photo">🖼️ Photo</button></span>
    <input type="text" id="jMsg" value="Hi Ravi" maxlength="16">
+   <span id="jPhotoBox" style="display:none;align-items:center;gap:8px">
+    <canvas id="jPrev" width="16" height="16" style="width:48px;height:48px;image-rendering:pixelated;border-radius:6px"></canvas>
+    <label class="btn ghost" style="cursor:pointer;color:var(--ink)">📁 Photo chuno<input type="file" id="jFile" accept="image/*" hidden></label>
+    <button class="btn ghost" id="jSample">🌄 Sample photo</button>
+    <small style="color:var(--ink-soft)">16×16 pixel, black &amp; white = 256 bytes</small>
+   </span>
    <button class="btn" id="jSend">▶ Send</button>
    <label>Noise <input type="range" id="jNoise" min="0" max="10" value="2"></label>
   </div>
@@ -598,19 +605,41 @@ const J={stage:-1, t:0, paused:false, bits:[], rx:[], pkts:[], msg:"", txIdx:0, 
 const PKT_BYTES=4;
 function crc(arr){ return arr.reduce((a,b)=>(a+b)&255,0); }
 function bin(v,n=8){ return v.toString(2).padStart(n,"0"); }
+/* --- photo mode --- */
+const PW=16; J.kind="text"; J.photo=null;
+function photoFrom(src){ const c=document.createElement("canvas"); c.width=c.height=PW; const g=c.getContext("2d"); g.imageSmoothingEnabled=true; g.drawImage(src,0,0,PW,PW);
+  const d=g.getImageData(0,0,PW,PW).data, out=[]; for(let i=0;i<PW*PW;i++) out.push(Math.round(.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2])); return out; }
+function samplePhoto(){ const c=document.createElement("canvas"); c.width=c.height=64; const g=c.getContext("2d");
+  const sky=g.createLinearGradient(0,0,0,40); sky.addColorStop(0,"#223"); sky.addColorStop(1,"#99a"); g.fillStyle=sky; g.fillRect(0,0,64,64);
+  g.fillStyle="#fff"; g.beginPath(); g.arc(46,16,9,0,TAU); g.fill();
+  g.fillStyle="#444"; g.beginPath(); g.moveTo(0,48); g.lineTo(20,22); g.lineTo(36,44); g.lineTo(48,32); g.lineTo(64,48); g.lineTo(64,64); g.lineTo(0,64); g.fill();
+  g.fillStyle="#111"; g.fillRect(0,54,64,10); return photoFrom(c); }
+function pxDraw(g,arr,x,y,s,count=arr.length,ref=null){ for(let i=0;i<Math.min(count,arr.length);i++){ const v=arr[i]; g.fillStyle=`rgb(${v},${v},${v})`; g.fillRect(x+(i%PW)*s,y+Math.floor(i/PW)*s,s,s);
+  if(ref && ref[i]!==v){ g.strokeStyle="#FF2233"; g.lineWidth=1; g.strokeRect(x+(i%PW)*s+.5,y+Math.floor(i/PW)*s+.5,s-1,s-1);} } }
+function showPrev(){ const g=$("#jPrev").getContext("2d"); g.clearRect(0,0,PW,PW); if(J.photo) J.photo.forEach((v,i)=>{ g.fillStyle=`rgb(${v},${v},${v})`; g.fillRect(i%PW,Math.floor(i/PW),1,1); }); }
+J.photo=samplePhoto(); showPrev();
+$("#jKind").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; J.kind=b.dataset.k; document.querySelectorAll("#jKind button").forEach(x=>x.classList.toggle("on",x===b));
+  $("#jMsg").style.display=J.kind==="text"?"":"none"; $("#jPhotoBox").style.display=J.kind==="photo"?"inline-flex":"none"; };
+$("#jSample").onclick=()=>{ J.photo=samplePhoto(); showPrev(); };
+$("#jFile").onchange=e=>{ const f=e.target.files[0]; if(!f) return; const img=new Image(); img.onload=()=>{ J.photo=photoFrom(img); showPrev(); URL.revokeObjectURL(img.src); }; img.src=URL.createObjectURL(f); };
 function setStage(i){ J.stage=i; J.t=0; STAGES.forEach((_,k)=>{ const el=$("#st"+k); el.classList.toggle("on",k===i); el.classList.toggle("done",k<i); }); renderDetail(); }
 function renderDetail(){
   const d=$("#jDetail"); const m=J.msg, bytes=[...new TextEncoder().encode(m)];
   const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  const PH=J.sent==="photo", LIM=PH?256:1e9, more=J.bits.length>LIM?`<i class="lit" style="opacity:.5"> … +${J.bits.length-LIM} bits aur</i>`:"";
+  if(PH && J.stage===0){ d.innerHTML=`<h4>1. Aapki photo</h4><p>Photo = chhote-chhote rang ke dots (<b>pixels</b>) ki jaali. Yahan ${PW}×${PW} = <b>${PW*PW} pixels</b>, black &amp; white.</p><p>Asli phone photo mein ~1.2 crore pixels × 3 rang hote hain — isliye pehle compress (JPEG) karte hain.</p>`; return; }
+  if(PH && J.stage===1){ d.innerHTML=`<h4>2. Har pixel → number (byte)</h4><p>0 = bilkul kaala, 255 = bilkul safed. Pehli line ke pixels:</p><div class="bytes">${J.photo.slice(0,PW).map((b,i)=>`<div class="byte" style="animation-delay:${i*.05}s"><span style="display:block;width:22px;height:14px;margin:0 auto 2px;background:rgb(${b},${b},${b});border-radius:3px"></span><b>${b}</b></div>`).join("")}</div><p style="margin-top:8px">Poori photo = ${PW*PW} bytes.</p>`; return; }
+  if(PH && J.stage===2){ d.innerHTML=`<h4>3. Photo ko packets mein todna</h4><p>Har line (${PW} pixels) ek packet — kul <b>${J.pkts.length} packets</b>. Har packet par header (seq number) aur checksum.</p>${J.pkts.slice(0,4).map((p,i)=>`<div class="pkt" style="animation-delay:${i*.2}s"><span class="h">HDR seq:${i+1}/${J.pkts.length}</span><span class="d">DATA [${p.join(", ")}]</span><span class="c">CHK ${crc(p)}</span></div>`).join("")}<p>… aur ${J.pkts.length-4} packets.</p>`; return; }
+  if(PH && J.stage===7){ const bad=J.rxPk.filter(x=>!x.ok).length; d.innerHTML=`<h4>8. Decoding — bits → bytes → pixels → photo</h4><p>${bad?`<b style="color:var(--e)">${bad} packet</b> mein checksum galat mila (noise) → receiver ne dobara maange (re-send).`:`<b style="color:var(--ok)">Saare packets ka checksum sahi.</b>`} Phir seq number ke order mein lines jod kar photo banayi.</p><div class="out">🖼️ Photo receiver tak pahunch gayi! 🎉</div><p>Upar canvas mein: bayein — noise ke saath jo aaya (laal box = galat pixel), dayein — re-send ke baad final photo.</p>`; return; }
   switch(J.stage){
    case 0: d.innerHTML=`<h4>1. Aapka message</h4><p>Sender ke computer mein text hai: <span class="out" style="color:var(--y)">“${esc(m)}”</span></p><p>Computer letters nahi samajhta — sirf numbers.</p>`; break;
    case 1: d.innerHTML=`<h4>2. Har letter → number (byte) — UTF-8 / ASCII</h4><div class="bytes">${bytes.map((b,i)=>`<div class="byte" style="animation-delay:${i*.08}s">${esc(String.fromCharCode(b)===" "?"␣":String.fromCharCode(b))}<b>${b}</b></div>`).join("")}</div><p style="margin-top:8px">Jaise “H” = 72, “i” = 105. Har number 0–255 = 1 byte.</p>`; break;
    case 2: d.innerHTML=`<h4>3. Bytes ko packets mein todna</h4><p>Bada data chhote dabbon (packets) mein jaata hai. Har packet par <b>header</b> (kisne bheja, kisko, kaun sa number) aur <b>checksum</b> (galti pakadne ke liye) lagta hai.</p>${J.pkts.map((p,i)=>`<div class="pkt" style="animation-delay:${i*.25}s"><span class="h">HDR from:A to:B seq:${i+1}/${J.pkts.length}</span><span class="d">DATA [${p.map(b=>b).join(", ")}] “${esc(String.fromCharCode(...p))}”</span><span class="c">CHK ${crc(p)}</span></div>`).join("")}`; break;
-   case 3: d.innerHTML=`<h4>4. Packets → 0 aur 1 (bits)</h4><p>Har byte = 8 bits. Poora message ab ${J.bits.length} bits ki line hai (header + data + checksum):</p><div class="bits">${J.bits.map((b,i)=>`<i class="lit" style="transition-delay:${i*4}ms">${b}</i>${(i+1)%8===0?" ":""}`).join("")}</div>`; break;
+   case 3: d.innerHTML=`<h4>4. Packets → 0 aur 1 (bits)</h4><p>Har byte = 8 bits. Poora ${PH?"photo":"message"} ab ${J.bits.length} bits ki line hai (header + data + checksum):</p><div class="bits">${J.bits.slice(0,LIM).map((b,i)=>`<i class="lit">${b}</i>${(i+1)%8===0?" ":""}`).join("")}${more}</div>`; break;
    case 4: d.innerHTML=`<h4>5. Modulation — bits ko wave par chadhana (PSK)</h4><p>Carrier wave ka <b>phase</b> badla jaata hai: <b style="color:var(--y)">1 = seedhi wave</b>, <b style="color:var(--b)">0 = ulti wave (180°)</b>. Upar canvas mein har bit ke neeche uski wave dikh rahi hai.</p><p>Real Wi-Fi mein yahi kaam QAM + OFDM se hota hai — ek saath hazaaron bits.</p>`; break;
-   case 5: d.innerHTML=`<h4>6. Hawa mein safar — antenna se antenna</h4><p>Wave light ki speed (3×10⁸ m/s) se jaati hai. Raaste mein <b>noise</b> lehar ko thoda bigaad deta hai. Bits chalte hue:</p><div class="bits" id="jBitsLive">${J.bits.map((b,i)=>`<i id="b${i}">${b}</i>${(i+1)%8===0?" ":""}`).join("")}</div>`; break;
+   case 5: d.innerHTML=`<h4>6. Hawa mein safar — antenna se antenna</h4><p>Wave light ki speed (3×10⁸ m/s) se jaati hai. Raaste mein <b>noise</b> lehar ko thoda bigaad deta hai. Bits chalte hue:</p><div class="bits" id="jBitsLive">${J.bits.slice(0,LIM).map((b,i)=>`<i id="b${i}">${b}</i>${(i+1)%8===0?" ":""}`).join("")}${more}</div>`; J.bEls=[...d.querySelectorAll(".bits i[id]")]; J.marked=0; J.lit=0; break;
    case 6: { const errs=J.rx.reduce((a,b,i)=>a+(b!==J.bits[i]),0);
-     d.innerHTML=`<h4>7. Demodulation — wave se bits wapas</h4><p>Receiver har time-slot mein wave ka phase check karta hai: seedhi → 1, ulti → 0.</p><div class="bits">${J.rx.map((b,i)=>`<i class="${b===J.bits[i]?"rx":"err"}">${b}</i>${(i+1)%8===0?" ":""}`).join("")}</div><p>${errs?`<b style="color:var(--e)">${errs} bit galat aaye</b> (noise ki wajah se, laal underline) — checksum pakad lega.`:`<b style="color:var(--ok)">Saare bits sahi mile.</b>`}</p>`; } break;
+     d.innerHTML=`<h4>7. Demodulation — wave se bits wapas</h4><p>Receiver har time-slot mein wave ka phase check karta hai: seedhi → 1, ulti → 0.</p><div class="bits">${J.rx.slice(0,LIM).map((b,i)=>`<i class="${b===J.bits[i]?"rx":"err"}">${b}</i>${(i+1)%8===0?" ":""}`).join("")}${J.rx.length>LIM?" …":""}</div><p>${errs?`<b style="color:var(--e)">${errs} bit galat aaye</b> (noise ki wajah se, laal underline) — checksum pakad lega.`:`<b style="color:var(--ok)">Saare bits sahi mile.</b>`}</p>`; } break;
    case 7: { let html=`<h4>8. Decoding — bits → bytes → packets → message</h4>`; let out=""; let off=0;
      J.pkts.forEach((p,i)=>{ const hdr=2; const rxBytes=[]; for(let k=0;k<hdr+p.length+1;k++){ rxBytes.push(parseInt(J.rx.slice(off+k*8,off+k*8+8).join(""),2)); } off+=(hdr+p.length+1)*8;
        const data=rxBytes.slice(hdr,hdr+p.length), ok=crc(data)===rxBytes[hdr+p.length];
@@ -621,10 +650,14 @@ function renderDetail(){
   }
 }
 function startJourney(){
-  let m=$("#jMsg").value.replace(/[^\x20-\x7E]/g,"")||"Hi"; J.msg=m;
-  const bytes=[...m].map(c=>c.charCodeAt(0)); J.pkts=[]; for(let i=0;i<bytes.length;i+=PKT_BYTES) J.pkts.push(bytes.slice(i,i+PKT_BYTES));
+  J.sent=J.kind; let bytes, size;
+  if(J.kind==="photo"){ bytes=J.photo.slice(); size=PW; J.msg="photo"; }
+  else { const m=$("#jMsg").value.replace(/[^\x20-\x7E]/g,"")||"Hi"; J.msg=m; bytes=[...m].map(c=>c.charCodeAt(0)); size=PKT_BYTES; }
+  J.pkts=[]; for(let i=0;i<bytes.length;i+=size) J.pkts.push(bytes.slice(i,i+size));
   J.bits=[]; J.pkts.forEach((p,i)=>{ [0xA0|((i+1)&15), p.length, ...p, crc(p)].forEach(v=>J.bits.push(...bin(v).split("").map(Number))); });
   const nz=+$("#jNoise").value; J.rx=J.bits.map(b=> Math.random()< nz*0.0035 ? 1-b : b);
+  J.rxPk=[]; J.rxData=[]; let off=0; J.pkts.forEach(p=>{ const L=p.length+3, rb=[]; for(let k=0;k<L;k++) rb.push(parseInt(J.rx.slice(off+k*8,off+k*8+8).join(""),2)); off+=L*8;
+    const data=rb.slice(2,2+p.length); J.rxPk.push({data,ok:crc(data)===rb[2+p.length]}); J.rxData.push(...data); });
   J.running=true; J.paused=false; $("#jPause").textContent="⏸ Pause"; setStage(0);
 }
 $("#jSend").onclick=startJourney;
@@ -647,17 +680,23 @@ function drawJourney(t,dt){
   if(J.stage<0){ txt(g,"Message likho aur Send dabao ▶",550,150,"#83838F",16,"center"); return; }
   const st=J.stage, p=Math.min(1,J.t/(DUR[st]||1));
   // screen content on sender / receiver
-  txt(g, st<=4? J.msg.slice(0,10):"", 95,208,"#FFC93C",14,"center");
-  if(st===7) txt(g,J.msg.slice(0,10),1005,208,"#2ECC71",14,"center");
+  const PH=J.sent==="photo";
+  if(PH){ if(st<=4) pxDraw(g,J.photo,71,179,3); if(st===6) pxDraw(g,J.rxData,981,179,3,Math.floor(p*PW*PW)); if(st===7) pxDraw(g,J.photo,981,179,3); }
+  else { txt(g, st<=4? J.msg.slice(0,10):"", 95,208,"#FFC93C",14,"center"); if(st===7) txt(g,J.msg.slice(0,10),1005,208,"#2ECC71",14,"center"); }
   const N=J.bits.length; const n=N;
   if(st<=3){
-    const label=["Text","Bytes","Packets","Bits"][st];
+    const label=[PH?"Photo":"Text","Bytes","Packets","Bits"][st];
+    if(PH && st<3){ if(st===0) pxDraw(g,J.photo,486,78,8);
+      if(st===1){ const k=Math.floor(p*PW*PW); pxDraw(g,J.photo,300,80,8,k); for(let i=0;i<Math.min(k,PW*2);i++){ txt(g,J.photo[i],460+(i%PW)*34,110+Math.floor(i/PW)*28,"#FFC93C",11,"center"); } txt(g,"pixel → number",700,175,"#83838F",12,"center"); }
+      if(st===2){ J.pkts.forEach((pk,i)=>{ const a=Math.min(1,Math.max(0,p*J.pkts.length*1.2-i)); const x=300+a*120, y=72+i*9; g.globalAlpha=Math.max(.15,a); g.fillStyle="#2a1a40"; g.fillRect(x-24,y,22,8); pxDraw(g,pk,x,y,8); g.fillStyle="#1d3324"; g.fillRect(x+130,y,14,8); g.globalAlpha=1; }); txt(g,"HDR",300+120-13,66,"#C9A7FF",10,"center"); txt(g,`${J.pkts.length} packets (har line ek)`,560,66,"#B4B4BE",12); }
+    } else {
     txt(g,`Sender ke andar: ${label} ban raha hai…`,550,60,"#B4B4BE",14,"center");
     // show flowing items from laptop up
     if(st===1){ [...J.msg].forEach((ch,i)=>{ const x=250+i*42, a=Math.min(1,Math.max(0,p*J.msg.length-i)); g.globalAlpha=a; g.fillStyle="#1B1B20"; g.fillRect(x,120,38,48); g.strokeStyle="#FFC93C"; g.strokeRect(x,120,38,48); txt(g,ch===" "?"␣":ch,x+19,140,"#fff",14,"center"); txt(g,ch.charCodeAt(0),x+19,160,"#FFC93C",12,"center"); g.globalAlpha=1; }); }
     if(st===2){ J.pkts.forEach((pk,i)=>{ const a=Math.min(1,Math.max(0,p*J.pkts.length*1.3-i)); const x=250+i*190; g.globalAlpha=a; g.fillStyle="#2a1a40"; g.fillRect(x,115,40,50); g.fillStyle="#16263a"; g.fillRect(x+40,115,100,50); g.fillStyle="#1d3324"; g.fillRect(x+140,115,30,50); txt(g,"HDR",x+20,145,"#C9A7FF",11,"center"); txt(g,String.fromCharCode(...pk),x+90,145,"#9FD3FF",13,"center"); txt(g,"CHK",x+155,145,"#8BE3A8",10,"center"); txt(g,"📦 #"+(i+1),x+85,108,"#B4B4BE",11,"center"); g.globalAlpha=1; }); }
     if(st===3){ const show=Math.floor(p*n); g.font="15px Consolas,monospace"; g.textAlign="left"; for(let i=0;i<Math.min(show,96);i++){ const x=230+(i%48)*15, y=130+Math.floor(i/48)*24; g.fillStyle=J.bits[i]?"#FFC93C":"#83838F"; g.fillText(J.bits[i],x,y);} if(n>96) txt(g,`… total ${n} bits`,550,190,"#83838F",12,"center"); }
     if(st===0){ txt(g,`“${J.msg}”`,550,140,"#FFC93C",26,"center"); }
+    }
   } else {
     // wave between antennas
     const x0=A+50, x1=B-50, span=x1-x0; const win=Math.min(n,24); // bits visible per window
@@ -667,10 +706,12 @@ function drawJourney(t,dt){
     else if(st===5){ head=J.t/ (DUR[5]||1) ; }
     else { head=n+win; }
     if(st===5){ // travel: total time so all bits cross
-      const total=(n+win)/8; head=J.t*8; if(J.t>=total && !J.paused){ setStage(6); return; }
+      const rate=PH?Math.max(8,n/15):8; const total=(n+win)/rate; head=J.t*rate; if(J.t>=total && !J.paused){ setStage(6); return; }
+      if(PH){ const k=Math.min(PW*PW,Math.floor(Math.max(0,head-win)/n*PW*PW)); pxDraw(g,J.rxData,981,179,3,k); }
       txt(g,"📡 Hawa mein safar — bits wave ban kar chal rahe hain",550,24,"#B4B4BE",13,"center");
-      const done=Math.max(0,Math.floor(head-win)); for(let i=0;i<Math.min(done,n);i++){ const el=$("#b"+i); if(el&&!el.className) el.className=J.rx[i]===J.bits[i]?"rx":"err"; }
-      for(let i=0;i<Math.min(Math.floor(head),n);i++){ const el=$("#b"+i); if(el && !el.className) el.className="lit"; }
+      const E=J.bEls||[]; const lit=Math.min(Math.floor(head),E.length), done=Math.min(Math.max(0,Math.floor(head-win)),E.length);
+      for(;J.lit<lit;J.lit++) E[J.lit].className="lit";
+      for(;J.marked<done;J.marked++) E[J.marked].className=J.rx[J.marked]===J.bits[J.marked]?"rx":"err";
     }
     if(st>=6){ txt(g,st===6?"📶 Demodulation: receiver wave ka phase padh kar bits nikaal raha hai":"✅ Decoding complete",550,24,"#B4B4BE",13,"center"); }
     // draw the bits within [head-win, head]
@@ -685,7 +726,8 @@ function drawJourney(t,dt){
       }
     }
     if(st===6){ const show=Math.floor(p*n); g.font="15px Consolas,monospace"; g.textAlign="left"; for(let i=0;i<Math.min(show,96);i++){ const x=230+(i%48)*15, y=150+Math.floor(i/48)*24; g.fillStyle=J.rx[i]===J.bits[i]?"#2ECC71":"#FF4757"; g.fillText(J.rx[i],x,y);} txt(g,"Receiver ke andar mile bits:",550,120,"#B4B4BE",13,"center"); }
-    if(st===7){ txt(g,`📩 “${J.msg}”`,550,140,"#2ECC71",28,"center"); txt(g,"bits → bytes → checksum ✓ → packets jode → letters",550,180,"#83838F",13,"center"); }
+    if(st===7 && PH){ pxDraw(g,J.rxData,340,70,8,PW*PW,J.photo); pxDraw(g,J.photo,630,70,8); txt(g,"Noise ke saath aaya",404,215,"#FF8A94",12,"center"); txt(g,"Re-send ke baad ✓",694,215,"#2ECC71",12,"center"); txt(g,"→",549,140,"#fff",26,"center"); }
+    else if(st===7){ txt(g,`📩 “${J.msg}”`,550,140,"#2ECC71",28,"center"); txt(g,"bits → bytes → checksum ✓ → packets jode → letters",550,180,"#83838F",13,"center"); }
     // labels
     txt(g,"TX",x0,ay-60,"#FF4757",12,"center"); txt(g,"RX",x1,ay-60,"#2ECC71",12,"center");
   }
