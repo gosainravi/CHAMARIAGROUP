@@ -345,6 +345,7 @@ footer{margin-top:30px;color:var(--ink-soft);font-size:13px;text-align:center}
   <div class="jbar">
    <button class="btn" id="jPause">⏸ Pause</button>
    <button class="btn ghost" id="jNext">⏭ Agla step</button>
+   <button class="btn ghost" id="jVoice" title="Har step Hindi mein bol kar samjhaye">🔇 Hindi awaaz: Off</button>
    <span class="sep"></span>
    <span style="font-size:13px;color:var(--ink-mid)">Speed:</span>
    <span class="spd" id="jSpdBtns"><button data-s="0.1">0.1×</button><button data-s="0.25">¼×</button><button data-s="0.5">½×</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="3">3×</button></span>
@@ -622,7 +623,28 @@ $("#jKind").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; J.ki
   $("#jMsg").style.display=J.kind==="text"?"":"none"; $("#jPhotoBox").style.display=J.kind==="photo"?"inline-flex":"none"; };
 $("#jSample").onclick=()=>{ J.photo=samplePhoto(); showPrev(); };
 $("#jFile").onchange=e=>{ const f=e.target.files[0]; if(!f) return; const img=new Image(); img.onload=()=>{ J.photo=photoFrom(img); showPrev(); URL.revokeObjectURL(img.src); }; img.src=URL.createObjectURL(f); };
-function setStage(i){ J.stage=i; J.t=0; STAGES.forEach((_,k)=>{ const el=$("#st"+k); el.classList.toggle("on",k===i); el.classList.toggle("done",k<i); }); renderDetail(); }
+/* --- Hindi voice narration --- */
+const VOICE={on:false, busy:false};
+function narration(i){ const ph=J.sent==="photo", n=J.bits.length, pk=J.pkts.length;
+  const bad=(J.rxPk||[]).filter(x=>!x.ok).length, errs=J.rx.reduce((a,b,k)=>a+(b!==J.bits[k]),0);
+  return [
+   ph? `पहला कदम। ये आपकी फ़ोटो है। फ़ोटो असल में छोटे छोटे बिंदुओं से बनी होती है, जिन्हें पिक्सल कहते हैं। इस फ़ोटो में सोलह गुणा सोलह, यानी दो सौ छप्पन पिक्सल हैं।`
+      : `पहला कदम। भेजने वाले के कंप्यूटर में आपका मैसेज है। लेकिन कंप्यूटर अक्षर नहीं समझता, वो सिर्फ़ नंबर समझता है।`,
+   ph? `दूसरा कदम। हर पिक्सल को एक नंबर में बदला गया। शून्य मतलब बिलकुल काला, और दो सौ पचपन मतलब बिलकुल सफ़ेद। हर नंबर को एक बाइट कहते हैं।`
+      : `दूसरा कदम। हर अक्षर को एक नंबर में बदला गया। जैसे बड़ा एच, बहत्तर बन जाता है। हर नंबर को एक बाइट कहते हैं।`,
+   `तीसरा कदम। डेटा को छोटे छोटे डिब्बों में तोड़ा गया, जिन्हें पैकेट कहते हैं। यहाँ ${pk} पैकेट बने। हर पैकेट पर एक हेडर लगता है, जिसमें लिखा होता है कि किसने भेजा, किसको जाना है, और पैकेट का नंबर क्या है। आख़िर में एक चेकसम लगता है, जिससे गलती पकड़ी जाती है।`,
+   `चौथा कदम। हर बाइट को आठ बिट्स में बदला गया, यानी सिर्फ़ शून्य और एक। अब पूरा ${ph?"फ़ोटो":"मैसेज"} ${n} बिट्स की एक लंबी लाइन है।`,
+   `पाँचवाँ कदम, मॉड्यूलेशन। बिट्स खुद हवा में नहीं जा सकते, इसलिए उन्हें एक तेज़ रेडियो लहर पर चढ़ाया जाता है। पीली लहर सीधी है, मतलब एक। नीली लहर उलटी है, मतलब शून्य। इसे फ़ेज़ मॉड्यूलेशन कहते हैं।`,
+   `छठा कदम। अब ये लहर एंटेना से निकलकर हवा में, रोशनी की रफ़्तार से, रिसीवर के एंटेना तक जा रही है। रास्ते में शोर, यानी नॉइज़, लहर को थोड़ा बिगाड़ देता है।`,
+   `सातवाँ कदम, डीमॉड्यूलेशन। रिसीवर हर लहर को देखता है। सीधी लहर है तो एक, उलटी है तो शून्य। ${errs? `शोर की वजह से ${errs} बिट गलत आ गए, जो लाल रंग में दिख रहे हैं।` : `इस बार सारे बिट सही मिले।`}`,
+   `आख़िरी कदम, डिकोडिंग। बिट्स से वापस बाइट्स बने, और हर पैकेट का चेकसम जाँचा गया। ${bad? `${bad} पैकेट गलत मिले, तो रिसीवर ने उन्हें दोबारा मँगवाया।` : `सारे पैकेट सही मिले।`} फिर पैकेट नंबर के हिसाब से जोड़कर ${ph? "फ़ोटो वापस बन गई" : "अक्षर बने, और मैसेज रिसीवर तक पहुँच गया"}। बधाई हो!`
+  ][i]; }
+function hindiVoice(){ const vs=speechSynthesis.getVoices(); return vs.find(v=>/hi[-_]IN/i.test(v.lang)) || vs.find(v=>/^hi/i.test(v.lang)) || null; }
+function speakStage(i){ if(!VOICE.on || !("speechSynthesis" in window)) return; speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(narration(i)); u.lang="hi-IN"; const v=hindiVoice(); if(v) u.voice=v; u.rate=0.95;
+  VOICE.busy=true; clearTimeout(VOICE.tm); VOICE.tm=setTimeout(()=>{ VOICE.busy=false; }, u.text.length*120+3000);
+  u.onend=u.onerror=()=>{ VOICE.busy=false; clearTimeout(VOICE.tm); }; speechSynthesis.speak(u); }
+function setStage(i){ J.stage=i; J.t=0; speakStage(i); STAGES.forEach((_,k)=>{ const el=$("#st"+k); el.classList.toggle("on",k===i); el.classList.toggle("done",k<i); }); renderDetail(); }
 function renderDetail(){
   const d=$("#jDetail"); const m=J.msg, bytes=[...new TextEncoder().encode(m)];
   const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
@@ -661,7 +683,10 @@ function startJourney(){
   J.running=true; J.paused=false; $("#jPause").textContent="⏸ Pause"; setStage(0);
 }
 $("#jSend").onclick=startJourney;
-$("#jPause").onclick=()=>{ J.paused=!J.paused; $("#jPause").textContent=J.paused?"▶ Resume":"⏸ Pause"; };
+$("#jPause").onclick=()=>{ J.paused=!J.paused; $("#jPause").textContent=J.paused?"▶ Resume":"⏸ Pause"; if("speechSynthesis" in window){ J.paused? speechSynthesis.pause(): speechSynthesis.resume(); } };
+$("#jVoice").onclick=()=>{ if(!("speechSynthesis" in window)){ alert("Is browser mein awaaz ka feature nahi hai. Chrome ya Edge use karein."); return; }
+  VOICE.on=!VOICE.on; $("#jVoice").textContent=VOICE.on?"🔊 Hindi awaaz: On":"🔇 Hindi awaaz: Off"; $("#jVoice").classList.toggle("ghost",!VOICE.on);
+  if(VOICE.on){ speechSynthesis.getVoices(); setTimeout(()=>{ if(VOICE.on && !hindiVoice()) alert("Is computer par Hindi awaaz install nahi mili. Chrome (Google हिन्दी) ya Edge use karein, ya Windows Settings → Time & Language → Speech mein Hindi voice jodein."); },600); if(J.stage>=0) speakStage(J.stage); } else { speechSynthesis.cancel(); VOICE.busy=false; } };
 function setSpd(v){ $("#jSpd").value=v; $("#jSpdTxt").textContent=(+(+v).toFixed(2))+"×"; document.querySelectorAll("#jSpdBtns button").forEach(b=>b.classList.toggle("on",+b.dataset.s==+v)); }
 $("#jSpd").oninput=e=>setSpd(e.target.value);
 $("#jSpdBtns").onclick=e=>{ const b=e.target.closest("button"); if(b){ $("#jSpd").value=b.dataset.s; $("#jSpdTxt").textContent=b.textContent; document.querySelectorAll("#jSpdBtns button").forEach(x=>x.classList.toggle("on",x===b)); } };
@@ -706,7 +731,7 @@ function drawJourney(t,dt){
     else if(st===5){ head=J.t/ (DUR[5]||1) ; }
     else { head=n+win; }
     if(st===5){ // travel: total time so all bits cross
-      const rate=PH?Math.max(8,n/15):8; const total=(n+win)/rate; head=J.t*rate; if(J.t>=total && !J.paused){ setStage(6); return; }
+      const rate=PH?Math.max(8,n/15):8; const total=(n+win)/rate; head=J.t*rate; if(J.t>=total && !J.paused && !(VOICE.on && VOICE.busy)){ setStage(6); return; }
       if(PH){ const k=Math.min(PW*PW,Math.floor(Math.max(0,head-win)/n*PW*PW)); pxDraw(g,J.rxData,981,179,3,k); }
       txt(g,"📡 Hawa mein safar — bits wave ban kar chal rahe hain",550,24,"#B4B4BE",13,"center");
       const E=J.bEls||[]; const lit=Math.min(Math.floor(head),E.length), done=Math.min(Math.max(0,Math.floor(head-win)),E.length);
@@ -731,7 +756,7 @@ function drawJourney(t,dt){
     // labels
     txt(g,"TX",x0,ay-60,"#FF4757",12,"center"); txt(g,"RX",x1,ay-60,"#2ECC71",12,"center");
   }
-  if(J.running && !J.paused && st!==5 && st<7 && J.t>=DUR[st]) setStage(st+1);
+  if(J.running && !J.paused && st!==5 && st<7 && J.t>=DUR[st] && !(VOICE.on && VOICE.busy)) setStage(st+1);
   if(st===7) J.running=false;
 }
 
