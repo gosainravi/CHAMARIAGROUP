@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wireless Communication — Samjho Visual Mein | Chamaria Group</title>
+<style>
+:root{
+  --brand:#FF2233;--brand-wash:rgba(255,34,51,.10);--brand-line:rgba(255,34,51,.28);
+  --bg:#0A0A0C;--surface:#141417;--surface-2:#1B1B20;--ink:#F4F4F7;--ink-mid:#B4B4BE;--ink-soft:#83838F;
+  --line:rgba(255,255,255,.08);--e:#FF4757;--b:#3BA7FF;--ok:#2ECC71;--y:#FFC93C;--radius:14px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 18px 60px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+header .back{text-decoration:none;color:var(--ink-mid);border:1px solid var(--line);padding:6px 12px;border-radius:999px;font-size:13px}
+header .back:hover{border-color:var(--brand-line);color:var(--ink)}
+h1{font-size:clamp(22px,3vw,30px);margin:0;letter-spacing:-.01em}
+h1 span{color:var(--brand)}
+.sub{color:var(--ink-mid);margin:0 0 16px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;position:sticky;top:8px;z-index:5;scrollbar-width:thin}
+.tabs button{flex:0 0 auto;background:none;border:0;color:var(--ink-mid);padding:8px 13px;border-radius:9px;cursor:pointer;font:inherit;font-size:13.5px;white-space:nowrap}
+.tabs button:hover{color:var(--ink);background:var(--surface-2)}
+.tabs button[aria-selected=true]{background:var(--brand);color:#fff;font-weight:600}
+.tabs button.star{border:1px solid var(--brand-line)}
+section.panel{display:none;margin-top:18px;animation:fade .35s ease}
+section.panel.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.grid2{display:grid;grid-template-columns:1.15fr .85fr;gap:16px}
+@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+h2{margin:0 0 6px;font-size:21px}
+h3{margin:14px 0 6px;font-size:16px;color:var(--ink)}
+p{margin:6px 0;color:var(--ink-mid)}
+b,strong{color:var(--ink)}
+canvas{width:100%;display:block;background:#0E0E12;border:1px solid var(--line);border-radius:12px}
+.ctrls{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;align-items:center}
+.ctrls label{font-size:13px;color:var(--ink-mid);display:flex;align-items:center;gap:8px}
+input[type=range]{accent-color:var(--brand);width:140px}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:9px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.btn.ghost{background:var(--surface-2);color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+.formula{font-family:Consolas,monospace;background:var(--surface-2);border:1px solid var(--line);padding:8px 12px;border-radius:8px;display:inline-block;color:var(--y)}
+.pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:999px;background:var(--brand-wash);color:#FF8A94;border:1px solid var(--brand-line);margin:2px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
+.kv div:nth-child(odd){color:var(--ink-soft)}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--ink-soft);font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px}
+.mini{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.mini h4{margin:0 0 4px;font-size:14.5px}
+.mini p{font-size:13px;margin:0}
+.tip{border-left:3px solid var(--brand);background:var(--brand-wash);padding:8px 12px;border-radius:0 8px 8px 0;margin-top:12px;font-size:14px;color:var(--ink)}
+/* Journey */
+.pipe{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:14px 0}
+@media(max-width:860px){.pipe{grid-template-columns:repeat(4,1fr)}}
+.stage{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:8px 6px;text-align:center;font-size:12px;color:var(--ink-soft);transition:.3s}
+.stage .n{display:block;font-size:18px;margin-bottom:2px}
+.stage.on{border-color:var(--brand);color:#fff;background:linear-gradient(180deg,rgba(255,34,51,.25),rgba(255,34,51,.06));box-shadow:0 0 0 3px rgba(255,34,51,.15);transform:translateY(-2px)}
+.stage.done{color:var(--ok);border-color:rgba(46,204,113,.35)}
+.detail{min-height:150px}
+.bytes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.byte{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 7px;font-family:Consolas,monospace;font-size:12px;text-align:center;opacity:0;transform:scale(.7);animation:pop .35s forwards}
+.byte b{display:block;font-size:15px;color:var(--y)}
+@keyframes pop{to{opacity:1;transform:none}}
+.pkt{display:flex;border-radius:9px;overflow:hidden;margin:6px 0;font-family:Consolas,monospace;font-size:12px;opacity:0;animation:pop .4s forwards;border:1px solid var(--line)}
+.pkt span{padding:6px 8px}
+.pkt .h{background:#2a1a40;color:#C9A7FF}.pkt .d{background:#16263a;color:#9FD3FF;flex:1}.pkt .c{background:#1d3324;color:#8BE3A8}
+.bits{font-family:Consolas,monospace;font-size:15px;letter-spacing:2px;word-break:break-all;line-height:1.9}
+.bits i{font-style:normal;opacity:.25;transition:.2s}
+.bits i.lit{opacity:1;color:var(--y)}
+.bits i.rx{opacity:1;color:var(--ok)}
+.bits i.err{opacity:1;color:var(--e);text-decoration:underline}
+.out{font-size:22px;font-weight:700;color:var(--ok);margin-top:8px}
+input[type=text]{background:var(--surface-2);border:1px solid var(--line);color:var(--ink);padding:9px 12px;border-radius:9px;font:inherit;min-width:220px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-mid);margin-top:8px}
+.legend span::before{content:"";display:inline-block;width:12px;height:3px;margin-right:6px;vertical-align:middle;background:var(--c)}
+footer{margin-top:30px;color:var(--ink-soft);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="back" href="../index.html">← Chamaria Group Portal</a>
+  <h1>Wireless Communication <span>— Visual Mein Samjho</span></h1>
+</header>
+<p class="sub">Har tab mein ek concept, animation ke saath. Last tab <b>“Data ka Safar”</b> mein dekho ki aapka message kaise bits banke hawa mein wave ki tarah jata hai aur doosri taraf wapas message ban jata hai.</p>
+
+<nav class="tabs" role="tablist" id="tabs"></nav>
+
+<!-- 1 Wireless -->
+<section class="panel" id="p-wireless">
+ <div class="grid2">
+  <div class="card"><canvas id="cvWireless" width="700" height="320"></canvas></div>
+  <div class="card">
+   <h2>Wireless Communication kya hai?</h2>
+   <p>Bina taar (wire) ke ek jagah se doosri jagah <b>information bhejna</b> — hawa (ya khaali space) ke through <b>electromagnetic waves</b> ki madad se.</p>
+   <h3>Har wireless system ke 3 hisse</h3>
+   <div class="kv">
+    <div>Transmitter</div><div>Data ko wave par “chadhata” hai (modulation) aur antenna se chhodta hai</div>
+    <div>Channel</div><div>Hawa / space — yahan noise, deewar, doori signal ko kamzor karte hain</div>
+    <div>Receiver</div><div>Antenna wave pakadta hai, wave se data “utaarta” hai (demodulation)</div>
+   </div>
+   <h3>Roz ke examples</h3>
+   <span class="pill">FM Radio</span><span class="pill">Mobile 4G/5G</span><span class="pill">Wi-Fi</span><span class="pill">Bluetooth</span><span class="pill">GPS</span><span class="pill">TV Remote (IR)</span><span class="pill">Satellite TV</span>
+  </div>
+ </div>
+</section>
+
+<!-- 2 EM waves -->
+<section class="panel" id="p-em">
+ <div class="grid2">
+  <div class="card"><canvas id="cvEM" width="700" height="340"></canvas>
+   <div class="legend"><span style="--c:var(--e)">Electric field (E) — upar-neeche</span><span style="--c:var(--b)">Magnetic field (B) — aage-peeche</span><span style="--c:#888">Direction of travel →</span></div>
+   <div class="ctrls"><label>Frequency <input type="range" id="emF" min="1" max="6" value="2" step=".5"></label></div>
+  </div>
+  <div class="card">
+   <h2>Electromagnetic Waves</h2>
+   <p>Jab koi electric charge <b>aage-peeche hilta</b> (accelerate) hai to wo ek badalta hua <b>electric field</b> banata hai. Badalta electric field ek <b>magnetic field</b> banata hai, aur badalta magnetic field phir electric field — dono ek doosre ko dhakelte hue aage badhte hain. Yahi hai EM wave.</p>
+   <div class="kv" style="margin-top:10px">
+    <div>Speed</div><div><b>c = 3 × 10⁸ m/s</b> (light ki speed) — vacuum mein</div>
+    <div>Medium?</div><div>Zaroorat nahi — space mein bhi chalti hai (sound ki tarah hawa nahi chahiye)</div>
+    <div>E ⟂ B ⟂ direction</div><div>Teeno ek doosre se 90° par — isliye “transverse wave”</div>
+   </div>
+   <div class="tip">Light, radio, Wi-Fi, X-ray — sab ek hi cheez hain: EM wave. Fark sirf <b>frequency</b> ka hai.</div>
+  </div>
+ </div>
+</section>
+
+<!-- 3 Sine -->
+<section class="panel" id="p-sine">
+ <div class="grid2">
+  <div class="card"><canvas id="cvSine" width="700" height="320"></canvas>
+   <div class="ctrls">
+    <label>Amplitude A <input type="range" id="sA" min="10" max="100" value="70"></label>
+    <label>Frequency f <input type="range" id="sF" min="1" max="6" value="2" step=".5"></label>
+    <label>Phase φ <input type="range" id="sP" min="0" max="360" value="0" step="15"></label>
+   </div>
+  </div>
+  <div class="card">
+   <h2>Sine Wave</h2>
+   <p>Ghoomte hue pahiye (circle) par ek point ki <b>height</b> ko time ke saath plot karo — jo smooth lehar banti hai wahi sine wave hai. Har wireless signal isi ka bana hai.</p>
+   <p><span class="formula" id="sFormula">y(t) = A · sin(2π f t + φ)</span></p>
+   <div class="kv" style="margin-top:10px">
+    <div>A — Amplitude</div><div>Lehar kitni oonchi — signal ki <b>taakat</b></div>
+    <div>f — Frequency</div><div>1 second mein kitne chakkar (Hz)</div>
+    <div>φ — Phase</div><div>Lehar kahan se shuru hui — 0° se 360° tak shift</div>
+   </div>
+   <div class="tip">Modulation mein inhi teeno (A, f, φ) mein se kisi ko badal kar 0 aur 1 bheje jaate hain.</div>
+  </div>
+ </div>
+</section>
+
+<!-- 4 Frequency -->
+<section class="panel" id="p-freq">
+ <div class="grid2">
+  <div class="card"><canvas id="cvFreq" width="700" height="320"></canvas>
+   <div class="ctrls"><label>Wave B ki frequency <input type="range" id="fB" min="1" max="8" value="4" step="1"></label> <span id="fBtxt" class="pill"></span></div>
+  </div>
+  <div class="card">
+   <h2>Frequency, Period, Wavelength</h2>
+   <div class="kv">
+    <div>Frequency (f)</div><div>1 second mein kitni waves — unit <b>Hertz (Hz)</b>. 1 kHz = 1000, 1 MHz = 10⁶, 1 GHz = 10⁹</div>
+    <div>Period (T)</div><div>Ek wave mein kitna time — <b>T = 1/f</b></div>
+    <div>Wavelength (λ)</div><div>Ek wave ki lambai (meter mein) — <b>λ = c / f</b></div>
+   </div>
+   <h3>Calculator</h3>
+   <div class="ctrls" style="margin-top:4px">
+    <input type="text" id="fIn" value="2.4" style="min-width:90px;width:90px">
+    <select id="fUnit" style="background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px"><option value="1e3">kHz</option><option value="1e6">MHz</option><option value="1e9" selected>GHz</option></select>
+   </div>
+   <p id="fOut" style="margin-top:8px"></p>
+   <div class="tip">Zyada frequency → chhoti wavelength → <b>zyada data</b> le ja sakti hai, par <b>deewar se kam guzarti</b> hai. Isliye 5 GHz Wi-Fi fast hai par range kam.</div>
+  </div>
+ </div>
+</section>
+
+<!-- 5 Oscillation -->
+<section class="panel" id="p-osc">
+ <div class="grid2">
+  <div class="card"><canvas id="cvOsc" width="700" height="320"></canvas>
+   <div class="ctrls"><label>Damping (rukawat) <input type="range" id="oD" min="0" max="30" value="0"></label><button class="btn ghost" id="oKick">Phir se jhatka do</button></div>
+  </div>
+  <div class="card">
+   <h2>Oscillation (Dolan)</h2>
+   <p>Koi cheez apni <b>beech wali jagah</b> ke aas-paas baar-baar aage-peeche jaaye — jaise spring par latka vazan, jhoola, ya ghadi ka pendulum. Iski position ko time ke saath plot karo to <b>sine wave</b> banti hai.</p>
+   <h3>Wireless se rishta</h3>
+   <p>Transmitter ke andar ek <b>oscillator circuit</b> (crystal / LC circuit) hota hai jo electrons ko ek fixed frequency par aage-peeche hilaata hai — jaise 2.4 GHz par 2.4 arab baar per second! Yahi hilte electrons antenna se EM wave chhodte hain. Isko <b>carrier wave</b> kehte hain.</p>
+   <div class="tip">Damping badhao: dolan dheere-dheere ruk jaata hai. Oscillator circuit is loss ko battery se energy de kar poora karta rehta hai.</div>
+  </div>
+ </div>
+</section>
+
+<!-- 6 Spectrum -->
+<section class="panel" id="p-spec">
+ <div class="card">
+  <h2>Electromagnetic Spectrum</h2>
+  <p>Saari EM waves ko frequency ke hisaab se line mein lagao — yahi spectrum hai. Kisi band par click karo.</p>
+  <canvas id="cvSpec" width="1100" height="250" style="cursor:pointer"></canvas>
+  <div class="grid2" style="margin-top:14px">
+   <div class="mini" id="specInfo"></div>
+   <div class="mini"><h4>Wireless jo hum roz use karte hain</h4>
+    <table><tr><th>Service</th><th>Frequency</th></tr>
+    <tr><td>AM Radio</td><td>530 kHz – 1.6 MHz</td></tr><tr><td>FM Radio</td><td>88 – 108 MHz</td></tr>
+    <tr><td>4G / 5G Mobile</td><td>700 MHz – 3.6 GHz (5G mmWave 26 GHz)</td></tr><tr><td>Wi-Fi</td><td>2.4 / 5 / 6 GHz</td></tr>
+    <tr><td>Bluetooth</td><td>2.4 GHz</td></tr><tr><td>GPS</td><td>1.575 GHz</td></tr><tr><td>Microwave oven</td><td>2.45 GHz</td></tr></table>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- 7 Radiation -->
+<section class="panel" id="p-rad">
+ <div class="grid2">
+  <div class="card"><canvas id="cvRad" width="700" height="330"></canvas></div>
+  <div class="card">
+   <h2>Radiation ke Types</h2>
+   <p>“Radiation” = energy ka phailna. Har EM wave radiation hai, par sab khatarnak nahi.</p>
+   <h3 style="color:var(--ok)">Non-Ionizing (safe range)</h3>
+   <p>Radio, Microwave, Infrared, Visible light. Inki energy itni kam hai ki atom se electron <b>nahi</b> nikaal sakti — sirf thoda garam kar sakti hai. Wi-Fi, mobile, FM sab isi mein.</p>
+   <h3 style="color:var(--e)">Ionizing (high energy)</h3>
+   <p>UV (upar wala), X-ray, Gamma ray. Inki energy atom se electron nikaal deti hai → DNA damage ho sakta hai. Isliye X-ray room mein lead shield.</p>
+   <p><span class="formula">Energy E = h × f</span> &nbsp;— frequency jitni zyada, energy utni zyada.</p>
+   <h3>Doosri category</h3>
+   <div class="kv"><div>Alpha / Beta</div><div>Particles (EM wave nahi) — radioactive material se</div><div>Thermal</div><div>Garam cheez se nikalta infrared</div></div>
+  </div>
+ </div>
+</section>
+
+<!-- 8 Radio -->
+<section class="panel" id="p-radio">
+ <div class="grid2">
+  <div class="card"><canvas id="cvRadio" width="700" height="340"></canvas>
+   <div class="legend"><span style="--c:#FFC93C">Ground wave (LF/MF)</span><span style="--c:#FF4757">Sky wave — ionosphere se takra kar (HF)</span><span style="--c:#3BA7FF">Line-of-sight (VHF+ : FM, mobile, Wi-Fi)</span></div>
+  </div>
+  <div class="card">
+   <h2>Radio Waves</h2>
+   <p>Spectrum ka sabse lamba-wavelength hissa (3 kHz – 300 GHz). Inhe banana aur pakadna aasaan hai — bas ek antenna chahiye. Isliye saari wireless communication inhi par chalti hai.</p>
+   <table><tr><th>Band</th><th>Range</th><th>Use</th></tr>
+    <tr><td>LF</td><td>30–300 kHz</td><td>Navigation, ground wave</td></tr>
+    <tr><td>MF</td><td>0.3–3 MHz</td><td>AM radio</td></tr>
+    <tr><td>HF</td><td>3–30 MHz</td><td>Shortwave, sky wave — door desh</td></tr>
+    <tr><td>VHF</td><td>30–300 MHz</td><td>FM, TV, walkie-talkie</td></tr>
+    <tr><td>UHF</td><td>0.3–3 GHz</td><td>Mobile, Wi-Fi 2.4, GPS, Bluetooth</td></tr>
+    <tr><td>SHF</td><td>3–30 GHz</td><td>Wi-Fi 5/6 GHz, satellite, radar</td></tr>
+    <tr><td>EHF</td><td>30–300 GHz</td><td>5G mmWave, point-to-point links</td></tr></table>
+   <div class="tip">Antenna ki lambai ≈ λ/2 ya λ/4. FM (100 MHz, λ=3 m) ka antenna ~75 cm, Wi-Fi (2.4 GHz, λ=12.5 cm) ka ~3 cm — isliye phone mein fit ho jata hai.</div>
+  </div>
+ </div>
+</section>
+
+<!-- 9 Modulation -->
+<section class="panel" id="p-mod">
+ <div class="grid2">
+  <div class="card"><canvas id="cvMod" width="700" height="460"></canvas>
+   <div class="ctrls">
+    <label>Bits <input type="text" id="mBits" value="10110010" maxlength="12" style="min-width:120px;width:130px;font-family:Consolas,monospace"></label>
+    <label><input type="radio" name="mMode" value="digital" checked> Digital (ASK/FSK/PSK)</label>
+    <label><input type="radio" name="mMode" value="analog"> Analog (AM/FM)</label>
+   </div>
+  </div>
+  <div class="card">
+   <h2>Modulation</h2>
+   <p>Data (aawaz ya 0/1) khud door nahi ja sakta. Isliye ek tez, high-frequency <b>carrier wave</b> lete hain aur data ke hisaab se uska koi ek gun <b>badalte</b> hain. Jaise letter ko envelope mein daal kar dak se bhejna.</p>
+   <h3 style="color:var(--y)">Amplitude Modulation (AM / ASK)</h3>
+   <p>Lehar ki <b>oonchai</b> badlo. Bit 1 = badi lehar, bit 0 = chhoti (ya band). Simple, par noise se jaldi kharab.</p>
+   <h3 style="color:#B48CFF">Frequency Modulation (FM / FSK)</h3>
+   <p>Lehar ki <b>speed</b> badlo. Bit 1 = tez lehar, bit 0 = dheemi. Noise ka asar kam — isliye FM radio saaf.</p>
+   <h3 style="color:var(--b)">Phase Modulation (PM / PSK)</h3>
+   <p>Lehar ko <b>ulta palat do</b> (180° shift). Bit 1 = normal, bit 0 = ulti. Oonchai aur speed same — bahut reliable, Wi-Fi/satellite mein use.</p>
+   <div class="tip">Demodulation = receiver par ulta kaam: wave dekh kar pata karna ki kaun sa bit tha.</div>
+  </div>
+ </div>
+</section>
+
+<!-- 10 QAM -->
+<section class="panel" id="p-qam">
+ <div class="grid2">
+  <div class="card"><canvas id="cvQAM" width="700" height="420"></canvas>
+   <div class="ctrls">
+    <label>QAM <select id="qM" style="background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px"><option>4</option><option selected>16</option><option>64</option></select></label>
+    <label>Noise <input type="range" id="qN" min="0" max="40" value="6"></label>
+   </div>
+  </div>
+  <div class="card">
+   <h2>QAM — Quadrature Amplitude Modulation</h2>
+   <p>Amplitude aur Phase <b>dono ek saath</b> badlo! Har combination ek “point” hai — ise <b>constellation</b> diagram kehte hain. Har point ek saath kai bits le jata hai.</p>
+   <table><tr><th>Type</th><th>Points</th><th>Bits / symbol</th><th>Kahan</th></tr>
+    <tr><td>QPSK (4-QAM)</td><td>4</td><td>2</td><td>Weak signal, satellite</td></tr>
+    <tr><td>16-QAM</td><td>16</td><td>4</td><td>4G</td></tr>
+    <tr><td>64-QAM</td><td>64</td><td>6</td><td>Wi-Fi 4/5</td></tr>
+    <tr><td>256 / 1024-QAM</td><td>256 / 1024</td><td>8 / 10</td><td>Wi-Fi 5 / Wi-Fi 6</td></tr></table>
+   <p style="margin-top:10px" id="qInfo"></p>
+   <div class="tip">Noise slider badhao: points phail kar padosi ke ghar mein ghus jaate hain → galat bits (error). Isliye door jaane par Wi-Fi 1024-QAM se 64 ya 16-QAM par aa jata hai aur speed girti hai.</div>
+  </div>
+ </div>
+</section>
+
+<!-- 11 OFDM -->
+<section class="panel" id="p-ofdm">
+ <div class="grid2">
+  <div class="card"><canvas id="cvOFDM" width="700" height="440"></canvas>
+   <div class="ctrls"><label>Subcarriers <input type="range" id="oN" min="2" max="12" value="6"></label><span class="pill" id="oNtxt"></span></div>
+  </div>
+  <div class="card">
+   <h2>OFDM — Orthogonal Frequency Division Multiplexing</h2>
+   <p>Ek badi, tez sadak ki jagah <b>bahut saari chhoti lanes</b>. Data ko sau-hazaar hisson mein baant kar <b>alag-alag subcarrier</b> frequencies par ek saath bhejo. Har subcarrier khud QAM se modulated hota hai.</p>
+   <h3>“Orthogonal” ka matlab</h3>
+   <p>Subcarriers ek doosre ke upar overlap karte hain (jagah bachti hai), par kisi subcarrier ki <b>peak par baaki sab zero</b> hote hain — isliye aapas mein takrate nahi. Upar wale graph mein dotted line dekho.</p>
+   <h3>Fayde</h3>
+   <div class="kv"><div>Multipath</div><div>Deewaron se aayi echo ka asar kam — har lane dheemi hai</div><div>Fading</div><div>Ek lane kharab ho to sirf thoda data jaata hai, error-correction bacha leta hai</div><div>Speed</div><div>Hazaaron lanes × QAM = Gbps</div></div>
+   <div class="tip">Wi-Fi, 4G LTE, 5G, DTH TV — sab OFDM par chalte hain. Wi-Fi 6 mein isko OFDMA banaya: lanes alag-alag users mein baant di jaati hain.</div>
+  </div>
+ </div>
+</section>
+
+<!-- 12 Journey -->
+<section class="panel" id="p-journey">
+ <div class="card">
+  <h2>Data ka Safar — Sender se Receiver tak</h2>
+  <p>Message likho aur <b>Send</b> dabao. Har stage par ruk kar dikhega ki data kis roop mein hai.</p>
+  <div class="ctrls">
+   <input type="text" id="jMsg" value="Hi Ravi" maxlength="16">
+   <button class="btn" id="jSend">▶ Send</button>
+   <button class="btn ghost" id="jPause">⏸ Pause</button>
+   <label>Speed <input type="range" id="jSpd" min="0.5" max="3" step="0.5" value="1"></label>
+   <label>Noise <input type="range" id="jNoise" min="0" max="10" value="2"></label>
+  </div>
+  <div class="pipe" id="pipe"></div>
+  <canvas id="cvJourney" width="1100" height="300"></canvas>
+  <div class="mini detail" id="jDetail" style="margin-top:12px"><p>Send dabao — safar shuru hoga.</p></div>
+ </div>
+</section>
+
+<footer>Chamaria Group · Learning Series · Wireless Communication basics</footer>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const TABS = [
+ ["wireless","Wireless Communication"],["em","EM Waves"],["sine","Sine Wave"],["freq","Frequency"],["osc","Oscillation"],
+ ["spec","Spectrum"],["rad","Radiation Types"],["radio","Radio Waves"],["mod","Modulation (AM / FM / PM)"],["qam","QAM"],["ofdm","OFDM"],["journey","🚀 Data ka Safar"]
+];
+let active = "wireless";
+$("#tabs").innerHTML = TABS.map(([id,n]) => `<button role="tab" data-t="${id}" class="${id==="journey"?"star":""}">${n}</button>`).join("");
+function show(id){
+  active = id;
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.t===id));
+  document.querySelectorAll("section.panel").forEach(s => s.classList.toggle("on", s.id==="p-"+id));
+  history.replaceState(null,"","#"+id);
+}
+$("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) show(b.dataset.t); };
+show(TABS.some(t => t[0]===location.hash.slice(1)) ? location.hash.slice(1) : "wireless");
+
+const ctx = id => { const c = $(id); return [c, c.getContext("2d")]; };
+const TAU = Math.PI*2;
+function clear(c,g){ g.clearRect(0,0,c.width,c.height); }
+function axis(g,x0,y,x1){ g.strokeStyle="rgba(255,255,255,.12)"; g.lineWidth=1; g.beginPath(); g.moveTo(x0,y); g.lineTo(x1,y); g.stroke(); }
+function txt(g,s,x,y,col="#B4B4BE",size=13,align="left"){ g.fillStyle=col; g.font=`${size}px system-ui,Segoe UI,sans-serif`; g.textAlign=align; g.fillText(s,x,y); }
+function tower(g,x,y,col="#ddd"){ g.strokeStyle=col; g.lineWidth=2; g.beginPath(); g.moveTo(x-14,y+50); g.lineTo(x,y); g.lineTo(x+14,y+50); g.moveTo(x-9,y+30); g.lineTo(x+9,y+30); g.stroke(); g.fillStyle="#FF2233"; g.beginPath(); g.arc(x,y,4,0,TAU); g.fill(); }
+
+/* ---------- 1 Wireless ---------- */
+function drawWireless(t){
+  const [c,g]=ctx("#cvWireless"); clear(c,g);
+  tower(g,110,110); tower(g,590,110);
+  txt(g,"Transmitter",110,200,"#F4F4F7",14,"center"); txt(g,"Receiver",590,200,"#F4F4F7",14,"center");
+  for(let i=0;i<6;i++){ const r=((t*90+i*80)%480); const a=1-r/480;
+    g.strokeStyle=`rgba(255,71,87,${a})`; g.lineWidth=2; g.beginPath(); g.arc(110,110,r,-0.5,0.5); g.stroke(); }
+  txt(g,"〰 hawa / space (channel) 〰",350,250,"#83838F",13,"center");
+  // laptop + phone icons
+  g.strokeStyle="#B4B4BE"; g.lineWidth=2; g.strokeRect(70,225,80,48); g.strokeRect(58,273,104,6);
+  g.strokeRect(573,222,34,60);
+  const blink = Math.sin(t*6)>0; g.fillStyle=blink?"#2ECC71":"#1d3324"; g.beginPath(); g.arc(590,110,7,0,TAU); g.fill();
+  txt(g,"Data → Wave",110,300,"#FFC93C",12,"center"); txt(g,"Wave → Data",590,300,"#2ECC71",12,"center");
+}
+
+/* ---------- 2 EM ---------- */
+function drawEM(t){
+  const [c,g]=ctx("#cvEM"); clear(c,g); const f=+$("#emF").value;
+  const y0=170, x0=40, x1=670; axis(g,x0,y0,x1);
+  g.strokeStyle="#666"; g.beginPath(); g.moveTo(x1-10,y0-6); g.lineTo(x1,y0); g.lineTo(x1-10,y0+6); g.stroke();
+  const k = f*TAU/ (x1-x0);
+  // B field (oblique, drawn as skewed)
+  for(const [col,isE] of [["#3BA7FF",0],["#FF4757",1]]){
+    g.strokeStyle=col; g.lineWidth=2.5; g.beginPath();
+    for(let x=x0;x<=x1;x+=3){ const v=Math.sin(k*(x-x0)-t*4)*110; const px = isE? x : x + v*0.45; const py = isE? y0 - v : y0 + v*0.35; x===x0?g.moveTo(px,py):g.lineTo(px,py); }
+    g.stroke();
+    g.globalAlpha=.25;
+    for(let x=x0;x<=x1;x+=14){ const v=Math.sin(k*(x-x0)-t*4)*110; g.beginPath(); g.moveTo(x,y0); isE? g.lineTo(x,y0-v): g.lineTo(x+v*0.45,y0+v*0.35); g.stroke(); }
+    g.globalAlpha=1;
+  }
+  txt(g,"E",50,40,"#FF4757",16); txt(g,"B",50,300,"#3BA7FF",16); txt(g,"c = 3×10⁸ m/s →",560,200,"#83838F",12);
+}
+
+/* ---------- 3 Sine ---------- */
+function drawSine(t){
+  const [c,g]=ctx("#cvSine"); clear(c,g);
+  const A=+$("#sA").value, f=+$("#sF").value, ph=+$("#sP").value*Math.PI/180;
+  $("#sFormula").textContent=`y(t) = ${A} · sin(2π·${f}·t + ${$("#sP").value}°)`;
+  const cx=110, cy=160, R=A; axis(g,220,cy,690);
+  g.strokeStyle="rgba(255,255,255,.2)"; g.beginPath(); g.arc(cx,cy,R,0,TAU); g.stroke();
+  const ang = t*f*1.2 + ph; const px=cx+R*Math.cos(ang), py=cy-R*Math.sin(ang);
+  g.strokeStyle="#FFC93C"; g.beginPath(); g.moveTo(cx,cy); g.lineTo(px,py); g.stroke();
+  g.fillStyle="#FF2233"; g.beginPath(); g.arc(px,py,6,0,TAU); g.fill();
+  g.setLineDash([4,4]); g.strokeStyle="rgba(255,34,51,.5)"; g.beginPath(); g.moveTo(px,py); g.lineTo(220,py); g.stroke(); g.setLineDash([]);
+  g.strokeStyle="#FF4757"; g.lineWidth=2.5; g.beginPath();
+  for(let x=220;x<=690;x+=2){ const a = ang - (x-220)/470*TAU*1.6; const y = cy - R*Math.sin(a); x===220?g.moveTo(x,y):g.lineTo(x,y); }
+  g.stroke(); g.lineWidth=1;
+  txt(g,"A",205,cy-A+4,"#FFC93C",13,"right"); txt(g,"time →",690,cy+20,"#83838F",12,"right");
+}
+
+/* ---------- 4 Frequency ---------- */
+function drawFreq(t){
+  const [c,g]=ctx("#cvFreq"); clear(c,g); const fb=+$("#fB").value; $("#fBtxt").textContent=`A = 1 Hz, B = ${fb} Hz (1 sec mein ${fb} waves)`;
+  const rows=[[1,"#FFC93C","Wave A — 1 Hz (low frequency, lambi wavelength)",90],[fb,"#3BA7FF",`Wave B — ${fb} Hz (high frequency, chhoti wavelength)`,230]];
+  for(const [f,col,lab,y] of rows){ axis(g,30,y,670); g.strokeStyle=col; g.lineWidth=2.5; g.beginPath();
+    for(let x=30;x<=670;x+=2){ const v=Math.sin(TAU*f*(x-30)/640 - t*3)*45; x===30?g.moveTo(x,y-v):g.lineTo(x,y-v);} g.stroke(); txt(g,lab,30,y-58,col,12.5);
+    const lam=640/f; g.strokeStyle="rgba(255,255,255,.5)"; g.lineWidth=1; g.beginPath(); g.moveTo(30,y+55); g.lineTo(30+lam,y+55); g.stroke(); txt(g,"λ",30+lam/2,y+70,"#fff",13,"center"); }
+  txt(g,"|——— 1 second ———|",350,315,"#83838F",12,"center");
+}
+function calcF(){ const f=parseFloat($("#fIn").value)*+$("#fUnit").value; if(!(f>0)){ $("#fOut").textContent="Number daalo"; return; }
+  const lam=3e8/f, T=1/f; const fmt=(v,u)=>v>=1?v.toFixed(2)+" "+u: v>=1e-2? (v*100).toFixed(2)+" cm": (v*1000).toFixed(3)+" mm";
+  const tf = T>=1e-3? (T*1e3).toFixed(3)+" ms": T>=1e-6? (T*1e6).toFixed(3)+" µs":(T*1e9).toFixed(4)+" ns";
+  $("#fOut").innerHTML=`Wavelength λ = <b>${fmt(lam,"m")}</b> · Period T = <b>${tf}</b> · Half-wave antenna ≈ <b>${fmt(lam/2,"m")}</b>`; }
+$("#fIn").oninput=calcF; $("#fUnit").onchange=calcF; calcF();
+
+/* ---------- 5 Oscillation ---------- */
+let oT0=0, oHist=[];
+$("#oKick").onclick=()=>{ oT0=performance.now()/1000; oHist=[]; };
+function drawOsc(t){
+  const [c,g]=ctx("#cvOsc"); clear(c,g); const d=+$("#oD").value/30*0.6; const tt=t-oT0;
+  const y = Math.exp(-d*tt)*80*Math.cos(tt*3); const cx=110, top=30, rest=170;
+  // spring
+  g.strokeStyle="#B4B4BE"; g.lineWidth=2; g.beginPath(); g.moveTo(cx-40,top); g.lineTo(cx+40,top); g.stroke();
+  g.beginPath(); g.moveTo(cx,top); const len=rest+y-top-25; for(let i=0;i<=16;i++){ g.lineTo(cx+(i%2?14:-14)*(i>0&&i<16), top+len*i/16);} g.stroke();
+  g.fillStyle="#FF2233"; g.fillRect(cx-25,rest+y-25,50,40); axis(g,40,rest,200);
+  txt(g,"rest (beech)",40,rest-6,"#83838F",11);
+  oHist.push(y); if(oHist.length>440) oHist.shift();
+  axis(g,230,rest-5,690); g.strokeStyle="#FFC93C"; g.lineWidth=2.5; g.beginPath();
+  oHist.forEach((v,i)=>{ const x=690-(oHist.length-1-i); i?g.lineTo(x,rest-5+v):g.moveTo(x,rest-5+v); }); g.stroke();
+  g.setLineDash([3,4]); g.strokeStyle="rgba(255,34,51,.6)"; g.lineWidth=1; g.beginPath(); g.moveTo(cx+25,rest+y-5); g.lineTo(690,rest-5+y); g.stroke(); g.setLineDash([]);
+  txt(g,"position vs time → sine wave",460,310,"#83838F",12,"center");
+}
+
+/* ---------- 6 Spectrum ---------- */
+const SPEC=[
+ ["Radio","< 300 MHz","10³ – 10⁹ Hz","1 km – 1 m","AM, FM, TV, walkie-talkie. Sabse kam energy.","#7A5CFF"],
+ ["Microwave","300 MHz – 300 GHz","10⁹ – 10¹¹","1 m – 1 mm","Mobile, Wi-Fi, Bluetooth, radar, satellite, oven.","#3BA7FF"],
+ ["Infrared","300 GHz – 400 THz","10¹¹ – 10¹⁴","1 mm – 750 nm","TV remote, garmi, night camera, fibre optics.","#C0392B"],
+ ["Visible","400 – 790 THz","~10¹⁴","750 – 380 nm","Jo aankh dekhti hai — laal se baingani tak.","rainbow"],
+ ["Ultraviolet","790 THz – 30 PHz","10¹⁵ – 10¹⁶","380 – 10 nm","Dhoop se tan, UV sterilizer. Upar wala ionizing.","#B48CFF"],
+ ["X-ray","30 PHz – 30 EHz","10¹⁶ – 10¹⁹","10 nm – 10 pm","Haddi ka scan, airport baggage scanner.","#7FE3D8"],
+ ["Gamma","> 30 EHz","> 10¹⁹","< 10 pm","Nuclear reaction, cancer treatment. Sabse zyada energy.","#2ECC71"]];
+let specSel=1;
+$("#cvSpec").onclick=e=>{ const r=e.target.getBoundingClientRect(); const x=(e.clientX-r.left)/r.width*1100; specSel=Math.max(0,Math.min(6,Math.floor((x-30)/(1040/7)))); specInfo(); };
+function specInfo(){ const s=SPEC[specSel]; $("#specInfo").innerHTML=`<h4>${s[0]}</h4><div class="kv"><div>Frequency</div><div>${s[1]} (${s[2]} Hz)</div><div>Wavelength</div><div>${s[3]}</div><div>Use</div><div>${s[4]}</div></div>`; }
+specInfo();
+function drawSpec(t){
+  const [c,g]=ctx("#cvSpec"); clear(c,g); const w=1040/7;
+  SPEC.forEach((s,i)=>{ const x=30+i*w;
+    if(s[5]==="rainbow"){ const gr=g.createLinearGradient(x,0,x+w,0); ["#ff0000","#ff8800","#ffee00","#00cc44","#0088ff","#6633ff"].forEach((cl,j)=>gr.addColorStop(j/5,cl)); g.fillStyle=gr; } else g.fillStyle=s[5];
+    g.globalAlpha= i===specSel?0.95:0.45; g.fillRect(x+2,40,w-4,70); g.globalAlpha=1;
+    if(i===specSel){ g.strokeStyle="#fff"; g.lineWidth=2; g.strokeRect(x+2,40,w-4,70);}
+    txt(g,s[0],x+w/2,30,i===specSel?"#fff":"#B4B4BE",13.5,"center"); });
+  // wave shrinking wavelength
+  g.strokeStyle="#FF4757"; g.lineWidth=2; g.beginPath();
+  for(let x=30;x<=1070;x++){ const p=(x-30)/1040; const ph = 3*Math.pow(60,p)*p*8 - t*4; const y=170+Math.sin(ph)*30; x===30?g.moveTo(x,y):g.lineTo(x,y);} g.stroke();
+  txt(g,"← lambi wavelength · kam frequency · kam energy",30,232,"#83838F",12.5);
+  txt(g,"chhoti wavelength · zyada frequency · zyada energy →",1070,232,"#83838F",12.5,"right");
+}
+
+/* ---------- 7 Radiation ---------- */
+function drawRad(t){
+  const [c,g]=ctx("#cvRad"); clear(c,g);
+  const items=[["Radio",0.5,"#7A5CFF"],["Micro",1,"#3BA7FF"],["IR",2,"#C0392B"],["Light",3.2,"#FFC93C"],["UV",4.5,"#B48CFF"],["X-ray",7,"#7FE3D8"],["Gamma",10,"#2ECC71"]];
+  g.fillStyle="rgba(46,204,113,.07)"; g.fillRect(20,20,370,290); g.fillStyle="rgba(255,71,87,.08)"; g.fillRect(390,20,290,290);
+  txt(g,"NON-IONIZING",205,42,"#2ECC71",13,"center"); txt(g,"IONIZING",535,42,"#FF4757",13,"center");
+  items.forEach(([n,f,col],i)=>{ const y=70+i*36; txt(g,n,30,y+5,col,13);
+    g.strokeStyle=col; g.lineWidth=2; g.beginPath(); for(let x=90;x<=640;x+=2){ const v=Math.sin((x-90)*f*0.045 - t*4)*9; x===90?g.moveTo(x,y+v):g.lineTo(x,y+v);} g.stroke(); });
+  // atom
+  const ax=600, ay=300; txt(g,"E = h·f  →  zyada f = zyada energy",205,325,"#83838F",12,"center");
+}
+
+/* ---------- 8 Radio propagation ---------- */
+function drawRadio(t){
+  const [c,g]=ctx("#cvRadio"); clear(c,g);
+  // earth arc
+  g.fillStyle="#13231a"; g.beginPath(); g.arc(350,1180,900,0,TAU); g.fill();
+  g.strokeStyle="rgba(180,140,255,.35)"; g.lineWidth=14; g.beginPath(); g.arc(350,1180,1100,Math.PI*1.33,Math.PI*1.67); g.stroke();
+  txt(g,"Ionosphere",350,70,"#B48CFF",12,"center");
+  tower(g,90,232); tower(g,610,232); tower(g,350,215);
+  const p=(t*0.35)%1;
+  // ground wave
+  g.strokeStyle="#FFC93C"; g.lineWidth=2.5; g.beginPath(); for(let i=0;i<=p*100;i++){ const a=Math.PI*1.5-0.29+i/100*0.58; const x=350+905*Math.cos(a)-0, y=1180+905*Math.sin(a); i?g.lineTo(x,y):g.moveTo(x,y);} g.stroke();
+  // sky wave
+  g.strokeStyle="#FF4757"; g.beginPath(); g.moveTo(90,232); const mx=350,my=95; if(p<.5){ g.lineTo(90+(mx-90)*p*2,232+(my-232)*p*2);} else { g.lineTo(mx,my); g.lineTo(mx+(610-mx)*(p-.5)*2,my+(232-my)*(p-.5)*2);} g.stroke();
+  // LOS
+  g.strokeStyle="#3BA7FF"; g.setLineDash([6,5]); g.beginPath(); g.moveTo(350,215); g.lineTo(350+(610-350)*p,215+(232-215)*p); g.stroke(); g.setLineDash([]);
+  txt(g,"Seedhi line — beech mein pahaad/building aaye to signal ruk jata hai",350,330,"#83838F",12,"center");
+}
+
+/* ---------- 9 Modulation ---------- */
+function bitsOf(){ return ($("#mBits").value.replace(/[^01]/g,"")||"1").split("").map(Number); }
+function drawMod(t){
+  const [c,g]=ctx("#cvMod"); clear(c,g); const analog=document.querySelector('input[name=mMode]:checked').value==="analog";
+  const x0=110, x1=680, W=x1-x0; const bits=bitsOf(); const n=bits.length, bw=W/n; const cyc=4;
+  const scroll=t*0.6;
+  const rows = analog ? [["Message (aawaz)","#2ECC71"],["Carrier","#B4B4BE"],["AM","#FFC93C"],["FM","#B48CFF"],["(PM bhi FM jaisa dikhta hai)","#3BA7FF"]]
+                      : [["Bits","#F4F4F7"],["Carrier","#B4B4BE"],["ASK (Amplitude)","#FFC93C"],["FSK (Frequency)","#B48CFF"],["PSK (Phase)","#3BA7FF"]];
+  rows.forEach(([lab,col],r)=>{ const yc=50+r*88; txt(g,lab,10,yc+4,col,12.5); axis(g,x0,yc,x1);
+    if(r===0 && !analog){ bits.forEach((b,i)=>{ g.fillStyle=b?"rgba(255,201,60,.12)":"rgba(255,255,255,.03)"; g.fillRect(x0+i*bw,yc-34,bw-2,68); txt(g,b,x0+i*bw+bw/2,yc+7,b?"#FFC93C":"#83838F",20,"center"); }); return; }
+    g.strokeStyle=col; g.lineWidth=2; g.beginPath(); let phase=0;
+    for(let x=x0;x<=x1;x++){ const u=(x-x0)/W; const i=Math.min(n-1,Math.floor(u*n)); const b=bits[i]; let y;
+      const m = Math.sin(TAU*(u*1.5 - scroll*0.3));
+      if(analog){
+        if(r===0) y=m*30; else if(r===1) y=Math.sin(TAU*u*30)*30; else if(r===2) y=(0.55+0.45*m)*Math.sin(TAU*u*30)*32;
+        else { phase += TAU*(30+14*m)/W; y=Math.sin(phase)*30; }
+      } else {
+        const fc = cyc*n;
+        if(r===1) y=Math.sin(TAU*u*fc)*30;
+        else if(r===2) y=(b?1:0.18)*Math.sin(TAU*u*fc)*32;
+        else if(r===3){ phase += TAU*(b?fc*1.6:fc*0.8)/W; y=Math.sin(phase)*30; }
+        else y=(b?1:-1)*Math.sin(TAU*u*fc)*30;
+      }
+      x===x0?g.moveTo(x,yc-y):g.lineTo(x,yc-y);} g.stroke();
+    if(!analog && r>1){ g.strokeStyle="rgba(255,255,255,.07)"; for(let i=1;i<n;i++){ g.beginPath(); g.moveTo(x0+i*bw,yc-38); g.lineTo(x0+i*bw,yc+38); g.stroke(); } }
+  });
+}
+
+/* ---------- 10 QAM ---------- */
+function drawQAM(t){
+  const [c,g]=ctx("#cvQAM"); clear(c,g); const M=+$("#qM").value, N=+$("#qN").value/100; const k=Math.sqrt(M), bps=Math.log2(M);
+  $("#qInfo").innerHTML=`<b>${M}-QAM</b>: ${M} points → har symbol mein <b>${bps} bits</b>. 1 million symbols/sec = ${bps} Mbps.`;
+  const cx=210, cy=210, S=170; axis(g,cx-S-10,cy,cx+S+10); g.strokeStyle="rgba(255,255,255,.12)"; g.beginPath(); g.moveTo(cx,cy-S-10); g.lineTo(cx,cy+S+10); g.stroke();
+  txt(g,"I (in-phase)",cx+S,cy+18,"#83838F",11,"right"); txt(g,"Q",cx+6,cy-S,"#83838F",11);
+  const pos=i=>((i-(k-1)/2)/((k-1)/2))*S*0.85;
+  const gray=v=>v^(v>>1);
+  for(let a=0;a<k;a++)for(let b=0;b<k;b++){ const x=cx+pos(a), y=cy-pos(b); g.fillStyle="rgba(255,255,255,.18)"; g.beginPath(); g.arc(x,y,3,0,TAU); g.fill();
+    if(M<=16){ const code=(gray(a)<<(bps/2))|gray(b); txt(g,code.toString(2).padStart(bps,"0"),x,y-8,"#83838F",10,"center"); } }
+  // random symbols with noise
+  const seed=Math.floor(t*2); const rnd=(s)=>{ const x=Math.sin(s*9301+49297)*233280; return x-Math.floor(x); };
+  let cur=null;
+  for(let j=0;j<60;j++){ const s=seed*60+j; const a=Math.floor(rnd(s)*k), b=Math.floor(rnd(s+.5)*k);
+    const nx=(rnd(s+.2)-.5)*2*N*S*1.5, ny=(rnd(s+.7)-.5)*2*N*S*1.5; const x=cx+pos(a)+nx, y=cy-pos(b)+ny;
+    const ra=Math.round((x-cx)/(S*0.85)*((k-1)/2)+(k-1)/2), rb=Math.round((cy-y)/(S*0.85)*((k-1)/2)+(k-1)/2);
+    const ok=ra===a&&rb===b; g.fillStyle=ok?"rgba(59,167,255,.75)":"rgba(255,71,87,.9)"; g.beginPath(); g.arc(x,y,2.6,0,TAU); g.fill(); if(j===0) cur={a,b,x,y}; }
+  // current symbol wave
+  const amp=Math.hypot(pos(cur.a),pos(cur.b))/S, ph=Math.atan2(pos(cur.b),pos(cur.a));
+  g.fillStyle="#FFC93C"; g.beginPath(); g.arc(cx+pos(cur.a),cy-pos(cur.b),7,0,TAU); g.fill();
+  g.strokeStyle="#FFC93C"; g.setLineDash([4,4]); g.beginPath(); g.moveTo(cx,cy); g.lineTo(cx+pos(cur.a),cy-pos(cur.b)); g.stroke(); g.setLineDash([]);
+  txt(g,"Is symbol ki wave:",420,140,"#F4F4F7",13);
+  txt(g,`Amplitude ${(amp*100).toFixed(0)}% · Phase ${(ph*180/Math.PI).toFixed(0)}°`,420,160,"#FFC93C",12.5);
+  axis(g,420,240,690); g.strokeStyle="#FFC93C"; g.lineWidth=2.5; g.beginPath();
+  for(let x=420;x<=690;x++){ const y=240-amp*60*Math.sin(TAU*(x-420)/90 + ph - t*3); x===420?g.moveTo(x,y):g.lineTo(x,y);} g.stroke(); g.lineWidth=1;
+  txt(g,"● neela = sahi pakda   ● laal = error",420,340,"#83838F",12);
+}
+
+/* ---------- 11 OFDM ---------- */
+function drawOFDM(t){
+  const [c,g]=ctx("#cvOFDM"); clear(c,g); const n=+$("#oN").value; $("#oNtxt").textContent=`${n} lanes ek saath`;
+  const cols=["#FF4757","#FFC93C","#2ECC71","#3BA7FF","#B48CFF","#FF8A3D","#7FE3D8","#FF6FB5","#9BE564","#5C8DFF","#E3B37F","#C9A7FF"];
+  txt(g,"Frequency domain — subcarriers (sinc shape, overlap par orthogonal)",20,22,"#F4F4F7",12.5);
+  const y0=180, x0=40, x1=680, sp=(x1-x0)/(n+3);
+  axis(g,x0,y0,x1);
+  const hi=Math.floor(t*1.2)%n;
+  for(let i=0;i<n;i++){ const fc=x0+sp*(i+2); g.strokeStyle=cols[i%12]; g.lineWidth= i===hi?3:1.6; g.globalAlpha=i===hi?1:.75; g.beginPath();
+    for(let x=x0;x<=x1;x++){ const u=(x-fc)/sp; const v= u===0?1: Math.sin(Math.PI*u)/(Math.PI*u); const y=y0-v*120; x===x0?g.moveTo(x,y):g.lineTo(x,y);} g.stroke(); g.globalAlpha=1; }
+  const fh=x0+sp*(hi+2); g.setLineDash([3,4]); g.strokeStyle="#fff"; g.lineWidth=1; g.beginPath(); g.moveTo(fh,y0+10); g.lineTo(fh,40); g.stroke(); g.setLineDash([]);
+  txt(g,"peak par baaki sab = 0",fh,y0+24,"#fff",11,"center");
+  txt(g,"Time domain — sab subcarriers jud kar ek complex signal",20,248,"#F4F4F7",12.5);
+  const yb=350; axis(g,x0,yb,x1);
+  for(let i=0;i<n;i++){ g.strokeStyle=cols[i%12]; g.globalAlpha=.22; g.lineWidth=1; g.beginPath();
+    for(let x=x0;x<=x1;x+=2){ const y=yb-Math.sin(TAU*(i+1)*(x-x0)/(x1-x0)+i*1.3-t*2)*22; x===x0?g.moveTo(x,y):g.lineTo(x,y);} g.stroke(); }
+  g.globalAlpha=1; g.strokeStyle="#fff"; g.lineWidth=2; g.beginPath();
+  for(let x=x0;x<=x1;x+=2){ let s=0; for(let i=0;i<n;i++) s+=Math.sin(TAU*(i+1)*(x-x0)/(x1-x0)+i*1.3-t*2); const y=yb-s*22/Math.sqrt(n)*1.4; x===x0?g.moveTo(x,y):g.lineTo(x,y);} g.stroke();
+}
+
+/* ---------- 12 Journey ---------- */
+const STAGES=[["✍️","Message"],["🔢","Bytes"],["📦","Packets"],["0️⃣1️⃣","Bits"],["〰️","Modulation"],["📡","Hawa mein"],["📶","Demodulation"],["✅","Decode → Message"]];
+$("#pipe").innerHTML=STAGES.map((s,i)=>`<div class="stage" id="st${i}"><span class="n">${s[0]}</span>${i+1}. ${s[1]}</div>`).join("");
+const J={stage:-1, t:0, paused:false, bits:[], rx:[], pkts:[], msg:"", txIdx:0, running:false};
+const PKT_BYTES=4;
+function crc(arr){ return arr.reduce((a,b)=>(a+b)&255,0); }
+function bin(v,n=8){ return v.toString(2).padStart(n,"0"); }
+function setStage(i){ J.stage=i; J.t=0; STAGES.forEach((_,k)=>{ const el=$("#st"+k); el.classList.toggle("on",k===i); el.classList.toggle("done",k<i); }); renderDetail(); }
+function renderDetail(){
+  const d=$("#jDetail"); const m=J.msg, bytes=[...new TextEncoder().encode(m)];
+  const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  switch(J.stage){
+   case 0: d.innerHTML=`<h4>1. Aapka message</h4><p>Sender ke computer mein text hai: <span class="out" style="color:var(--y)">“${esc(m)}”</span></p><p>Computer letters nahi samajhta — sirf numbers.</p>`; break;
+   case 1: d.innerHTML=`<h4>2. Har letter → number (byte) — UTF-8 / ASCII</h4><div class="bytes">${bytes.map((b,i)=>`<div class="byte" style="animation-delay:${i*.08}s">${esc(String.fromCharCode(b)===" "?"␣":String.fromCharCode(b))}<b>${b}</b></div>`).join("")}</div><p style="margin-top:8px">Jaise “H” = 72, “i” = 105. Har number 0–255 = 1 byte.</p>`; break;
+   case 2: d.innerHTML=`<h4>3. Bytes ko packets mein todna</h4><p>Bada data chhote dabbon (packets) mein jaata hai. Har packet par <b>header</b> (kisne bheja, kisko, kaun sa number) aur <b>checksum</b> (galti pakadne ke liye) lagta hai.</p>${J.pkts.map((p,i)=>`<div class="pkt" style="animation-delay:${i*.25}s"><span class="h">HDR from:A to:B seq:${i+1}/${J.pkts.length}</span><span class="d">DATA [${p.map(b=>b).join(", ")}] “${esc(String.fromCharCode(...p))}”</span><span class="c">CHK ${crc(p)}</span></div>`).join("")}`; break;
+   case 3: d.innerHTML=`<h4>4. Packets → 0 aur 1 (bits)</h4><p>Har byte = 8 bits. Poora message ab ${J.bits.length} bits ki line hai (header + data + checksum):</p><div class="bits">${J.bits.map((b,i)=>`<i class="lit" style="transition-delay:${i*4}ms">${b}</i>${(i+1)%8===0?" ":""}`).join("")}</div>`; break;
+   case 4: d.innerHTML=`<h4>5. Modulation — bits ko wave par chadhana (PSK)</h4><p>Carrier wave ka <b>phase</b> badla jaata hai: <b style="color:var(--y)">1 = seedhi wave</b>, <b style="color:var(--b)">0 = ulti wave (180°)</b>. Upar canvas mein har bit ke neeche uski wave dikh rahi hai.</p><p>Real Wi-Fi mein yahi kaam QAM + OFDM se hota hai — ek saath hazaaron bits.</p>`; break;
+   case 5: d.innerHTML=`<h4>6. Hawa mein safar — antenna se antenna</h4><p>Wave light ki speed (3×10⁸ m/s) se jaati hai. Raaste mein <b>noise</b> lehar ko thoda bigaad deta hai. Bits chalte hue:</p><div class="bits" id="jBitsLive">${J.bits.map((b,i)=>`<i id="b${i}">${b}</i>${(i+1)%8===0?" ":""}`).join("")}</div>`; break;
+   case 6: { const errs=J.rx.reduce((a,b,i)=>a+(b!==J.bits[i]),0);
+     d.innerHTML=`<h4>7. Demodulation — wave se bits wapas</h4><p>Receiver har time-slot mein wave ka phase check karta hai: seedhi → 1, ulti → 0.</p><div class="bits">${J.rx.map((b,i)=>`<i class="${b===J.bits[i]?"rx":"err"}">${b}</i>${(i+1)%8===0?" ":""}`).join("")}</div><p>${errs?`<b style="color:var(--e)">${errs} bit galat aaye</b> (noise ki wajah se, laal underline) — checksum pakad lega.`:`<b style="color:var(--ok)">Saare bits sahi mile.</b>`}</p>`; } break;
+   case 7: { let html=`<h4>8. Decoding — bits → bytes → packets → message</h4>`; let out=""; let off=0;
+     J.pkts.forEach((p,i)=>{ const hdr=2; const rxBytes=[]; for(let k=0;k<hdr+p.length+1;k++){ rxBytes.push(parseInt(J.rx.slice(off+k*8,off+k*8+8).join(""),2)); } off+=(hdr+p.length+1)*8;
+       const data=rxBytes.slice(hdr,hdr+p.length), ok=crc(data)===rxBytes[hdr+p.length];
+       html+=`<div class="pkt" style="animation-delay:${i*.2}s"><span class="h">seq ${i+1}</span><span class="d">[${data.join(", ")}]</span><span class="c" style="${ok?"":"background:#3a1518;color:#FF8A94"}">${ok?"CHK ✓":"CHK ✗ → dobara maanga (re-send)"}</span></div>`;
+       out+=String.fromCharCode(...p); });
+     html+=`<p>Galat packet ko receiver dobara mangta hai (ACK / retransmit), phir sab packets <b>seq number</b> ke order mein jod kar bytes → letters:</p><div class="out">📩 “${esc(out)}”</div><p>Message receiver tak pahunch gaya! 🎉</p>`;
+     d.innerHTML=html; } break;
+  }
+}
+function startJourney(){
+  let m=$("#jMsg").value.replace(/[^\x20-\x7E]/g,"")||"Hi"; J.msg=m;
+  const bytes=[...m].map(c=>c.charCodeAt(0)); J.pkts=[]; for(let i=0;i<bytes.length;i+=PKT_BYTES) J.pkts.push(bytes.slice(i,i+PKT_BYTES));
+  J.bits=[]; J.pkts.forEach((p,i)=>{ [0xA0|((i+1)&15), p.length, ...p, crc(p)].forEach(v=>J.bits.push(...bin(v).split("").map(Number))); });
+  const nz=+$("#jNoise").value; J.rx=J.bits.map(b=> Math.random()< nz*0.0035 ? 1-b : b);
+  J.running=true; J.paused=false; $("#jPause").textContent="⏸ Pause"; setStage(0);
+}
+$("#jSend").onclick=startJourney;
+$("#jPause").onclick=()=>{ J.paused=!J.paused; $("#jPause").textContent=J.paused?"▶ Resume":"⏸ Pause"; };
+const DUR=[3,4,5,4.5,6,0,6,99];
+let lastT=0;
+function drawJourney(t,dt){
+  const [c,g]=ctx("#cvJourney"); clear(c,g);
+  const spd=+$("#jSpd").value; if(J.running && !J.paused) J.t+=dt*spd;
+  const A=120, B=980, ay=110;
+  // devices
+  g.strokeStyle="#B4B4BE"; g.lineWidth=2; g.strokeRect(40,170,110,66); g.strokeRect(26,236,138,8); txt(g,"Sender (A)",95,272,"#F4F4F7",13,"center");
+  g.strokeRect(950,170,110,66); g.strokeRect(936,236,138,8); txt(g,"Receiver (B)",1005,272,"#F4F4F7",13,"center");
+  tower(g,A+50,ay-40); tower(g,B-50,ay-40);
+  if(J.stage<0){ txt(g,"Message likho aur Send dabao ▶",550,150,"#83838F",16,"center"); return; }
+  const st=J.stage, p=Math.min(1,J.t/(DUR[st]||1));
+  // screen content on sender / receiver
+  txt(g, st<=4? J.msg.slice(0,10):"", 95,208,"#FFC93C",14,"center");
+  if(st===7) txt(g,J.msg.slice(0,10),1005,208,"#2ECC71",14,"center");
+  const N=J.bits.length; const n=N;
+  if(st<=3){
+    const label=["Text","Bytes","Packets","Bits"][st];
+    txt(g,`Sender ke andar: ${label} ban raha hai…`,550,60,"#B4B4BE",14,"center");
+    // show flowing items from laptop up
+    if(st===1){ [...J.msg].forEach((ch,i)=>{ const x=250+i*42, a=Math.min(1,Math.max(0,p*J.msg.length-i)); g.globalAlpha=a; g.fillStyle="#1B1B20"; g.fillRect(x,120,38,48); g.strokeStyle="#FFC93C"; g.strokeRect(x,120,38,48); txt(g,ch===" "?"␣":ch,x+19,140,"#fff",14,"center"); txt(g,ch.charCodeAt(0),x+19,160,"#FFC93C",12,"center"); g.globalAlpha=1; }); }
+    if(st===2){ J.pkts.forEach((pk,i)=>{ const a=Math.min(1,Math.max(0,p*J.pkts.length*1.3-i)); const x=250+i*190; g.globalAlpha=a; g.fillStyle="#2a1a40"; g.fillRect(x,115,40,50); g.fillStyle="#16263a"; g.fillRect(x+40,115,100,50); g.fillStyle="#1d3324"; g.fillRect(x+140,115,30,50); txt(g,"HDR",x+20,145,"#C9A7FF",11,"center"); txt(g,String.fromCharCode(...pk),x+90,145,"#9FD3FF",13,"center"); txt(g,"CHK",x+155,145,"#8BE3A8",10,"center"); txt(g,"📦 #"+(i+1),x+85,108,"#B4B4BE",11,"center"); g.globalAlpha=1; }); }
+    if(st===3){ const show=Math.floor(p*n); g.font="15px Consolas,monospace"; g.textAlign="left"; for(let i=0;i<Math.min(show,96);i++){ const x=230+(i%48)*15, y=130+Math.floor(i/48)*24; g.fillStyle=J.bits[i]?"#FFC93C":"#83838F"; g.fillText(J.bits[i],x,y);} if(n>96) txt(g,`… total ${n} bits`,550,190,"#83838F",12,"center"); }
+    if(st===0){ txt(g,`“${J.msg}”`,550,140,"#FFC93C",26,"center"); }
+  } else {
+    // wave between antennas
+    const x0=A+50, x1=B-50, span=x1-x0; const win=Math.min(n,24); // bits visible per window
+    const bitW=span/win;
+    let head; // how many bits have left the transmitter
+    if(st===4){ head=p*win; txt(g,"Modulation: har bit → wave ka ek tukda (1 = seedhi, 0 = ulti)",550,24,"#B4B4BE",13,"center"); }
+    else if(st===5){ head=J.t/ (DUR[5]||1) ; }
+    else { head=n+win; }
+    if(st===5){ // travel: total time so all bits cross
+      const total=(n+win)/8; head=J.t*8; if(J.t>=total && !J.paused){ setStage(6); return; }
+      txt(g,"📡 Hawa mein safar — bits wave ban kar chal rahe hain",550,24,"#B4B4BE",13,"center");
+      const done=Math.max(0,Math.floor(head-win)); for(let i=0;i<Math.min(done,n);i++){ const el=$("#b"+i); if(el&&!el.className) el.className=J.rx[i]===J.bits[i]?"rx":"err"; }
+      for(let i=0;i<Math.min(Math.floor(head),n);i++){ const el=$("#b"+i); if(el && !el.className) el.className="lit"; }
+    }
+    if(st>=6){ txt(g,st===6?"📶 Demodulation: receiver wave ka phase padh kar bits nikaal raha hai":"✅ Decoding complete",550,24,"#B4B4BE",13,"center"); }
+    // draw the bits within [head-win, head]
+    const nz=+$("#jNoise").value;
+    g.lineWidth=2.2;
+    if(st<=5){
+      for(let k=0;k<win;k++){ const bi=Math.floor(head)-1-k; if(bi<0||bi>=n) continue; const frac=head-Math.floor(head);
+        const xs=x0+(k+frac)*bitW; if(xs>x1) continue; const xe=Math.min(x1,xs+bitW); const b=J.bits[bi];
+        g.strokeStyle=b?"#FFC93C":"#3BA7FF"; g.beginPath();
+        for(let x=xs;x<=xe;x++){ const u=(x-xs)/bitW; const noise= st===5? (Math.sin(x*1.7+t*20)+Math.sin(x*.63-t*13))*nz*1.3*((x-x0)/span):0; const y=ay+(b?1:-1)*Math.sin(TAU*2*u)*(-28)+noise; x===xs?g.moveTo(x,y):g.lineTo(x,y);} g.stroke();
+        txt(g,b,xs+bitW/2,ay+52,b?"#FFC93C":"#3BA7FF",13,"center");
+      }
+    }
+    if(st===6){ const show=Math.floor(p*n); g.font="15px Consolas,monospace"; g.textAlign="left"; for(let i=0;i<Math.min(show,96);i++){ const x=230+(i%48)*15, y=150+Math.floor(i/48)*24; g.fillStyle=J.rx[i]===J.bits[i]?"#2ECC71":"#FF4757"; g.fillText(J.rx[i],x,y);} txt(g,"Receiver ke andar mile bits:",550,120,"#B4B4BE",13,"center"); }
+    if(st===7){ txt(g,`📩 “${J.msg}”`,550,140,"#2ECC71",28,"center"); txt(g,"bits → bytes → checksum ✓ → packets jode → letters",550,180,"#83838F",13,"center"); }
+    // labels
+    txt(g,"TX",x0,ay-60,"#FF4757",12,"center"); txt(g,"RX",x1,ay-60,"#2ECC71",12,"center");
+  }
+  if(J.running && !J.paused && st!==5 && st<7 && J.t>=DUR[st]) setStage(st+1);
+  if(st===7) J.running=false;
+}
+
+/* ---------- Main loop ---------- */
+const DRAW={wireless:drawWireless,em:drawEM,sine:drawSine,freq:drawFreq,osc:drawOsc,spec:drawSpec,rad:drawRad,radio:drawRadio,mod:drawMod,qam:drawQAM,ofdm:drawOFDM,journey:drawJourney};
+function loop(ms){ const t=ms/1000, dt=Math.min(0.1,t-lastT); lastT=t; try{ DRAW[active](t,dt); }catch(e){ console.error(e); } requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
