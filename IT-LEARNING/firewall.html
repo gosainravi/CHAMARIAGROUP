@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firewall Concepts</title>
+<link rel="stylesheet" href="learn.css">
+</head>
+<body>
+<script src="learn.js"></script>
+<script>
+const LAN = "rgba(59,167,255,", WAN = "rgba(255,71,87,";
+function scene(g, fwLabel = "FIREWALL") {
+  box(g, 20, 20, 250, 340, WAN + ".05)", WAN + ".3)"); txt(g, "INTERNET (untrusted)", 34, 42, "#FF4757", 12, "left", true);
+  box(g, 490, 20, 250, 340, LAN + ".05)", LAN + ".3)"); txt(g, "OFFICE LAN (trusted)", 504, 42, "#3BA7FF", 12, "left", true);
+  device(g, 380, 190, "fw", ""); txt(g, fwLabel, 380, 240, "#FF8A94", 12, "center", true);
+}
+const RULES = [
+  { id: "r443", port: 443, name: "HTTPS (web)", allow: true },
+  { id: "r80", port: 80, name: "HTTP (web)", allow: true },
+  { id: "r25", port: 25, name: "SMTP (mail server)", allow: false },
+  { id: "r22", port: 22, name: "SSH (remote login)", allow: false },
+  { id: "r3389", port: 3389, name: "RDP (remote desktop)", allow: false },
+  { id: "r445", port: 445, name: "SMB (file share)", allow: false }];
+
+Lesson({
+ title: "Firewall Concepts", tag: "Visual + Hindi awaaz",
+ sub: "Har tab mein animation hai. <b>🔊 Hindi mein suno</b> dabao — topic bol kar samjhaya jayega. Upar <b>English / Hinglish</b> chuno.",
+ subEn: "Each tab has an animation. Press <b>🔊 Hindi mein suno</b> to hear the topic explained in Hindi. Switch <b>English / Hinglish</b> at the top.",
+ topics: [
+
+ /* 1 ---------------------------------------------------------------- */
+ { id: "what", tab: "Firewall kya hai", h: 380,
+   html: `<h2>Firewall kya hai?</h2>
+   <p>Firewall ek <b>security guard</b> hai jo aapke network ke <b>darwaze (gateway)</b> par khada hota hai. Har packet jo andar aana ya bahar jaana chahta hai, use check karta hai aur <b>rules</b> ke hisaab se decide karta hai — <b style="color:var(--ok)">ALLOW</b> (jaane do) ya <b style="color:var(--e)">DENY / DROP</b> (rok do).</p>
+   <h3>Naam kahan se aaya?</h3><p>Building mein "fire wall" ek mazboot deewar hoti hai jo aag ko ek hisse se doosre mein phailne se rokti hai. Network firewall bhi attack ko Internet se LAN mein phailne se rokta hai.</p>
+   <h3>Firewall kya-kya check karta hai?</h3>
+   <ul><li><b>Source IP</b> — packet kahan se aaya</li><li><b>Destination IP</b> — kahan jaana hai</li><li><b>Port</b> — kaun si service (443 = HTTPS, 3389 = RDP)</li><li><b>Protocol</b> — TCP / UDP / ICMP (ping)</li><li><b>Direction</b> — andar aa raha (inbound) ya bahar ja raha (outbound)</li><li>Next-gen firewall: <b>application, user, website category, virus</b> bhi</li></ul>
+   <h3>Types</h3>
+   <div class="kv"><div>Hardware</div><div>Alag box — office gateway par (Sophos, Fortinet, SonicWall, pfSense)</div>
+   <div>Software / Host</div><div>Computer ke andar — Windows Defender Firewall</div>
+   <div>Cloud</div><div>AWS Security Group, Azure NSG</div></div>
+   <div class="ex"><b>Example:</b> Internet se koi aapke office PC par RDP (3389) se login karne ki koshish karta hai → firewall rule "RDP from Internet = DENY" → packet wahin drop. Hacker ko andar ka PC dikhta hi nahi.</div>`,
+   en: `<h2>What is a Firewall?</h2>
+   <p>A firewall is a <b>security guard</b> standing at your network's <b>gateway</b>. It inspects every packet trying to enter or leave and, based on its <b>rules</b>, decides to <b style="color:var(--ok)">ALLOW</b> it or <b style="color:var(--e)">DENY / DROP</b> it.</p>
+   <h3>Where does the name come from?</h3><p>In buildings, a "fire wall" is a strong wall that stops fire spreading from one section to another. A network firewall stops attacks spreading from the Internet into your LAN.</p>
+   <h3>What does it inspect?</h3>
+   <ul><li><b>Source IP</b> — where the packet came from</li><li><b>Destination IP</b> — where it is going</li><li><b>Port</b> — which service (443 = HTTPS, 3389 = RDP)</li><li><b>Protocol</b> — TCP / UDP / ICMP (ping)</li><li><b>Direction</b> — inbound or outbound</li><li>Next-gen firewalls also check <b>application, user, website category, malware</b></li></ul>
+   <h3>Types</h3>
+   <div class="kv"><div>Hardware</div><div>A dedicated appliance at the office gateway (Sophos, Fortinet, SonicWall, pfSense)</div>
+   <div>Software / Host</div><div>Runs on the computer itself — Windows Defender Firewall</div>
+   <div>Cloud</div><div>AWS Security Groups, Azure NSG</div></div>
+   <div class="ex"><b>Example:</b> Someone on the Internet tries to RDP (port 3389) into an office PC → rule "RDP from Internet = DENY" → the packet is dropped. The attacker never even sees the PC.</div>`,
+   say: `फ़ायरवॉल आपके नेटवर्क के दरवाज़े पर खड़ा एक सिक्योरिटी गार्ड है। हर पैकेट जो अंदर आना या बाहर जाना चाहता है, फ़ायरवॉल उसे जाँचता है। वो देखता है कि पैकेट कहाँ से आया, कहाँ जाना है, कौन सा पोर्ट है, और कौन सा प्रोटोकॉल। फिर अपने नियमों के हिसाब से तय करता है, जाने दो या रोक दो। नाम बिल्डिंग की फ़ायर वॉल से आया है, जो आग को एक हिस्से से दूसरे में फैलने से रोकती है। वैसे ही नेटवर्क फ़ायरवॉल हमले को इंटरनेट से ऑफ़िस के लैन में फैलने से रोकता है। फ़ायरवॉल हार्डवेयर बॉक्स भी हो सकता है, कंप्यूटर के अंदर का सॉफ़्टवेयर भी, और क्लाउड में भी। एनिमेशन में हरे पैकेट अंदर जा रहे हैं, और लाल पैकेट दीवार से टकराकर रुक रहे हैं।`,
+   draw(g, t) {
+     scene(g); device(g, 600, 120, "pc", "PC"); device(g, 600, 280, "server", "Server"); device(g, 120, 190, "cloud", "");
+     const P = [["HTTPS 443", true], ["RDP 3389", false], ["HTTPS 443", true], ["SMB 445", false], ["Reply ✓", true], ["Port scan", false]];
+     P.forEach(([l, ok], i) => { const q = (t * .25 + i / P.length) % 1, y = 90 + (i % 3) * 100;
+       if (ok) { const [x] = along([[140, y], [620, y]], q); packet(g, x, y, l, "#2ECC71"); }
+       else { const x = q < .55 ? lerp(140, 355, q / .55) : lerp(355, 300, (q - .55) / .45); packet(g, x, y, q < .55 ? l : "✗ DROP", "#FF4757"); } });
+     txt(g, "Hara = rule ne allow kiya   ·   Laal = rule ne block kiya", 380, 372, "#B4B4BE", 12.5, "center");
+   } },
+
+ /* 2 ---------------------------------------------------------------- */
+ { id: "rules", tab: "Rules (khud try karo)", h: 380,
+   controls: RULES.map(r => `<label class="ck"><input type="checkbox" data-r="${r.id}" ${r.allow ? "checked" : ""}> ${r.port} ${r.name.split(" ")[0]}</label>`).join("") + `<label class="ck"><input type="checkbox" id="defAllow"> Default: ALLOW all (galat!)</label>`,
+   init(st) { st.rules = Object.fromEntries(RULES.map(r => [r.port, r.allow])); st.def = false;
+     document.querySelectorAll("[data-r]").forEach(c => c.onchange = () => st.rules[RULES.find(r => r.id === c.dataset.r).port] = c.checked);
+     document.getElementById("defAllow").onchange = e => st.def = e.target.checked; st.log = []; },
+   html: `<h2>Firewall Rules — Access Control List (ACL)</h2>
+   <p>Firewall ke paas rules ki ek <b>list</b> hoti hai. Packet aate hi firewall <b>upar se neeche</b> rules padhta hai. <b>Pehla matching rule</b> jo kahe wahi hota hai — baaki rules dekhe hi nahi jaate.</p>
+   <table><tr><th>#</th><th>Source</th><th>Dest</th><th>Port</th><th>Action</th></tr>
+   <tr><td>1</td><td>Any</td><td>Web server</td><td>443</td><td style="color:var(--ok)">ALLOW</td></tr>
+   <tr><td>2</td><td>Office LAN</td><td>Any</td><td>80, 443</td><td style="color:var(--ok)">ALLOW</td></tr>
+   <tr><td>3</td><td>Admin IP</td><td>Server</td><td>22</td><td style="color:var(--ok)">ALLOW</td></tr>
+   <tr><td>…</td><td colspan="3">baaki sab</td><td style="color:var(--e)">DENY (implicit)</td></tr></table>
+   <h3>Zaroori baatein</h3>
+   <ul><li><b>Default Deny</b> — aakhri rule hamesha "baaki sab band". Jo zaroori hai sirf wahi kholo (<b>least privilege</b>).</li>
+   <li><b>Order matter karta hai</b> — "Allow Any" upar rakh diya to neeche ke saare block rule bekaar.</li>
+   <li>Rule mein <b>specific</b> raho — "Any → Any" mat likho. Source IP, port, time-schedule tak tay karo.</li>
+   <li>Har rule par <b>comment</b> aur <b>logging</b> on rakho — baad mein pata chale kyun banaya tha.</li></ul>
+   <div class="ex"><b>Try karo:</b> Neeche checkboxes se port allow/deny karo aur dekho kaun se packets andar jaate hain. "Default: ALLOW all" on karke dekho — sab kuch andar aa jayega, yahi galti bahut companies karti hain.</div>`,
+   en: `<h2>Firewall Rules — Access Control List (ACL)</h2>
+   <p>A firewall keeps an ordered <b>list</b> of rules. When a packet arrives the firewall reads the rules <b>top to bottom</b>. The <b>first matching rule</b> wins — later rules are not even checked.</p>
+   <table><tr><th>#</th><th>Source</th><th>Dest</th><th>Port</th><th>Action</th></tr>
+   <tr><td>1</td><td>Any</td><td>Web server</td><td>443</td><td style="color:var(--ok)">ALLOW</td></tr>
+   <tr><td>2</td><td>Office LAN</td><td>Any</td><td>80, 443</td><td style="color:var(--ok)">ALLOW</td></tr>
+   <tr><td>3</td><td>Admin IP</td><td>Server</td><td>22</td><td style="color:var(--ok)">ALLOW</td></tr>
+   <tr><td>…</td><td colspan="3">everything else</td><td style="color:var(--e)">DENY (implicit)</td></tr></table>
+   <h3>Key points</h3>
+   <ul><li><b>Default deny</b> — the last rule always blocks everything else. Open only what is needed (<b>least privilege</b>).</li>
+   <li><b>Order matters</b> — put "Allow Any" at the top and every block rule below it is useless.</li>
+   <li>Be <b>specific</b> — avoid "Any → Any". Pin down source IP, port, even a time schedule.</li>
+   <li>Add a <b>comment</b> and enable <b>logging</b> on every rule so you know later why it exists.</li></ul>
+   <div class="ex"><b>Try it:</b> Use the checkboxes below to allow/deny ports and watch which packets get in. Tick "Default: ALLOW all" — everything gets in; many companies make exactly this mistake.</div>`,
+   say: `फ़ायरवॉल के पास नियमों की एक लिस्ट होती है, जिसे ए सी एल कहते हैं। पैकेट आते ही फ़ायरवॉल ऊपर से नीचे नियम पढ़ता है, और जो पहला नियम मैच करे, वही लागू होता है। सबसे ज़रूरी बात है डिफ़ॉल्ट डिनाय। आख़िरी नियम हमेशा होना चाहिए, बाकी सब बंद। सिर्फ़ वही पोर्ट खोलिए जो सच में ज़रूरी हैं। इसे लीस्ट प्रिविलेज कहते हैं। नियमों का क्रम भी मायने रखता है। अगर सबसे ऊपर सबको अनुमति दे दी, तो नीचे के सारे रोकने वाले नियम बेकार हो जाते हैं। अब नीचे के चेकबॉक्स से पोर्ट खोलिए या बंद कीजिए, और देखिए कौन से पैकेट अंदर जाते हैं।`,
+   draw(g, t, W, H, dt, st) {
+     scene(g, "ACL check");
+     const ports = RULES.map(r => r.port);
+     for (let i = 0; i < 6; i++) { const q = (t * .22 + i / 6) % 1, port = ports[(i + Math.floor(t * .22)) % 6], y = 70 + i * 50;
+       const ok = st.def || st.rules[port]; const name = RULES.find(r => r.port === port).name.split(" ")[0] + " " + port;
+       if (ok) { packet(g, lerp(60, 700, q), y, name, "#2ECC71"); }
+       else { packet(g, q < .5 ? lerp(60, 352, q / .5) : 352 - 10 * Math.sin((q - .5) * 20), y, q < .5 ? name : "✗ " + name, "#FF4757"); } }
+     txt(g, st.def ? "⚠ Default ALLOW — sab andar aa raha hai!" : "Default DENY ✓ — sirf allowed ports andar", 380, 372, st.def ? "#FF4757" : "#2ECC71", 13, "center", true);
+   } },
+
+ /* 3 ---------------------------------------------------------------- */
+ { id: "stateful", tab: "Stateful Inspection", h: 380,
+   html: `<h2>Stateless vs Stateful Firewall</h2>
+   <h3>Problem</h3><p>Aapka PC google.com kholta hai. Jawab Internet se <b>andar aata</b> hai. Agar firewall saare inbound traffic ko block karta hai, to jawab bhi block ho jayega! To kaise pata chale ki ye <b>jawab</b> hai, attack nahi?</p>
+   <h3 style="color:var(--e)">Stateless (packet filter — purana)</h3><p>Har packet ko <b>akela</b> dekhta hai, koi yaad nahi. Jawab aane dene ke liye bade-bade ports kholne padte the (1024–65535) — bahut risky.</p>
+   <h3 style="color:var(--ok)">Stateful (aaj ka standard)</h3><p>Firewall ek <b>session / state table</b> rakhta hai. Jab andar se connection bahar jaata hai, entry ban jaati hai:</p>
+   <table><tr><th>Andar</th><th>Bahar</th><th>State</th></tr><tr><td>192.168.1.25:51000</td><td>142.250.183.14:443</td><td>ESTABLISHED</td></tr></table>
+   <p>Jawab aata hai to table se match hota hai → <b>allow</b>. Koi anjaan packet aata hai jiski entry nahi → <b>drop</b>. Bina koi inbound port khole jawab aa jaata hai.</p>
+   <div class="ex"><b>Daily life:</b> Watchman ke register jaisa — "Ravi ji ne pizza order kiya tha" likha hai, to delivery boy andar. Bina order ke koi aaye to bahar.</div>`,
+   en: `<h2>Stateless vs Stateful Firewall</h2>
+   <h3>The problem</h3><p>Your PC opens google.com. The reply comes <b>inbound</b> from the Internet. If the firewall blocks all inbound traffic, the reply is blocked too! How does it know this is a <b>reply</b> and not an attack?</p>
+   <h3 style="color:var(--e)">Stateless (packet filter — old)</h3><p>Looks at each packet <b>in isolation</b> with no memory. To let replies in you had to open huge port ranges (1024–65535) — very risky.</p>
+   <h3 style="color:var(--ok)">Stateful (today's standard)</h3><p>The firewall keeps a <b>session / state table</b>. When a connection goes out from inside, an entry is created:</p>
+   <table><tr><th>Inside</th><th>Outside</th><th>State</th></tr><tr><td>192.168.1.25:51000</td><td>142.250.183.14:443</td><td>ESTABLISHED</td></tr></table>
+   <p>When the reply arrives it matches the table → <b>allowed</b>. An unknown packet with no entry → <b>dropped</b>. Replies get in without opening any inbound port.</p>
+   <div class="ex"><b>Everyday analogy:</b> Like a watchman's register — "Ravi ordered a pizza" is written down, so the delivery boy is let in. Someone who wasn't expected stays out.</div>`,
+   say: `मान लीजिए आपका कंप्यूटर गूगल खोलता है। जवाब इंटरनेट से अंदर आता है। अगर फ़ायरवॉल सारे अंदर आने वाले ट्रैफ़िक को रोकता है, तो जवाब भी रुक जाएगा। पुराने स्टेटलेस फ़ायरवॉल हर पैकेट को अकेले देखते थे, उन्हें कुछ याद नहीं रहता था। आज के स्टेटफ़ुल फ़ायरवॉल एक सेशन टेबल रखते हैं। जब अंदर से कोई कनेक्शन बाहर जाता है, तो टेबल में एंट्री बन जाती है। जवाब आता है तो टेबल से मैच होता है, और अंदर जाने दिया जाता है। कोई अनजान पैकेट आए, जिसकी एंट्री नहीं है, तो उसे रोक दिया जाता है। बिलकुल चौकीदार के रजिस्टर की तरह।`,
+   draw(g, t) {
+     scene(g, "STATEFUL"); device(g, 620, 190, "pc", "192.168.1.25"); device(g, 120, 120, "server", "google"); device(g, 120, 290, "pc", "Hacker");
+     const T = (t * .3) % 4, k = Math.floor(T), q = T - k;
+     box(g, 300, 270, 160, 70, "#1B1B20", "rgba(255,255,255,.15)"); txt(g, "State table", 380, 288, "#B4B4BE", 11, "center", true);
+     if (k >= 1) txt(g, ".25:51000 ↔ google:443 ✓", 380, 308, "#2ECC71", 11, "center");
+     if (k === 0) { packet(g, lerp(600, 140, q), 150, "GET google 443", "#3BA7FF"); txt(g, "Andar se request bahar — entry bani", 380, 372, "#3BA7FF", 12.5, "center"); }
+     if (k === 1) { packet(g, lerp(140, 600, q), 150, "Reply", "#2ECC71"); txt(g, "Jawab aaya → table mein match → ALLOW", 380, 372, "#2ECC71", 12.5, "center"); }
+     if (k >= 2) { const x = q < .6 ? lerp(140, 352, q / .6) : 352 - 50 * (q - .6); packet(g, x, 230, q < .6 ? "Unsolicited" : "✗ no entry", "#FF4757"); txt(g, "Bina request ke packet → table mein nahi → DROP", 380, 372, "#FF4757", 12.5, "center"); }
+   } },
+
+ /* 4 ---------------------------------------------------------------- */
+ { id: "zones", tab: "Zones · DMZ · Port Forward", h: 400,
+   html: `<h2>Zones, DMZ aur Port Forwarding</h2>
+   <p>Firewall network ko <b>zones</b> mein baantta hai, har zone ka trust level alag:</p>
+   <div class="kv"><div style="color:#FF4757">WAN</div><div>Internet — zero trust</div>
+   <div style="color:#FFC93C">DMZ</div><div>"Beech ka ilaaka" — wo servers jo Internet ko dikhne chahiye (website, mail server)</div>
+   <div style="color:#3BA7FF">LAN</div><div>Office computers — high trust</div>
+   <div style="color:#B48CFF">Guest Wi-Fi</div><div>Mehmaan — sirf Internet, LAN nahi</div></div>
+   <h3>DMZ kyun?</h3><p>Agar website server hack ho gaya, to hacker DMZ mein phansa rahega — <b>DMZ → LAN</b> rule DENY hai, isliye office ke PC safe.</p>
+   <h3>Port Forwarding (DNAT)</h3><p>Bahar se <b>public IP:443</b> par aaya traffic firewall andar ke <b>192.168.10.5:443</b> (DMZ web server) ko bhej deta hai. Sirf wahi ek port, sirf wahi ek server.</p>
+   <div class="ex"><b>Galti mat karna:</b> RDP (3389) ko Internet par port-forward karna — ransomware ka sabse bada raasta. Remote access ke liye <b>VPN</b> use karo.</div>`,
+   en: `<h2>Zones, DMZ and Port Forwarding</h2>
+   <p>A firewall splits the network into <b>zones</b>, each with its own trust level:</p>
+   <div class="kv"><div style="color:#FF4757">WAN</div><div>The Internet — zero trust</div>
+   <div style="color:#FFC93C">DMZ</div><div>"Demilitarised zone" — servers that must be reachable from the Internet (website, mail server)</div>
+   <div style="color:#3BA7FF">LAN</div><div>Office computers — high trust</div>
+   <div style="color:#B48CFF">Guest Wi-Fi</div><div>Visitors — Internet only, no LAN access</div></div>
+   <h3>Why a DMZ?</h3><p>If the web server is hacked, the attacker stays trapped in the DMZ — the <b>DMZ → LAN</b> rule is DENY, so office PCs stay safe.</p>
+   <h3>Port Forwarding (DNAT)</h3><p>Traffic arriving at <b>public IP:443</b> is sent by the firewall to <b>192.168.10.5:443</b> (the DMZ web server). Only that one port, only that one server.</p>
+   <div class="ex"><b>Don't do this:</b> port-forwarding RDP (3389) to the Internet — the number one route for ransomware. Use a <b>VPN</b> for remote access.</div>`,
+   say: `फ़ायरवॉल नेटवर्क को ज़ोन में बाँटता है। वैन यानी इंटरनेट, जिस पर बिलकुल भरोसा नहीं। लैन यानी ऑफ़िस के कंप्यूटर, जिन पर सबसे ज़्यादा भरोसा। और बीच में डी एम ज़ेड, जहाँ वो सर्वर रखे जाते हैं जो इंटरनेट को दिखने चाहिए, जैसे वेबसाइट या मेल सर्वर। अगर वेबसाइट का सर्वर हैक हो भी गया, तो हैकर डी एम ज़ेड में ही फँसा रहेगा, क्योंकि डी एम ज़ेड से लैन का रास्ता बंद है। पोर्ट फ़ॉरवर्डिंग का मतलब है, बाहर से पब्लिक आई पी के किसी पोर्ट पर आया ट्रैफ़िक, अंदर के किसी एक सर्वर को भेजना। एक बात याद रखिए, आर डी पी को कभी इंटरनेट पर फ़ॉरवर्ड मत कीजिए। रिमोट एक्सेस के लिए वी पी एन इस्तेमाल कीजिए।`,
+   draw(g, t) {
+     box(g, 15, 20, 190, 360, WAN + ".05)", WAN + ".35)"); txt(g, "WAN", 30, 42, "#FF4757", 13, "left", true); device(g, 110, 200, "cloud", "Internet");
+     box(g, 470, 20, 275, 160, "rgba(255,201,60,.05)", "rgba(255,201,60,.35)"); txt(g, "DMZ 192.168.10.x", 484, 42, "#FFC93C", 12, "left", true); device(g, 600, 105, "server", "Web 10.5");
+     box(g, 470, 200, 275, 180, LAN + ".05)", LAN + ".35)"); txt(g, "LAN 192.168.1.x", 484, 222, "#3BA7FF", 12, "left", true); device(g, 560, 300, "pc", "PC"); device(g, 680, 300, "server", "File srv");
+     device(g, 330, 200, "fw", ""); txt(g, "FIREWALL", 330, 250, "#FF8A94", 12, "center", true);
+     line(g, 140, 200, 305, 200); line(g, 355, 190, 580, 110); line(g, 355, 210, 560, 290);
+     const T = (t * .28) % 3, k = Math.floor(T), q = T - k;
+     if (k === 0) { const [x, y] = along([[140, 200], [330, 200], [580, 110]], q); packet(g, x, y - 14, q < .5 ? "pub IP :443" : "→ 10.5:443", "#2ECC71"); txt(g, "Port forward: public :443 → DMZ web server ✓", 380, 395, "#2ECC71", 12.5, "center"); }
+     if (k === 1) { const x = q < .6 ? lerp(140, 305, q / .6) : 305 - 40 * (q - .6); packet(g, x, 200, q < .6 ? ":3389 RDP" : "✗ DENY", "#FF4757"); txt(g, "Internet se RDP → koi rule nahi → DROP", 380, 395, "#FF4757", 12.5, "center"); }
+     if (k === 2) { const [x, y] = q < .6 ? along([[580, 110], [340, 200]], q / .6) : [340, 200 + (q - .6) * 30]; packet(g, x, y, q < .6 ? "DMZ → LAN" : "✗ DENY", "#FF4757"); txt(g, "Hacked DMZ server LAN tak nahi pahunch sakta", 380, 395, "#FFC93C", 12.5, "center"); }
+   } },
+
+ /* 5 ---------------------------------------------------------------- */
+ { id: "ngfw", tab: "NGFW / UTM", h: 380,
+   html: `<h2>Next-Generation Firewall (NGFW) / UTM</h2>
+   <p>Purana firewall sirf IP aur port dekhta tha. Aaj attacks <b>port 443 (HTTPS)</b> ke andar chhup kar aate hain, isliye NGFW packet ke <b>andar ka maal</b> bhi dekhta hai (Deep Packet Inspection):</p>
+   <div class="kv"><div>🔓 SSL Inspection</div><div>HTTPS ko decrypt karke andar dekhna, phir dobara encrypt</div>
+   <div>🧠 App Control</div><div>Port se nahi, <b>app</b> se pehchaan — "Facebook allow, par Facebook games block", "Torrent block"</div>
+   <div>🌐 Web Filter</div><div>Website category — gambling, adult, malware sites block</div>
+   <div>🦠 Antivirus / Sandbox</div><div>Download hone wali file mein virus scan; shaky file ko sandbox mein chala kar dekhna</div>
+   <div>🚨 IPS</div><div>Intrusion Prevention — known attack patterns (exploit, brute-force) pakad kar rokna</div>
+   <div>👤 User-ID</div><div>IP nahi, <b>user</b> ke naam se rule — "Accounts team ko Tally cloud allow"</div>
+   <div>📊 Logs & Reports</div><div>Kisne kya khola, kitna data — audit ke liye</div></div>
+   <div class="ex"><b>UTM</b> (Unified Threat Management) = ye sab features ek hi box mein — chhote/medium office ke liye popular (Sophos XGS, FortiGate, SonicWall TZ).</div>`,
+   en: `<h2>Next-Generation Firewall (NGFW) / UTM</h2>
+   <p>Older firewalls looked only at IP and port. Modern attacks hide inside <b>port 443 (HTTPS)</b>, so an NGFW also inspects the <b>contents</b> of the traffic (Deep Packet Inspection):</p>
+   <div class="kv"><div>🔓 SSL Inspection</div><div>Decrypts HTTPS, inspects it, then re-encrypts it</div>
+   <div>🧠 App Control</div><div>Identifies the <b>application</b>, not just the port — "allow Facebook but block Facebook games", "block torrents"</div>
+   <div>🌐 Web Filter</div><div>Blocks website categories — gambling, adult, known malware sites</div>
+   <div>🦠 Antivirus / Sandbox</div><div>Scans downloads for malware; runs suspicious files in a sandbox first</div>
+   <div>🚨 IPS</div><div>Intrusion Prevention — detects and blocks known attack patterns (exploits, brute force)</div>
+   <div>👤 User-ID</div><div>Rules by <b>user</b>, not IP — "allow the Accounts team to reach Tally cloud"</div>
+   <div>📊 Logs & Reports</div><div>Who opened what and how much data — for audits</div></div>
+   <div class="ex"><b>UTM</b> (Unified Threat Management) = all of these in one box — popular with small and mid-size offices (Sophos XGS, FortiGate, SonicWall TZ).</div>`,
+   say: `पुराना फ़ायरवॉल सिर्फ़ आई पी और पोर्ट देखता था। लेकिन आजकल हमले पोर्ट चार सौ तैंतालीस, यानी एच टी टी पी एस के अंदर छुपकर आते हैं। इसलिए नेक्स्ट जनरेशन फ़ायरवॉल पैकेट के अंदर का सामान भी देखता है। सबसे पहले एस एस एल इंस्पेक्शन, यानी एन्क्रिप्टेड ट्रैफ़िक को खोलकर देखना। फिर ऐप कंट्रोल, जो पहचानता है कि कौन सी ऐप है। फिर वेब फ़िल्टर, जो गलत वेबसाइटें रोकता है। फिर एंटीवायरस, जो डाउनलोड होने वाली फ़ाइल में वायरस ढूँढता है। और आई पी एस, जो जाने पहचाने हमलों को पकड़कर रोकता है। ये सब एक ही बॉक्स में हों, तो उसे यू टी एम कहते हैं।`,
+   draw(g, t) {
+     const ST = [["SSL decrypt", "#B48CFF"], ["App ID", "#3BA7FF"], ["Web filter", "#FFC93C"], ["Antivirus", "#2ECC71"], ["IPS", "#FF8A3D"]];
+     ST.forEach((s, i) => { const x = 130 + i * 110; box(g, x - 46, 140, 92, 100, s[1] + "18", s[1]); txt(g, s[0], x, 230, "#fff", 12, "center", true); });
+     device(g, 40, 190, "cloud", ""); device(g, 720, 190, "pc", "User");
+     const items = [["google.com", -1, ""], ["virus.exe", 3, "🦠 virus mila"], ["casino site", 2, "🚫 gambling"], ["exploit", 4, "🚨 attack"], ["Teams call", -1, ""]];
+     const T = (t * .2) % items.length, k = Math.floor(T), q = T - k, [name, stop, why] = items[k];
+     const stopX = stop < 0 ? 760 : 130 + stop * 110, x = Math.min(lerp(60, 720, q), stopX);
+     packet(g, x, 120, name, stop < 0 ? "#2ECC71" : x >= stopX ? "#FF4757" : "#FFC93C");
+     if (stop >= 0 && x >= stopX) txt(g, "✗ BLOCK — " + why, stopX, 280, "#FF4757", 13, "center", true);
+     if (stop < 0 && q > .9) txt(g, "✓ Sab checks pass — user tak", 600, 280, "#2ECC71", 13, "center", true);
+     txt(g, "Har packet in sab checks se guzarta hai", 380, 340, "#B4B4BE", 12.5, "center");
+   } },
+
+ /* 6 ---------------------------------------------------------------- */
+ { id: "vpn", tab: "VPN", h: 380,
+   html: `<h2>VPN — Internet ke andar private surang</h2>
+   <p>VPN (Virtual Private Network) Internet ke upar ek <b>encrypted tunnel</b> banata hai. Tunnel ke andar ka data koi beech mein padh nahi sakta — jaise sealed bakse mein samaan bhejna.</p>
+   <h3>Do tarah ke VPN</h3>
+   <div class="kv"><div>Site-to-Site</div><div>Do office ke firewall aapas mein jud jaate hain (IPsec). Branch ke log Head-office ka server aise use karte hain jaise ek hi building mein hon.</div>
+   <div>Remote Access</div><div>Ghar / travel se employee laptop par VPN client (SSL VPN / WireGuard / IPsec) chala kar office network mein aata hai.</div></div>
+   <h3>Kaise kaam karta hai</h3>
+   <ul><li>Dono taraf <b>authentication</b> — password + <b>MFA (OTP)</b> ya certificate</li><li>Data <b>encrypt</b> (AES-256) hota hai, phir naye header ke saath Internet par</li><li>Doosri taraf firewall decrypt karke andar bhejta hai</li></ul>
+   <div class="ex"><b>Rule:</b> RDP / file server kabhi seedha Internet par mat kholo. Pehle VPN, phir andar ka access. VPN par MFA zaroor lagao.</div>`,
+   en: `<h2>VPN — a private tunnel through the Internet</h2>
+   <p>A VPN (Virtual Private Network) builds an <b>encrypted tunnel</b> over the Internet. Nobody in the middle can read the data inside — like shipping goods in a sealed box.</p>
+   <h3>Two kinds of VPN</h3>
+   <div class="kv"><div>Site-to-Site</div><div>Two office firewalls connect to each other (IPsec). Branch staff use head-office servers as if they were in the same building.</div>
+   <div>Remote Access</div><div>An employee at home or travelling runs a VPN client (SSL VPN / WireGuard / IPsec) on the laptop to join the office network.</div></div>
+   <h3>How it works</h3>
+   <ul><li><b>Authentication</b> on both sides — password + <b>MFA (OTP)</b> or a certificate</li><li>Data is <b>encrypted</b> (AES-256), then wrapped in a new header and sent over the Internet</li><li>The firewall on the other side decrypts it and forwards it inside</li></ul>
+   <div class="ex"><b>Rule:</b> never expose RDP or file servers directly to the Internet. VPN first, then internal access. Always enforce MFA on the VPN.</div>`,
+   say: `वी पी एन इंटरनेट के ऊपर एक एन्क्रिप्टेड सुरंग बनाता है। सुरंग के अंदर का डेटा बीच में कोई नहीं पढ़ सकता, जैसे सील बंद बक्से में सामान भेजना। वी पी एन दो तरह के होते हैं। साइट टू साइट, जिसमें दो ऑफ़िस के फ़ायरवॉल आपस में जुड़ जाते हैं, और ब्रांच के लोग हेड ऑफ़िस का सर्वर ऐसे इस्तेमाल करते हैं जैसे एक ही बिल्डिंग में हों। और रिमोट एक्सेस, जिसमें घर से कर्मचारी लैपटॉप पर वी पी एन चलाकर ऑफ़िस नेटवर्क में आता है। वी पी एन पर हमेशा ओ टी पी वाला मल्टी फ़ैक्टर ऑथेंटिकेशन लगाइए।`,
+   draw(g, t) {
+     device(g, 70, 190, "pc", "Ghar ka laptop"); device(g, 690, 190, "fw", ""); txt(g, "Office FW", 690, 240, "#FF8A94", 12, "center", true); device(g, 690, 320, "server", "");
+     device(g, 380, 70, "pc", "👀 Hacker (Wi-Fi)");
+     g.strokeStyle = "rgba(46,204,113,.5)"; g.lineWidth = 2; g.setLineDash([8, 6]); g.lineDashOffset = -t * 30;
+     g.beginPath(); g.roundRect(110, 165, 545, 50, 25); g.stroke(); g.setLineDash([]); g.lineDashOffset = 0;
+     txt(g, "🔒 Encrypted tunnel (AES-256)", 380, 152, "#2ECC71", 13, "center", true);
+     const q = (t * .3) % 1, x = lerp(120, 650, q), enc = q > .08 && q < .92;
+     packet(g, x, 190, enc ? "🔒 x9#Qa!7@" : "salary.xlsx", enc ? "#2ECC71" : "#FFC93C");
+     if (enc && q > .4 && q < .6) { line(g, 380, 95, x, 175, "rgba(255,71,87,.5)", 1, [3, 3]); txt(g, "kuch samajh nahi aaya 🤷", 470, 110, "#FF4757", 12); }
+     txt(g, q < .1 ? "Laptop par encrypt" : q > .9 ? "Office firewall par decrypt ✓" : "Internet par sirf garbled data dikhta hai", 380, 360, "#B4B4BE", 12.5, "center");
+   } },
+
+ /* 7 ---------------------------------------------------------------- */
+ { id: "best", tab: "Best Practices", h: 380,
+   html: `<h2>Office Firewall — Best Practices Checklist</h2>
+   <ul><li>✅ <b>Default deny</b> inbound — sirf zaroori ports khule</li>
+   <li>✅ <b>Admin panel</b> (HTTPS/SSH) Internet par band — sirf LAN / VPN se</li>
+   <li>✅ Default <b>admin password</b> badlo, admin par <b>MFA</b></li>
+   <li>✅ <b>Firmware update</b> har mahine — purane firewall mein known holes</li>
+   <li>✅ RDP / SMB / Telnet Internet par <b>kabhi nahi</b></li>
+   <li>✅ Guest Wi-Fi alag zone mein, LAN access nahi</li>
+   <li>✅ IPS, Antivirus, Web filter, SSL inspection <b>on</b> (licence active rakho)</li>
+   <li>✅ <b>Outbound</b> bhi control — jaise sirf DNS server ko port 53, baaki DNS block</li>
+   <li>✅ Har rule par comment, <b>quarterly review</b> — purane rules hatao</li>
+   <li>✅ <b>Logs</b> 90+ din rakho (CERT-In guideline: 180 din)</li>
+   <li>✅ Config ka <b>backup</b> — firewall kharab ho to 10 minute mein wapas</li>
+   <li>✅ Geo-blocking — jin deshon se business nahi, unka traffic block</li></ul>
+   <div class="tip">Firewall sirf ek layer hai — saath mein endpoint antivirus, patching, backups aur user training bhi zaroori (defence in depth).</div>`,
+   en: `<h2>Office Firewall — Best Practices Checklist</h2>
+   <ul><li>✅ <b>Default deny</b> inbound — open only the ports you need</li>
+   <li>✅ Keep the <b>admin panel</b> (HTTPS/SSH) off the Internet — LAN / VPN only</li>
+   <li>✅ Change the default <b>admin password</b>; enforce <b>MFA</b> for admins</li>
+   <li>✅ <b>Update firmware</b> monthly — old firewalls have known holes</li>
+   <li>✅ <b>Never</b> expose RDP / SMB / Telnet to the Internet</li>
+   <li>✅ Put guest Wi-Fi in its own zone with no LAN access</li>
+   <li>✅ Turn <b>on</b> IPS, antivirus, web filter and SSL inspection (keep licences active)</li>
+   <li>✅ Control <b>outbound</b> too — e.g. allow port 53 only to your DNS server, block other DNS</li>
+   <li>✅ Comment every rule; <b>review quarterly</b> and remove stale rules</li>
+   <li>✅ Keep <b>logs</b> 90+ days (CERT-In guideline: 180 days)</li>
+   <li>✅ <b>Back up</b> the config — restore within 10 minutes if the box fails</li>
+   <li>✅ Geo-blocking — block countries you don't do business with</li></ul>
+   <div class="tip">A firewall is only one layer — you still need endpoint antivirus, patching, backups and user training (defence in depth).</div>`,
+   say: `ऑफ़िस फ़ायरवॉल के लिए कुछ ज़रूरी बातें। पहली, अंदर आने वाले ट्रैफ़िक पर डिफ़ॉल्ट डिनाय, सिर्फ़ ज़रूरी पोर्ट खोलिए। दूसरी, फ़ायरवॉल का एडमिन पैनल इंटरनेट पर कभी मत खोलिए, और एडमिन पासवर्ड बदलकर ओ टी पी लगाइए। तीसरी, हर महीने फ़र्मवेयर अपडेट कीजिए। चौथी, आर डी पी और फ़ाइल शेयरिंग इंटरनेट पर कभी नहीं। पाँचवीं, गेस्ट वाई फ़ाई अलग रखिए। छठी, आई पी एस, एंटीवायरस और वेब फ़िल्टर चालू रखिए। सातवीं, लॉग कम से कम एक सौ अस्सी दिन रखिए, जैसा सर्ट इन कहता है। और आख़िर में, कॉन्फ़िगरेशन का बैकअप ज़रूर रखिए। याद रखिए, फ़ायरवॉल सिर्फ़ एक परत है, साथ में एंटीवायरस, अपडेट, बैकअप और लोगों की ट्रेनिंग भी ज़रूरी है।`,
+   draw(g, t) {
+     const L = [["Users ki training", "#B48CFF"], ["Backup", "#7FE3D8"], ["Endpoint antivirus + patch", "#2ECC71"], ["Firewall + IPS", "#FF4757"], ["Internet", "#83838F"]];
+     L.forEach((l, i) => { const r = 40 + i * 32; g.strokeStyle = l[1]; g.lineWidth = 3; g.globalAlpha = .8; g.beginPath(); g.arc(380, 200, r, 0, TAU); g.stroke(); g.globalAlpha = 1;
+       txt(g, l[0], 380 + r + 8, 200 - 6 + (i % 2 ? 12 : 0), l[1], 11.5); });
+     txt(g, "🏢 Data", 380, 205, "#fff", 14, "center", true);
+     const a = t * .6, R = 210 - ((t * 40) % 150); if (R > 75) { dot(g, 380 + R * Math.cos(a), 200 + R * Math.sin(a), 6, "#FF4757"); }
+     txt(g, "Defence in depth — har layer ek aur deewar", 380, 372, "#B4B4BE", 12.5, "center");
+   } },
+ ]
+});
+</script>
+</body>
+</html>

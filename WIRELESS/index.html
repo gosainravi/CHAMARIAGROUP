@@ -85,6 +85,9 @@ input[type=text]{background:var(--surface-2);border:1px solid var(--line);color:
 .spd button{background:var(--surface-2);color:var(--ink-mid);border:0;border-right:1px solid var(--line);padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}
 .spd button:last-child{border-right:0}
 .spd button.on{background:var(--brand);color:#fff;font-weight:600}
+.tabs [draggable=true]{cursor:grab}.tabs .dragging{opacity:.4}
+.reorder-reset{margin-left:auto;flex:0 0 auto;background:none;border:1px dashed rgba(255,255,255,.18);color:#83838F;padding:6px 10px;border-radius:9px;font:inherit;font-size:12px;cursor:pointer}
+.reorder-reset:hover{color:#F4F4F7}
 footer{margin-top:30px;color:var(--ink-soft);font-size:13px;text-align:center}
 </style>
 </head>
@@ -93,8 +96,9 @@ footer{margin-top:30px;color:var(--ink-soft);font-size:13px;text-align:center}
 <header>
   <a class="back" href="../index.html">← Chamaria Group Portal</a>
   <h1>Wireless Communication <span>— Visual Mein Samjho</span></h1>
+  <span class="spd" id="langW" style="margin-left:auto"><button data-l="hi">Hinglish</button><button data-l="en">English</button></span>
 </header>
-<p class="sub">Har tab mein ek concept, animation ke saath. Last tab <b>“Data ka Safar”</b> mein dekho ki aapka message kaise bits banke hawa mein wave ki tarah jata hai aur doosri taraf wapas message ban jata hai.</p>
+<p class="sub">Har tab mein ek concept, animation ke saath. Pehle tab <b>“Data ka Safar”</b> mein dekho ki aapka message kaise bits banke hawa mein wave ki tarah jata hai aur doosri taraf wapas message ban jata hai. Tabs ko <b>pakad kar khiska</b> ke order badal sakte ho.
 
 <nav class="tabs" role="tablist" id="tabs"></nav>
 
@@ -216,6 +220,17 @@ footer{margin-top:30px;color:var(--ink-soft);font-size:13px;text-align:center}
     <tr><td>Bluetooth</td><td>2.4 GHz</td></tr><tr><td>GPS</td><td>1.575 GHz</td></tr><tr><td>Microwave oven</td><td>2.45 GHz</td></tr></table>
    </div>
   </div>
+  <div class="mini" style="margin-top:14px" id="mwBox">
+   <h4>🤔 Microwave 2.45 GHz par, Wi-Fi bhi 2.4 GHz par — to Wi-Fi khana garam kyun nahi karta?</h4>
+   <p>Frequency lagbhag same hai, par <b>taakat (power)</b> aur <b>band dabba</b> ka fark hai:</p>
+   <table><tr><th></th><th>Microwave oven</th><th>Wi-Fi router</th></tr>
+    <tr><td>Power</td><td><b style="color:var(--e)">~1000 Watt</b></td><td><b style="color:var(--ok)">~0.1 Watt</b> (100 mW) — <b>10,000 guna kam</b></td></tr>
+    <tr><td>Energy kahan jaati hai</td><td>Band <b>metal ke dabbe</b> (Faraday cage) mein — deewaron se takra kar baar-baar khane par hi lagti hai</td><td>Chaaron taraf <b>phail</b> jaati hai — 1 m door sirf ek chhota hissa pahunchta hai, 2 m par uska bhi ¼ (inverse-square)</td></tr>
+    <tr><td>1 m par power / cm²</td><td>Andar ~<b>1–5 W/cm²</b></td><td>~<b>0.000001 W/cm²</b> (1 µW)</td></tr></table>
+   <p style="margin-top:8px"><b>Example:</b> 1 bulb ki roshni se kamra roshan hota hai, par lens se suraj ki <b>saari</b> roshni ek point par jodo to kaagaz jal jaata hai. Frequency (roshni) same — fark sirf <b>kitni energy, kitni jagah mein</b>.</p>
+   <p>2.4 GHz isliye chuna gaya kyunki ye <b>ISM band</b> hai — bina licence free use. Microwave pehle aaya, Wi-Fi aur Bluetooth ne baad mein isi free band ko use kiya. Isliye microwave chalte waqt kabhi-kabhi <b>2.4 GHz Wi-Fi slow</b> ho jaata hai (thoda leak interference karta hai) — 5 GHz par shift karo to problem nahi.</p>
+   <div class="tip">Wi-Fi / mobile <b>non-ionizing</b> hain aur power bahut kam — isliye safe. Garmi paida karne ke liye bahut zyada power ek jagah band karni padti hai, jo sirf oven karta hai.</div>
+  </div>
  </div>
 </section>
 
@@ -324,7 +339,20 @@ footer{margin-top:30px;color:var(--ink-soft);font-size:13px;text-align:center}
  </div>
 </section>
 
-<!-- 12 Journey -->
+<!-- 12 Mobile -->
+<section class="panel" id="p-mobile">
+ <div class="grid2">
+  <div class="card">
+   <div class="ctrls" style="margin:0 0 10px"><span class="spd" id="mbMode"><button data-m="path" class="on">📶 Data ka raasta</button><button data-m="ofdma">🧩 OFDMA (sharing)</button><button data-m="handover">🚗 Handover</button><button data-m="mimo">📡 MIMO</button></span>
+    <button class="btn" id="mbSay">🔊 Hindi mein suno</button></div>
+   <canvas id="cvMobile" width="760" height="400"></canvas>
+   <p id="mbCap" style="font-size:13px"></p>
+  </div>
+  <div class="card" id="mbInfo"></div>
+ </div>
+</section>
+
+<!-- 13 Journey -->
 <section class="panel" id="p-journey">
  <div class="card">
   <h2>Data ka Safar — Sender se Receiver tak</h2>
@@ -364,9 +392,10 @@ footer{margin-top:30px;color:var(--ink-soft);font-size:13px;text-align:center}
 
 <script>
 const $ = s => document.querySelector(s);
+if(/[?&]embed=1/.test(location.search)) document.querySelector("header .back").style.display="none";
 const TABS = [
- ["wireless","Wireless Communication"],["em","EM Waves"],["sine","Sine Wave"],["freq","Frequency"],["osc","Oscillation"],
- ["spec","Spectrum"],["rad","Radiation Types"],["radio","Radio Waves"],["mod","Modulation (AM / FM / PM)"],["qam","QAM"],["ofdm","OFDM"],["journey","🚀 Data ka Safar"]
+ ["journey","🚀 Data ka Safar"],["wireless","Wireless Communication"],["em","EM Waves"],["sine","Sine Wave"],["freq","Frequency"],["osc","Oscillation"],
+ ["spec","Spectrum"],["rad","Radiation Types"],["radio","Radio Waves"],["mod","Modulation (AM / FM / PM)"],["qam","QAM"],["ofdm","OFDM"],["mobile","📱 Mobile Data"]
 ];
 let active = "wireless";
 $("#tabs").innerHTML = TABS.map(([id,n]) => `<button role="tab" data-t="${id}" class="${id==="journey"?"star":""}">${n}</button>`).join("");
@@ -376,8 +405,24 @@ function show(id){
   document.querySelectorAll("section.panel").forEach(s => s.classList.toggle("on", s.id==="p-"+id));
   history.replaceState(null,"","#"+id);
 }
+
+/* drag-to-reorder tabs, saved per page */
+function makeReorderable(nav, key, defaults, onChange){
+  const saved = JSON.parse(localStorage.getItem(key) || "null");
+  const order = saved && saved.length === defaults.length && defaults.every(d => saved.includes(d)) ? saved : defaults.slice();
+  order.forEach(id => { const b = nav.querySelector(`[data-t="${id}"]`); if (b) nav.appendChild(b); });
+  const reset = document.createElement("button"); reset.className = "reorder-reset"; reset.title = "Tabs ka default order"; reset.textContent = "↺ Order";
+  reset.onclick = e => { e.stopPropagation(); localStorage.removeItem(key); defaults.forEach(id => nav.appendChild(nav.querySelector(`[data-t="${id}"]`))); nav.appendChild(reset); onChange && onChange(); };
+  nav.appendChild(reset);
+  let drag = null;
+  nav.querySelectorAll("[data-t]").forEach(b => { b.draggable = true; b.title = "Pakad kar khisko — order badlo";
+    b.addEventListener("dragstart", e => { drag = b; b.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
+    b.addEventListener("dragend", () => { b.classList.remove("dragging"); drag = null; localStorage.setItem(key, JSON.stringify([...nav.querySelectorAll("[data-t]")].map(x => x.dataset.t))); onChange && onChange(); });
+    b.addEventListener("dragover", e => { if (!drag || drag === b) return; e.preventDefault(); const r = b.getBoundingClientRect(); nav.insertBefore(drag, e.clientX < r.left + r.width / 2 ? b : b.nextSibling); }); });
+}
+makeReorderable($("#tabs"), "wl-tab-order", TABS.map(t => t[0]));
 $("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) show(b.dataset.t); };
-show(TABS.some(t => t[0]===location.hash.slice(1)) ? location.hash.slice(1) : "wireless");
+show(TABS.some(t => t[0]===location.hash.slice(1)) ? location.hash.slice(1) : $("#tabs [data-t]").dataset.t);
 
 const ctx = id => { const c = $(id); return [c, c.getContext("2d")]; };
 const TAU = Math.PI*2;
@@ -796,8 +841,259 @@ function drawJourney(t,dt){
   if(st===7) J.running=false;
 }
 
+/* ---------- 12b Mobile data ---------- */
+const MB = {mode:"path"};
+const MB_HI = {
+ path:`<h2>Mobile Data kaise transmit hota hai?</h2>
+ <p>Jab aap phone par YouTube kholte ho, data ye raasta leta hai:</p>
+ <div class="kv"><div>1. Phone (UE)</div><div>App ka data packets mein → <b>modem</b> unhe bits → <b>QAM + OFDM</b> wave mein badalta hai → antenna se hawa mein</div>
+ <div>2. Tower (eNodeB / gNodeB)</div><div>Sabse paas wala tower wave pakadta hai, demodulate karke wapas packets banata hai. Ek tower ke 3 sector (har 120°)</div>
+ <div>3. Backhaul</div><div>Tower se <b>fibre</b> (ya microwave dish) ke through operator ke data-centre tak</div>
+ <div>4. Core network</div><div>4G mein <b>EPC</b>, 5G mein <b>5GC</b>. Yahan check hota hai — SIM valid hai? (authentication), kitna data use hua (billing), aapko IP address diya jaata hai</div>
+ <div>5. Internet</div><div>Core ka gateway (P-GW / UPF) packets ko Internet par YouTube server tak bhejta hai</div>
+ <div>6. Wapas</div><div>Video ka data ulte raaste se — server → core → fibre → tower → hawa → phone</div></div>
+ <h3>Uplink vs Downlink</h3><p><b>Uplink</b> = phone se tower (upload), <b>Downlink</b> = tower se phone (download). Dono ek saath chalne ke 2 tareeke:</p>
+ <div class="kv"><div>FDD</div><div>Alag-alag frequency — jaise do-lane sadak (Jio band 3, 1800 MHz)</div><div>TDD</div><div>Ek hi frequency, time baant kar — pehle download slot, phir upload slot (5G band n78, 3.5 GHz)</div></div>
+ <div class="tip">Generation ke hisaab se: 2G = GSM (TDMA, voice + SMS), 3G = WCDMA (CDMA), 4G LTE = OFDMA (~100 Mbps), 5G NR = OFDMA + Massive MIMO + mmWave (1+ Gbps, kam latency).</div>`,
+ ofdma:`<h2>OFDMA — ek tower, hazaaron log</h2>
+ <p>Ek tower par ek saath sainkdon phone hote hain. Sabko data kaise milta hai? <b>OFDMA</b> (Orthogonal Frequency Division <b>Multiple Access</b>):</p>
+ <ul><li>Tower ka poora band (jaise 20 MHz) chhote <b>subcarriers</b> mein baanta jaata hai (har ek 15 kHz)</li>
+ <li>Time ko bhi chhote slots mein — <b>1 millisecond</b> ka subframe</li>
+ <li>12 subcarrier × 1 slot = ek <b>Resource Block (RB)</b> — jaise ek parking slot</li>
+ <li>Tower ka <b>scheduler</b> har 1 ms mein decide karta hai kaun sa block kis phone ko — jiska signal accha hai use zyada, video wale ko zyada</li></ul>
+ <h3>Purane tareeke</h3>
+ <div class="kv"><div>FDMA (1G)</div><div>Har user ko alag frequency</div><div>TDMA (2G GSM)</div><div>Ek frequency, har user ko alag time-slot</div><div>CDMA (3G)</div><div>Sab ek saath, har user ka alag "code"</div><div>OFDMA (4G/5G)</div><div>Frequency + time dono ka grid — sabse efficient</div></div>
+ <div class="tip">Grid mein har rang ek alag phone hai. Dekho scheduler har pal blocks badal raha hai.</div>`,
+ handover:`<h2>Handover — chalti gaadi mein call kyun nahi katti?</h2>
+ <p>Aap car mein ho. Phone lagataar paas ke towers ki <b>signal strength</b> naapta hai (RSRP) aur report bhejta hai.</p>
+ <ul><li>Tower A ka signal kam ho raha hai, Tower B ka badh raha hai</li>
+ <li>Jab B, A se kuch dB zyada ho jaata hai → Tower A, Tower B se baat karke <b>handover</b> karta hai</li>
+ <li>Phone naye tower par shift — sirf ~<b>30–50 millisecond</b> mein, call / video nahi rukta</li></ul>
+ <div class="kv"><div>Hard handover</div><div>Pehle purana chhodo, phir naya pakdo (4G LTE)</div><div>Soft handover</div><div>Kuch der dono se juda raho (3G)</div></div>
+ <div class="tip">Tunnel / lift mein net jaata hai kyunki koi bhi tower ka signal nahi pahunchta — handover karne ko tower hi nahi.</div>`,
+ mimo:`<h2>MIMO — zyada antenna, zyada speed</h2>
+ <p><b>MIMO</b> = Multiple Input Multiple Output. Tower aur phone dono mein kai antenna hote hain.</p>
+ <ul><li><b>Spatial multiplexing</b> — alag-alag antenna se <b>alag data</b> ek hi frequency par ek saath. 4×4 MIMO = lagbhag 4 guna speed</li>
+ <li>Deewaron / buildings se takra kar aaye signals (multipath) ko MIMO <b>faayde</b> mein badal deta hai</li>
+ <li><b>Massive MIMO (5G)</b> — tower par 64 ya 128 antenna</li>
+ <li><b>Beamforming</b> — signal chaaron taraf phailane ki jagah <b>torch ki tarah</b> seedha aapke phone ki taraf. Kam interference, zyada range</li></ul>
+ <div class="tip">Isliye 5G tower ka panel bada aur chaukor hota hai — andar dozens antenna hote hain.</div>`};
+const MB_EN = {
+ path:`<h2>How is mobile data transmitted?</h2>
+ <p>When you open YouTube on your phone, the data takes this path:</p>
+ <div class="kv"><div>1. Phone (UE)</div><div>App data becomes packets → the <b>modem</b> turns them into bits → <b>QAM + OFDM</b> radio waves → out of the antenna</div>
+ <div>2. Tower (eNodeB / gNodeB)</div><div>The nearest tower receives the wave and demodulates it back into packets. Each tower usually has 3 sectors (120° each)</div>
+ <div>3. Backhaul</div><div>From the tower over <b>fibre</b> (or a microwave dish) to the operator's data centre</div>
+ <div>4. Core network</div><div><b>EPC</b> in 4G, <b>5GC</b> in 5G. It checks the SIM (authentication), counts usage (billing) and gives your phone an IP address</div>
+ <div>5. Internet</div><div>The core's gateway (P-GW / UPF) sends packets over the Internet to the YouTube server</div>
+ <div>6. Back again</div><div>Video data returns the same way — server → core → fibre → tower → air → phone</div></div>
+ <h3>Uplink vs downlink</h3><p><b>Uplink</b> = phone to tower (upload), <b>downlink</b> = tower to phone (download). Two ways to run both at once:</p>
+ <div class="kv"><div>FDD</div><div>Separate frequencies — like a two-lane road (LTE band 3, 1800 MHz)</div><div>TDD</div><div>One frequency shared in time — download slot, then upload slot (5G band n78, 3.5 GHz)</div></div>
+ <div class="tip">By generation: 2G = GSM (TDMA, voice + SMS), 3G = WCDMA (CDMA), 4G LTE = OFDMA (~100 Mbps), 5G NR = OFDMA + massive MIMO + mmWave (1+ Gbps, low latency).</div>`,
+ ofdma:`<h2>OFDMA — one tower, thousands of users</h2>
+ <p>Hundreds of phones share one tower at the same moment. How does everyone get data? <b>OFDMA</b> (Orthogonal Frequency Division <b>Multiple Access</b>):</p>
+ <ul><li>The tower's whole band (e.g. 20 MHz) is split into narrow <b>subcarriers</b> (15 kHz each)</li>
+ <li>Time is split into short slots — a <b>1 millisecond</b> subframe</li>
+ <li>12 subcarriers × 1 slot = one <b>Resource Block (RB)</b> — like a parking space</li>
+ <li>The tower's <b>scheduler</b> decides every 1 ms which block goes to which phone — more to users with good signal or heavy video</li></ul>
+ <h3>Older methods</h3>
+ <div class="kv"><div>FDMA (1G)</div><div>Each user gets their own frequency</div><div>TDMA (2G GSM)</div><div>One frequency, each user gets a time slot</div><div>CDMA (3G)</div><div>Everyone at once, each with a unique code</div><div>OFDMA (4G/5G)</div><div>A grid of frequency × time — the most efficient</div></div>
+ <div class="tip">Each colour in the grid is a different phone. Watch the scheduler reassign blocks constantly.</div>`,
+ handover:`<h2>Handover — why calls don't drop in a moving car</h2>
+ <p>You're in a car. The phone keeps measuring the <b>signal strength</b> (RSRP) of nearby towers and reports it.</p>
+ <ul><li>Tower A's signal is fading, tower B's is rising</li>
+ <li>When B is a few dB stronger than A, tower A coordinates with tower B and performs a <b>handover</b></li>
+ <li>The phone moves to the new tower in ~<b>30–50 ms</b> — the call or video doesn't stop</li></ul>
+ <div class="kv"><div>Hard handover</div><div>Break the old link, then make the new one (4G LTE)</div><div>Soft handover</div><div>Stay connected to both for a while (3G)</div></div>
+ <div class="tip">You lose data in tunnels and lifts because no tower's signal reaches you — there's no tower to hand over to.</div>`,
+ mimo:`<h2>MIMO — more antennas, more speed</h2>
+ <p><b>MIMO</b> = Multiple Input Multiple Output. Both the tower and the phone have several antennas.</p>
+ <ul><li><b>Spatial multiplexing</b> — different antennas send <b>different data</b> on the same frequency at the same time. 4×4 MIMO ≈ 4× the speed</li>
+ <li>Signals bouncing off walls and buildings (multipath) become an <b>advantage</b> with MIMO</li>
+ <li><b>Massive MIMO (5G)</b> — 64 or 128 antennas on the tower</li>
+ <li><b>Beamforming</b> — instead of spraying signal everywhere, aim it <b>like a torch</b> at your phone. Less interference, more range</li></ul>
+ <div class="tip">That's why 5G panels are big and square — they hold dozens of antennas.</div>`};
+const MB_SAY = {
+ path:`जब आप फ़ोन पर वीडियो खोलते हैं, तो पहले फ़ोन का मॉडम डेटा को बिट्स में, और फिर क्यू ए एम और ओ एफ़ डी एम की रेडियो लहर में बदलता है। ये लहर सबसे पास के टावर तक जाती है, जिसे फ़ोर जी में ई नोड बी और फ़ाइव जी में जी नोड बी कहते हैं। टावर लहर को वापस पैकेट में बदलता है, और फ़ाइबर केबल से ऑपरेटर के कोर नेटवर्क तक भेजता है। कोर नेटवर्क आपका सिम चेक करता है, डेटा का हिसाब रखता है, और आपको आई पी एड्रेस देता है। फिर पैकेट इंटरनेट से होते हुए यूट्यूब के सर्वर तक जाते हैं। वीडियो का डेटा इसी रास्ते से उल्टा वापस आता है। फ़ोन से टावर को अपलिंक, और टावर से फ़ोन को डाउनलिंक कहते हैं।`,
+ ofdma:`एक टावर पर एक साथ सैकड़ों फ़ोन होते हैं। सबको डेटा देने के लिए ओ एफ़ डी एम ए तकनीक इस्तेमाल होती है। टावर की पूरी फ़्रीक्वेंसी को छोटे छोटे सबकैरियर में, और समय को एक एक मिलीसेकंड के टुकड़ों में बाँटा जाता है। इससे एक ग्रिड बनता है, जिसके हर डिब्बे को रिसोर्स ब्लॉक कहते हैं, बिलकुल पार्किंग की जगह की तरह। टावर का शेड्यूलर हर एक मिलीसेकंड में तय करता है कि कौन सा डिब्बा किस फ़ोन को मिलेगा। ग्रिड में हर रंग एक अलग फ़ोन है।`,
+ handover:`आप चलती गाड़ी में हैं। फ़ोन लगातार आसपास के टावरों का सिग्नल नापता रहता है। जब पुराने टावर का सिग्नल कमज़ोर और नए टावर का मज़बूत हो जाता है, तो दोनों टावर आपस में बात करके आपको नए टावर पर शिफ़्ट कर देते हैं। इसे हैंडओवर कहते हैं। ये सिर्फ़ तीस से पचास मिलीसेकंड में होता है, इसलिए कॉल या वीडियो नहीं रुकता। सुरंग या लिफ़्ट में किसी टावर का सिग्नल नहीं पहुँचता, इसलिए वहाँ नेट चला जाता है।`,
+ mimo:`माइमो का मतलब है, टावर और फ़ोन दोनों में कई एंटेना। अलग अलग एंटेना से एक ही फ़्रीक्वेंसी पर एक साथ अलग अलग डेटा भेजा जाता है, इसलिए स्पीड कई गुना हो जाती है। फ़ाइव जी में टावर पर चौंसठ या एक सौ अट्ठाईस एंटेना होते हैं, इसे मैसिव माइमो कहते हैं। और बीमफ़ॉर्मिंग में सिग्नल चारों तरफ़ फैलाने की जगह, टॉर्च की तरह सीधे आपके फ़ोन की तरफ़ भेजा जाता है।`};
+const MB_CAP = {path:"Peela = uplink (phone → Internet), hara = downlink (video wapas phone par).", ofdma:"Har rang ek phone · har chhota dabba ek Resource Block (12 subcarrier × 1 ms).", handover:"Car aage badh rahi hai — signal bars dekho, beech mein tower badal jaata hai.", mimo:"4 antenna → 4 alag data streams ek saath · neeche: beamforming."};
+const MB_CAP_EN = {path:"Yellow = uplink (phone → Internet), green = downlink (video back to the phone).", ofdma:"Each colour is a phone · each small box is a Resource Block (12 subcarriers × 1 ms).", handover:"The car moves right — watch the signal bars; the serving tower switches midway.", mimo:"4 antennas → 4 separate data streams at once · below: beamforming."};
+function mbRender(){ $("#mbInfo").innerHTML=(LANGW==="en"?MB_EN:MB_HI)[MB.mode]; $("#mbCap").textContent=(LANGW==="en"?MB_CAP_EN:MB_CAP)[MB.mode]; document.querySelectorAll("#mbMode button").forEach(b=>b.classList.toggle("on",b.dataset.m===MB.mode)); }
+$("#mbMode").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; MB.mode=b.dataset.m; MB.t0=performance.now()/1000; mbRender(); if(MB.speaking) mbSpeak(); };
+function mbSpeak(){ if(!("speechSynthesis" in window)) return alert("Is browser mein awaaz nahi hai. Chrome ya Edge use karein.");
+  speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(MB_SAY[MB.mode]); u.lang="hi-IN"; const v=hindiVoice(); if(v) u.voice=v; u.rate=.95;
+  MB.speaking=true; $("#mbSay").textContent="⏹ Roko"; u.onend=u.onerror=()=>{ MB.speaking=false; $("#mbSay").textContent="🔊 Hindi mein suno"; }; speechSynthesis.speak(u); }
+$("#mbSay").onclick=()=>{ if(MB.speaking){ speechSynthesis.cancel(); MB.speaking=false; $("#mbSay").textContent="🔊 Hindi mein suno"; } else mbSpeak(); };
+function roundBox(g,x,y,w,h,fill,stroke){ g.beginPath(); g.roundRect(x,y,w,h,8); if(fill){g.fillStyle=fill;g.fill();} if(stroke){g.strokeStyle=stroke;g.lineWidth=1.5;g.stroke();} }
+function phoneIco(g,x,y,col="#F4F4F7"){ roundBox(g,x-11,y-20,22,40,"#1B1B20",col); g.fillStyle=col; g.fillRect(x-4,y+14,8,2); }
+function towerIco(g,x,y,col="#ddd"){ tower(g,x,y,col); }
+function pkt(g,x,y,l,col){ g.font="600 11px system-ui,Segoe UI"; const w=g.measureText(l).width+14; roundBox(g,x-w/2,y-10,w,20,col+"33",col); txt(g,l,x,y+4,col,11,"center"); }
+function along2(pts,p){ let L=0; const d=[]; for(let i=1;i<pts.length;i++){ const s=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]); d.push(s); L+=s; } let r=Math.max(0,Math.min(1,p))*L;
+  for(let i=0;i<d.length;i++){ if(r<=d[i]||i===d.length-1){ const q=d[i]?r/d[i]:0; return [pts[i][0]+(pts[i+1][0]-pts[i][0])*q, pts[i][1]+(pts[i+1][1]-pts[i][1])*q]; } r-=d[i]; } }
+function drawMobile(t){
+  const [c,g]=ctx("#cvMobile"); clear(c,g); const m=MB.mode, T=t-(MB.t0||0);
+  if(m==="path"){
+    const P={ph:[60,250],tw:[210,170],core:[430,170],net:[600,170],srv:[710,170]};
+    phoneIco(g,...P.ph); txt(g,"Phone (UE)",60,295,"#F4F4F7",12,"center");
+    towerIco(g,P.tw[0],P.tw[1]-60); txt(g,"Tower",210,135,"#F4F4F7",12,"center"); txt(g,"eNodeB / gNodeB",210,150,"#83838F",10.5,"center");
+    roundBox(g,370,130,120,80,"rgba(180,140,255,.1)","#B48CFF"); txt(g,"Core Network",430,158,"#B48CFF",12.5,"center"); txt(g,"EPC / 5GC",430,176,"#83838F",11,"center"); txt(g,"SIM ✓ · IP · billing",430,194,"#83838F",10,"center");
+    g.strokeStyle="#B4B4BE"; g.lineWidth=2; g.beginPath(); g.arc(590,170,22,0,TAU); g.stroke(); txt(g,"Internet",590,210,"#F4F4F7",12,"center");
+    roundBox(g,680,140,60,60,"#1B1B20","#B4B4BE"); txt(g,"▶",710,177,"#FF2233",20,"center"); txt(g,"YouTube",710,220,"#F4F4F7",12,"center");
+    // links
+    g.setLineDash([6,5]); g.strokeStyle="rgba(255,201,60,.35)"; g.beginPath(); g.moveTo(75,235); g.lineTo(205,125); g.stroke(); g.setLineDash([]);
+    g.strokeStyle="#FF8A3D"; g.lineWidth=3; g.beginPath(); g.moveTo(222,170); g.lineTo(370,170); g.stroke(); txt(g,"Fibre backhaul",296,160,"#FF8A3D",11,"center");
+    g.strokeStyle="rgba(255,255,255,.3)"; g.lineWidth=2; g.beginPath(); g.moveTo(490,170); g.lineTo(568,170); g.moveTo(612,170); g.lineTo(680,170); g.stroke();
+    txt(g,"〰 radio (QAM+OFDM)",110,190,"#FFC93C",11,"center");
+    const route=[[75,235],[210,130],[222,170],[370,170],[490,170],[590,170],[680,170]];
+    const q=(T*.18)%1;
+    if(q<.5){ const [x,y]=along2(route,q*2); pkt(g,x,y-16,"▲ request","#FFC93C"); }
+    else { const [x,y]=along2(route.slice().reverse(),(q-.5)*2); pkt(g,x,y+18,"▼ video","#2ECC71"); }
+    const st=q<.5? ["Phone: data → bits → radio wave","Tower: wave → packets","Fibre se core tak","Core: SIM check, IP","Internet se server tak","Server mil gaya"][Math.min(5,Math.floor(q*2*6))]
+                 : ["Server se video","Internet","Core gateway","Fibre","Tower: packets → radio wave","Phone: wave → video ▶"][Math.min(5,Math.floor((q-.5)*2*6))];
+    txt(g,st,380,330,"#F4F4F7",15,"center","600");
+    txt(g,"FDD: upload & download alag frequency · TDD: ek frequency, alag time",380,375,"#83838F",12,"center");
+  }
+  if(m==="ofdma"){
+    const cols=["#FF4757","#FFC93C","#2ECC71","#3BA7FF","#B48CFF","#FF8A3D"], gx=110, gy=40, cw=22, ch=22, NC=26, NR=12;
+    txt(g,"Frequency (subcarriers) ↑",20,30,"#83838F",11.5); txt(g,"Time (1 ms slots) →",gx+NC*cw-120,gy+NR*ch+22,"#83838F",11.5);
+    const shift=Math.floor(T*4);
+    for(let x=0;x<NC;x++) for(let y=0;y<NR;y++){ const slot=x+shift; const h=Math.abs(Math.sin(slot*12.9898+Math.floor(y/3)*78.233)*43758.5453)%1; const u=Math.floor(h*7);
+      g.fillStyle=u<6?cols[u]+"cc":"#1B1B20"; g.fillRect(gx+x*cw+1,gy+(NR-1-y)*ch+1,cw-2,ch-2); }
+    g.strokeStyle="#fff"; g.lineWidth=2; g.strokeRect(gx+(NC-1)*cw,gy,cw,NR*ch); txt(g,"abhi",gx+(NC-1)*cw+cw/2,gy-6,"#fff",10.5,"center");
+    cols.forEach((c2,i)=>{ phoneIco(g,140+i*95,350,c2); txt(g,"Phone "+(i+1),140+i*95,388,c2,11,"center"); });
+  }
+  if(m==="handover"){
+    const A=[180,110], B=[580,110]; towerIco(g,A[0],A[1]-50,"#3BA7FF"); towerIco(g,B[0],B[1]-50,"#2ECC71"); txt(g,"Tower A",180,125,"#3BA7FF",12,"center"); txt(g,"Tower B",580,125,"#2ECC71",12,"center");
+    g.fillStyle="#1d1d22"; g.fillRect(20,250,720,40); g.setLineDash([16,12]); g.strokeStyle="#555"; g.beginPath(); g.moveTo(20,270); g.lineTo(740,270); g.stroke(); g.setLineDash([]);
+    const q=(T*.08)%1, cx=60+q*640; roundBox(g,cx-26,250,52,24,"#FF2233",null); txt(g,"🚗",cx,268,"#fff",14,"center");
+    const dA=Math.hypot(cx-A[0],260-A[1]), dB=Math.hypot(cx-B[0],260-B[1]); const sA=Math.max(0,1-dA/520), sB=Math.max(0,1-dB/520);
+    MB.serv = MB.serv||"A"; if(q<.02) MB.serv="A"; if(MB.serv==="A" && sB>sA+.08) { MB.serv="B"; MB.hoT=T; }
+    const S=MB.serv==="A"?A:B, col=MB.serv==="A"?"#3BA7FF":"#2ECC71";
+    g.strokeStyle=col; g.lineWidth=2; g.setLineDash([5,4]); g.beginPath(); g.moveTo(S[0],S[1]-50); g.lineTo(cx,250); g.stroke(); g.setLineDash([]);
+    [[sA,"A","#3BA7FF",40],[sB,"B","#2ECC71",400]].forEach(([s,n,c2,x])=>{ txt(g,`Tower ${n} signal`,x,322,c2,12); for(let i=0;i<5;i++){ g.fillStyle=i<Math.round(s*5)?c2:"#2a2a30"; g.fillRect(x+110+i*14,330-i*5-6,10,8+i*5); } txt(g,`${Math.round(-120+s*60)} dBm`,x+190,330,"#83838F",11); });
+    if(MB.hoT && T-MB.hoT<1.5 && MB.serv==="B"){ txt(g,"🔄 HANDOVER A → B (~40 ms)",380,220,"#FFC93C",16,"center","600"); }
+    txt(g,`Connected: Tower ${MB.serv}`,380,375,col,14,"center","600");
+  }
+  if(m==="mimo"){
+    const cols=["#FF4757","#FFC93C","#2ECC71","#3BA7FF"];
+    roundBox(g,40,40,50,170,"#1B1B20","#B4B4BE"); txt(g,"Tower",65,228,"#F4F4F7",12,"center"); roundBox(g,640,70,60,110,"#1B1B20","#B4B4BE"); txt(g,"Phone",670,198,"#F4F4F7",12,"center");
+    for(let i=0;i<4;i++){ const y1=60+i*42, y2=85+i*27; g.fillStyle=cols[i]; g.fillRect(88,y1-3,10,6); g.fillRect(632,y2-3,10,6);
+      g.strokeStyle=cols[i]+"55"; g.lineWidth=1.5; g.beginPath(); g.moveTo(98,y1); g.bezierCurveTo(300,y1+(i%2?40:-40),420,y2+(i%2?-30:30),632,y2); g.stroke();
+      const q=(T*.4+i*.13)%1; const bx=98+(632-98)*q, by=y1+(y2-y1)*q+Math.sin(q*Math.PI)*(i%2?20:-20)*0; pkt(g,bx,by,"stream "+(i+1),cols[i]); }
+    txt(g,"4×4 MIMO = 4 streams ek hi frequency par → ~4× speed",380,250,"#F4F4F7",13,"center");
+    // beamforming
+    const ang=Math.sin(T*.6)*0.6; towerIco(g,120,300,"#B48CFF"); const ux=120+520*Math.cos(ang), uy=320+80*Math.sin(ang);
+    for(let k=0;k<4;k++){ const r=((T*120+k*80)%320)+20; g.strokeStyle=`rgba(180,140,255,${1-r/340})`; g.lineWidth=2; g.beginPath(); g.arc(120,300,r,ang-.12,ang+.12); g.stroke(); }
+    phoneIco(g,Math.min(700,120+330*Math.cos(ang)),300+330*Math.sin(ang)*.25); txt(g,"Beamforming: torch ki tarah seedha phone par",470,390,"#B48CFF",12,"center");
+  }
+}
+
+/* ---------- English / Hinglish toggle ---------- */
+let LANGW = localStorage.getItem("itl-lang") || "hi";
+const W_EN = {
+ wireless:`<h2>What is wireless communication?</h2>
+  <p>Sending <b>information</b> from one place to another <b>without wires</b> — through air or empty space — using <b>electromagnetic waves</b>.</p>
+  <h3>Every wireless system has 3 parts</h3>
+  <div class="kv"><div>Transmitter</div><div>Puts the data onto a wave (modulation) and radiates it from an antenna</div>
+  <div>Channel</div><div>Air / space — noise, walls and distance weaken the signal here</div>
+  <div>Receiver</div><div>The antenna catches the wave and extracts the data (demodulation)</div></div>
+  <h3>Everyday examples</h3>
+  <span class="pill">FM radio</span><span class="pill">Mobile 4G/5G</span><span class="pill">Wi-Fi</span><span class="pill">Bluetooth</span><span class="pill">GPS</span><span class="pill">TV remote (IR)</span><span class="pill">Satellite TV</span>
+  <div class="tip">Key trade-offs in every design: <b>range</b> vs <b>speed</b> vs <b>power</b>. Low frequencies travel far; high frequencies carry more data.</div>`,
+ em:`<h2>Electromagnetic Waves</h2>
+  <p>When an electric charge <b>oscillates</b> (accelerates) it creates a changing <b>electric field</b>. A changing electric field creates a <b>magnetic field</b>, and a changing magnetic field creates an electric field again — the two keep regenerating each other and travel forward. That is an EM wave.</p>
+  <div class="kv" style="margin-top:10px"><div>Speed</div><div><b>c = 3 × 10⁸ m/s</b> (speed of light) in vacuum</div>
+  <div>Medium?</div><div>Not needed — it travels through empty space (unlike sound, which needs air)</div>
+  <div>E ⟂ B ⟂ direction</div><div>All three at 90° to each other — a "transverse wave"</div></div>
+  <div class="tip">Light, radio, Wi-Fi, X-rays — all the same thing: EM waves. Only the <b>frequency</b> differs.</div>`,
+ sine:`<h2>Sine Wave</h2>
+  <p>Plot the <b>height</b> of a point on a rotating wheel against time and you get a smooth wave — the sine wave. Every wireless signal is built from it.</p>
+  <p><span class="formula">y(t) = A · sin(2π f t + φ)</span></p>
+  <div class="kv" style="margin-top:10px"><div>A — Amplitude</div><div>How tall the wave is — the signal's <b>strength</b></div>
+  <div>f — Frequency</div><div>Cycles per second (Hz)</div>
+  <div>φ — Phase</div><div>Where in its cycle the wave starts — shifted from 0° to 360°</div></div>
+  <div class="tip">Modulation sends 0s and 1s by changing one of these three (A, f or φ).</div>`,
+ freq:`<h2>Frequency, Period, Wavelength</h2>
+  <div class="kv"><div>Frequency (f)</div><div>Waves per second — unit <b>hertz (Hz)</b>. 1 kHz = 1000, 1 MHz = 10⁶, 1 GHz = 10⁹</div>
+  <div>Period (T)</div><div>Time for one wave — <b>T = 1/f</b></div>
+  <div>Wavelength (λ)</div><div>Length of one wave in metres — <b>λ = c / f</b></div></div>
+  <h3>Calculator</h3><p>Use the calculator on the Hinglish view, or: 2.4 GHz → λ = 12.5 cm; 100 MHz FM → λ = 3 m.</p>
+  <div class="tip">Higher frequency → shorter wavelength → <b>more data</b>, but it <b>passes through walls less</b>. That's why 5 GHz Wi-Fi is fast but has shorter range.</div>`,
+ osc:`<h2>Oscillation</h2>
+  <p>Something moving back and forth around its <b>rest position</b> — a mass on a spring, a swing, a clock pendulum. Plot its position against time and you get a <b>sine wave</b>.</p>
+  <h3>Link to wireless</h3>
+  <p>A transmitter contains an <b>oscillator circuit</b> (crystal / LC circuit) that drives electrons back and forth at a fixed frequency — at 2.4 GHz that's 2.4 billion times a second! Those moving electrons radiate an EM wave from the antenna. This is the <b>carrier wave</b>.</p>
+  <div class="tip">Increase damping: the oscillation dies out. An oscillator circuit keeps topping up the lost energy from the power supply.</div>`,
+ rad:`<h2>Types of Radiation</h2>
+  <p>"Radiation" simply means energy spreading out. Every EM wave is radiation, but not all of it is dangerous.</p>
+  <h3 style="color:var(--ok)">Non-ionizing (safe range)</h3>
+  <p>Radio, microwave, infrared, visible light. Their energy is too low to knock electrons out of atoms — at most they warm things slightly. Wi-Fi, mobile and FM are all here.</p>
+  <h3 style="color:var(--e)">Ionizing (high energy)</h3>
+  <p>Upper UV, X-rays, gamma rays. Their energy can strip electrons from atoms → possible DNA damage. That's why X-ray rooms use lead shielding.</p>
+  <p><span class="formula">Energy E = h × f</span> &nbsp;— higher frequency, higher energy.</p>
+  <h3>Other categories</h3>
+  <div class="kv"><div>Alpha / beta</div><div>Particles (not EM waves) from radioactive material</div><div>Thermal</div><div>Infrared emitted by hot objects</div></div>`,
+ radio:`<h2>Radio Waves</h2>
+  <p>The longest-wavelength part of the spectrum (3 kHz – 300 GHz). They're easy to generate and receive — you only need an antenna — so nearly all wireless communication uses them.</p>
+  <table><tr><th>Band</th><th>Range</th><th>Use</th></tr>
+   <tr><td>LF</td><td>30–300 kHz</td><td>Navigation, ground wave</td></tr>
+   <tr><td>MF</td><td>0.3–3 MHz</td><td>AM radio</td></tr>
+   <tr><td>HF</td><td>3–30 MHz</td><td>Shortwave, sky wave — across countries</td></tr>
+   <tr><td>VHF</td><td>30–300 MHz</td><td>FM, TV, walkie-talkies</td></tr>
+   <tr><td>UHF</td><td>0.3–3 GHz</td><td>Mobile, Wi-Fi 2.4, GPS, Bluetooth</td></tr>
+   <tr><td>SHF</td><td>3–30 GHz</td><td>Wi-Fi 5/6 GHz, satellite, radar</td></tr>
+   <tr><td>EHF</td><td>30–300 GHz</td><td>5G mmWave, point-to-point links</td></tr></table>
+  <div class="tip">Antenna length ≈ λ/2 or λ/4. An FM antenna (100 MHz, λ = 3 m) is ~75 cm; a Wi-Fi antenna (2.4 GHz, λ = 12.5 cm) is ~3 cm — small enough for a phone.</div>`,
+ mod:`<h2>Modulation</h2>
+  <p>Data (voice or 0/1) can't travel far on its own. So we take a fast, high-frequency <b>carrier wave</b> and <b>change</b> one of its properties to match the data — like putting a letter in an envelope and posting it.</p>
+  <h3 style="color:var(--y)">Amplitude Modulation (AM / ASK)</h3>
+  <p>Change the wave's <b>height</b>. Bit 1 = tall wave, bit 0 = short (or off). Simple, but easily corrupted by noise.</p>
+  <h3 style="color:#B48CFF">Frequency Modulation (FM / FSK)</h3>
+  <p>Change the wave's <b>speed</b>. Bit 1 = faster, bit 0 = slower. Less affected by noise — which is why FM radio sounds clean.</p>
+  <h3 style="color:var(--b)">Phase Modulation (PM / PSK)</h3>
+  <p><b>Flip</b> the wave (180° shift). Bit 1 = normal, bit 0 = inverted. Height and speed stay the same — very robust, used in Wi-Fi and satellite.</p>
+  <div class="tip">Demodulation = the reverse at the receiver: look at the wave and work out which bit it was.</div>`,
+ qam:`<h2>QAM — Quadrature Amplitude Modulation</h2>
+  <p>Change amplitude and phase <b>together</b>! Each combination is a "point" — drawn on a <b>constellation</b> diagram. Each point carries several bits at once.</p>
+  <table><tr><th>Type</th><th>Points</th><th>Bits / symbol</th><th>Where</th></tr>
+   <tr><td>QPSK (4-QAM)</td><td>4</td><td>2</td><td>Weak signal, satellite</td></tr>
+   <tr><td>16-QAM</td><td>16</td><td>4</td><td>4G</td></tr>
+   <tr><td>64-QAM</td><td>64</td><td>6</td><td>Wi-Fi 4/5</td></tr>
+   <tr><td>256 / 1024-QAM</td><td>256 / 1024</td><td>8 / 10</td><td>Wi-Fi 5 / Wi-Fi 6</td></tr></table>
+  <div class="tip">Raise the noise slider: points spread and land in a neighbour's area → wrong bits (errors). That's why Wi-Fi drops from 1024-QAM to 64 or 16-QAM as you move away, and speed falls.</div>`,
+ ofdm:`<h2>OFDM — Orthogonal Frequency Division Multiplexing</h2>
+  <p>Instead of one wide, fast road — <b>many narrow lanes</b>. Data is split into hundreds or thousands of parts sent <b>simultaneously on separate subcarrier</b> frequencies. Each subcarrier is QAM-modulated.</p>
+  <h3>What "orthogonal" means</h3>
+  <p>Subcarriers overlap (saving spectrum), but at each subcarrier's <b>peak all the others are zero</b> — so they don't interfere. See the dotted line in the top chart.</p>
+  <h3>Benefits</h3>
+  <div class="kv"><div>Multipath</div><div>Echoes from walls matter less — each lane is slow</div><div>Fading</div><div>If one lane is bad only a little data is lost; error correction recovers it</div><div>Speed</div><div>Thousands of lanes × QAM = Gbps</div></div>
+  <div class="tip">Wi-Fi, 4G LTE, 5G and DTH TV all use OFDM. Wi-Fi 6 turned it into OFDMA: lanes are shared between users.</div>`};
+const W_HI = {}; document.querySelectorAll("section.panel").forEach(s=>{ const cards=s.querySelectorAll(".grid2 > .card"); if(cards[1] && cards[1].id!=="mbInfo") W_HI[s.id.slice(2)]=cards[1].innerHTML; });
+const SUB_HI=document.querySelector(".sub").innerHTML, SUB_EN=`Each tab explains one concept with an animation. In the first tab, <b>"Data ka Safar"</b>, watch your message turn into bits, travel through the air as a wave and become a message again at the other end.`;
+function setLangW(l){ LANGW=l; localStorage.setItem("itl-lang",l); document.querySelectorAll("#langW button").forEach(b=>b.classList.toggle("on",b.dataset.l===l));
+  document.querySelector(".sub").innerHTML = l==="en"?SUB_EN:SUB_HI;
+  for(const id in W_HI){ const card=document.querySelectorAll(`#p-${id} .grid2 > .card`)[1]; const html = l==="en" && W_EN[id] ? W_EN[id] : W_HI[id];
+    if(id==="freq" && l!=="en"){ card.innerHTML=html; $("#fIn").oninput=calcF; $("#fUnit").onchange=calcF; calcF(); } else card.innerHTML=html; }
+  $("#mwBox").innerHTML = l==="en" ? MW_EN : MW_HI;
+  mbRender(); }
+const MW_HI = $("#mwBox").innerHTML;
+const MW_EN = `<h4>🤔 A microwave runs at 2.45 GHz and Wi-Fi at 2.4 GHz — so why doesn't Wi-Fi heat food?</h4>
+ <p>The frequency is almost the same; the difference is <b>power</b> and the <b>closed box</b>:</p>
+ <table><tr><th></th><th>Microwave oven</th><th>Wi-Fi router</th></tr>
+  <tr><td>Power</td><td><b style="color:var(--e)">~1000 W</b></td><td><b style="color:var(--ok)">~0.1 W</b> (100 mW) — <b>10,000× less</b></td></tr>
+  <tr><td>Where the energy goes</td><td>Trapped in a <b>metal box</b> (Faraday cage), bouncing until the food absorbs it</td><td><b>Spreads</b> in all directions — only a tiny share reaches 1 m away, a quarter of that at 2 m (inverse-square law)</td></tr>
+  <tr><td>Power per cm² at 1 m</td><td>~<b>1–5 W/cm²</b> inside</td><td>~<b>0.000001 W/cm²</b> (1 µW)</td></tr></table>
+ <p style="margin-top:8px"><b>Analogy:</b> a bulb lights a room, but focus <b>all</b> of the sun's light through a lens onto one spot and paper burns. Same light — the difference is <b>how much energy in how small a space</b>.</p>
+ <p>2.4 GHz is the licence-free <b>ISM band</b>. Microwave ovens came first; Wi-Fi and Bluetooth later reused the same free band. That's why 2.4 GHz Wi-Fi sometimes <b>slows down while the microwave is running</b> (a little leakage causes interference) — switch to 5 GHz to avoid it.</p>
+ <div class="tip">Wi-Fi and mobile signals are <b>non-ionizing</b> and very low power — so they're safe. Heating needs a lot of power concentrated in one place, which only the oven does.</div>`;
+$("#mwBox").innerHTML = LANGW==="en" ? MW_EN : MW_HI;
+$("#langW").onclick=e=>{ const b=e.target.closest("button"); if(b) setLangW(b.dataset.l); };
+setLangW(LANGW);
+
 /* ---------- Main loop ---------- */
-const DRAW={wireless:drawWireless,em:drawEM,sine:drawSine,freq:drawFreq,osc:drawOsc,spec:drawSpec,rad:drawRad,radio:drawRadio,mod:drawMod,qam:drawQAM,ofdm:drawOFDM,journey:drawJourney};
+const DRAW={wireless:drawWireless,em:drawEM,sine:drawSine,freq:drawFreq,osc:drawOsc,spec:drawSpec,rad:drawRad,radio:drawRadio,mod:drawMod,qam:drawQAM,ofdm:drawOFDM,mobile:drawMobile,journey:drawJourney};
 function loop(ms){ const t=ms/1000, dt=Math.min(0.1,t-lastT); lastT=t; try{ DRAW[active](t,dt); }catch(e){ console.error(e); } requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 </script>

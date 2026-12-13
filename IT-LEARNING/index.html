@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IT Learning — Chamaria Group</title>
+<style>
+:root{--brand:#FF2233;--bg:#0A0A0C;--surface:#141417;--ink:#F4F4F7;--ink-mid:#B4B4BE;--line:rgba(255,255,255,.08)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--surface)}
+.back{text-decoration:none;color:var(--ink-mid);border:1px solid var(--line);padding:6px 12px;border-radius:999px;font-size:13px}
+.back:hover{color:var(--ink);border-color:rgba(255,34,51,.4)}
+h1{margin:0;font-size:20px}h1 span{color:var(--brand)}
+nav{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+nav button{background:#1B1B20;border:1px solid var(--line);color:var(--ink-mid);padding:9px 16px;border-radius:10px;font:inherit;font-size:14px;cursor:pointer}
+nav button:hover{color:var(--ink)}
+nav button[aria-selected=true]{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+iframe{display:block;width:100%;height:calc(100% - 62px);border:0}
+@media(max-width:700px){iframe{height:calc(100% - 110px)}}
+</style>
+</head>
+<body>
+<div class="top">
+  <a class="back" href="../index.html">← Chamaria Group Portal</a>
+  <h1>IT Learning <span>· Visual + Hindi awaaz</span></h1>
+  <nav id="nav" role="tablist">
+    <button role="tab" data-src="../WIRELESS/index.html?embed=1" data-id="wireless">📡 Wireless Communication</button>
+    <button role="tab" data-src="network.html" data-id="network">🌐 Network Concepts</button>
+    <button role="tab" data-src="firewall.html" data-id="firewall">🛡️ Firewall Concepts</button>
+  </nav>
+</div>
+<iframe id="frame" title="Lesson" allow="autoplay"></iframe>
+<script>
+const nav=document.getElementById("nav"), fr=document.getElementById("frame");
+function open(id){ const b=nav.querySelector(`[data-id="${id}"]`)||nav.querySelector("button");
+  nav.querySelectorAll("button").forEach(x=>x.setAttribute("aria-selected",x===b));
+  if("speechSynthesis" in window) speechSynthesis.cancel();
+  fr.src=b.dataset.src; history.replaceState(null,"","#"+b.dataset.id); }
+nav.onclick=e=>{ const b=e.target.closest("button"); if(b) open(b.dataset.id); };
+open(location.hash.slice(1)||"wireless");
+</script>
+</body>
+</html>

@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network Concepts</title>
+<link rel="stylesheet" href="learn.css">
+</head>
+<body>
+<script src="learn.js"></script>
+<script>
+const CFG = {
+ subEn: "Each tab has an animation. Press <b>🔊 Hindi mein suno</b> to hear the topic explained in Hindi. Switch <b>English / Hinglish</b> at the top.",
+ title: "Network Concepts", tag: "Visual + Hindi awaaz",
+ sub: "Har tab mein animation hai. <b>🔊 Hindi mein suno</b> dabao — topic bol kar samjhaya jayega.",
+ topics: [
+
+ /* 1 ---------------------------------------------------------------- */
+ { id: "network", tab: "Network kya hai", h: 380,
+   html: `<h2>Computer Network kya hai?</h2>
+   <p>Do ya zyada devices (computer, phone, printer, server) jo <b>aapas mein jude</b> hon aur data share kar sakein — wo network hai.</p>
+   <h3>Types</h3>
+   <div class="kv"><div>LAN</div><div>Local Area Network — ek office / building ke andar</div>
+   <div>WAN</div><div>Wide Area Network — shehar / desh ke beech (jaise do branch office)</div>
+   <div>Internet</div><div>Duniya bhar ke networks ka network</div>
+   <div>Wi-Fi / WLAN</div><div>Bina taar ka LAN</div></div>
+   <h3>Data kaise jaata hai?</h3><p>Data chhote tukdon mein jaata hai jinhe <b>packet</b> kehte hain. Har packet par bhejne wale aur paane wale ka <b>address</b> likha hota hai — bilkul chitthi ki tarah.</p>
+   <div class="tip">Animation mein peele dabbe = packets. Office ke andar LAN, aur router ke bahar Internet (WAN).</div>`,
+   say: `कंप्यूटर नेटवर्क का मतलब है, दो या ज़्यादा डिवाइस जो आपस में जुड़े हों और डेटा शेयर कर सकें। जैसे ऑफ़िस के कंप्यूटर, प्रिंटर और सर्वर। एक बिल्डिंग के अंदर के नेटवर्क को लैन कहते हैं, यानी लोकल एरिया नेटवर्क। जब दो शहरों के ऑफ़िस जुड़ते हैं, तो उसे वैन कहते हैं, यानी वाइड एरिया नेटवर्क। और पूरी दुनिया के नेटवर्कों का नेटवर्क है इंटरनेट। डेटा छोटे छोटे टुकड़ों में जाता है, जिन्हें पैकेट कहते हैं। हर पैकेट पर भेजने वाले और पाने वाले का पता लिखा होता है, बिलकुल चिट्ठी की तरह।`,
+   draw(g, t, W, H) {
+     box(g, 20, 20, 470, 340, "rgba(59,167,255,.05)", "rgba(59,167,255,.3)"); txt(g, "LAN — Office", 34, 42, "#3BA7FF", 13, "left", true);
+     box(g, 520, 20, 220, 340, "rgba(180,140,255,.05)", "rgba(180,140,255,.3)"); txt(g, "WAN / Internet", 534, 42, "#B48CFF", 13, "left", true);
+     const sw = [255, 190], rt = [455, 190], nodes = [[80, 100, "pc", "PC-1"], [80, 280, "pc", "PC-2"], [250, 90, "server", "Server"], [250, 300, "pc", "Printer"]];
+     nodes.forEach(n => line(g, n[0], n[1], sw[0], sw[1])); line(g, sw[0], sw[1], rt[0], rt[1]); line(g, rt[0], rt[1], 630, 190, "rgba(180,140,255,.5)");
+     nodes.forEach(n => device(g, n[0], n[1], n[2], n[3])); device(g, sw[0], sw[1], "switch", ""); txt(g, "Switch", sw[0], sw[1] + 28, "#fff", 12, "center");
+     device(g, rt[0], rt[1], "router", ""); txt(g, "Router", rt[0], rt[1] + 30, "#fff", 12, "center"); device(g, 630, 190, "cloud", "Internet");
+     const flows = [[[80, 100], sw, [250, 90]], [[80, 280], sw, rt, [630, 190]], [[250, 90], sw, [250, 300]]];
+     flows.forEach((f, i) => { const p = ((t * .35 + i * .33) % 1); const [x, y] = along(f, p); packet(g, x, y, i === 1 ? "→ Internet" : "data", i === 1 ? "#B48CFF" : "#FFC93C"); });
+   } },
+
+ /* 2 ---------------------------------------------------------------- */
+ { id: "ip", tab: "IP & MAC Address", h: 380,
+   html: `<h2>IP Address aur MAC Address</h2>
+   <div class="kv"><div>IP Address</div><div>Network mein device ka <b>ghar ka pata</b>. Badal sakta hai. Jaise <b>192.168.1.25</b></div>
+   <div>MAC Address</div><div>Network card ka <b>Aadhaar number</b> — factory se fixed. Jaise <b>3C:52:82:A1:7F:09</b></div></div>
+   <h3>IPv4 ko samjho</h3><p>4 hisse, har hissa 0–255: <b>192 . 168 . 1 . 25</b>. Pehla hissa network batata hai, aakhri device.</p>
+   <table><tr><th>Type</th><th>Range</th><th>Kahan</th></tr>
+   <tr><td>Private</td><td>10.x.x.x, 172.16–31.x.x, 192.168.x.x</td><td>Office / ghar ke andar</td></tr>
+   <tr><td>Public</td><td>Baaki sab</td><td>Internet par, ISP deta hai</td></tr>
+   <tr><td>Loopback</td><td>127.0.0.1</td><td>Khud apna computer</td></tr></table>
+   <h3>Subnet mask</h3><p><b>255.255.255.0</b> (ya /24) ka matlab: pehle 3 hisse same hain to dono device ek hi network mein hain.</p>
+   <div class="tip">IP se router decide karta hai packet <b>kis network</b> mein jaaye; MAC se switch decide karta hai <b>kis port / device</b> par jaaye.</div>`,
+   say: `हर डिवाइस के दो पते होते हैं। पहला है आई पी एड्रेस, जो नेटवर्क में डिवाइस के घर का पता है, जैसे एक सौ बानवे डॉट एक सौ अड़सठ डॉट एक डॉट पच्चीस। ये बदल सकता है। दूसरा है मैक एड्रेस, जो नेटवर्क कार्ड का आधार नंबर है, फ़ैक्ट्री से फ़िक्स होता है। ऑफ़िस के अंदर प्राइवेट आई पी चलते हैं, जैसे एक सौ बानवे डॉट एक सौ अड़सठ। इंटरनेट पर पब्लिक आई पी होता है, जो आई एस पी देता है। राउटर आई पी देखकर तय करता है कि पैकेट किस नेटवर्क में जाए, और स्विच मैक देखकर तय करता है कि किस डिवाइस पर जाए।`,
+   draw(g, t) {
+     txt(g, "Packet ke upar likha pata", 380, 30, "#B4B4BE", 13, "center");
+     const x = 150, y = 60; box(g, x, y, 460, 150, "#1B1B20", "#FFC93C", 14);
+     txt(g, "📦 PACKET", x + 20, y + 30, "#FFC93C", 14, "left", true);
+     const rows = [["Source IP", "192.168.1.25", "#3BA7FF"], ["Dest IP", "142.250.183.14 (google)", "#B48CFF"], ["Source MAC", "3C:52:82:A1:7F:09", "#2ECC71"], ["Dest MAC", "router ka MAC", "#2ECC71"]];
+     rows.forEach((r, i) => { txt(g, r[0], x + 30, y + 58 + i * 22, "#83838F", 13); txt(g, r[1], x + 160, y + 58 + i * 22, r[2], 14, "left", true); });
+     // IP octets
+     const oct = ["192", "168", "1", "25"], hi = Math.floor(t * .8) % 4;
+     oct.forEach((o, i) => { const ox = 175 + i * 110; box(g, ox, 250, 90, 46, i === hi ? "rgba(255,34,51,.25)" : "#1B1B20", i === hi ? "#FF2233" : "rgba(255,255,255,.15)");
+       txt(g, o, ox + 45, 280, "#fff", 20, "center", true); txt(g, (+o).toString(2).padStart(8, "0"), ox + 45, 314, "#FFC93C", 11, "center"); if (i < 3) txt(g, ".", ox + 100, 282, "#fff", 22, "center"); });
+     txt(g, ["Network ka hissa", "Network ka hissa", "Network (subnet)", "Device ka number"][hi], 380, 350, "#B4B4BE", 13, "center");
+   } },
+
+ /* 3 ---------------------------------------------------------------- */
+ { id: "devices", tab: "Hub · Switch · Router", h: 380,
+   controls: `<label class="ck"><input type="radio" name="dv" value="hub"> Hub</label><label class="ck"><input type="radio" name="dv" value="switch" checked> Switch</label><label class="ck"><input type="radio" name="dv" value="router"> Router</label>`,
+   init(st, $) { st.mode = "switch"; document.querySelectorAll("input[name=dv]").forEach(r => r.onchange = () => st.mode = r.value); },
+   html: `<h2>Hub, Switch aur Router</h2>
+   <h3 style="color:var(--e)">Hub (purana)</h3><p>Packet aaya to <b>sabko bhej deta hai</b> — jaise mohalle mein loudspeaker. Network slow aur insecure.</p>
+   <h3 style="color:var(--ok)">Switch</h3><p>MAC address table rakhta hai. Packet <b>sirf sahi device</b> ko bhejta hai. Office LAN ka dil.</p>
+   <h3 style="color:var(--p)">Router</h3><p><b>Do alag networks</b> ko jodta hai (jaise office LAN ↔ Internet). IP address dekh kar raasta (route) chunta hai.</p>
+   <table><tr><th></th><th>Kis par kaam</th><th>Layer</th></tr><tr><td>Hub</td><td>Kuch nahi dekhta</td><td>1</td></tr><tr><td>Switch</td><td>MAC</td><td>2</td></tr><tr><td>Router</td><td>IP</td><td>3</td></tr></table>
+   <div class="tip">Neeche Hub / Switch / Router chuno aur PC-1 ka packet dekho.</div>`,
+   say: `हब पुराना डिवाइस है। उसके पास पैकेट आया तो वो सबको भेज देता है, जैसे मोहल्ले में लाउडस्पीकर। इससे नेटवर्क धीमा होता है और सुरक्षित भी नहीं। स्विच समझदार है। वो मैक एड्रेस की टेबल रखता है और पैकेट सिर्फ़ सही डिवाइस को भेजता है। ऑफ़िस का लैन स्विच पर चलता है। राउटर दो अलग नेटवर्कों को जोड़ता है, जैसे ऑफ़िस का लैन और इंटरनेट। वो आई पी एड्रेस देखकर सबसे अच्छा रास्ता चुनता है। नीचे हब, स्विच या राउटर चुनकर पैकेट का रास्ता देखिए।`,
+   draw(g, t, W, H, dt, st) {
+     const c = [380, 190], pcs = [[110, 80, "PC-1"], [110, 300, "PC-2"], [650, 80, "PC-3"], [650, 300, "PC-4"]];
+     if (st.mode === "router") { box(g, 30, 30, 260, 320, "rgba(59,167,255,.05)", "rgba(59,167,255,.3)"); box(g, 470, 30, 260, 320, "rgba(180,140,255,.05)", "rgba(180,140,255,.3)");
+       txt(g, "Network A 192.168.1.x", 44, 50, "#3BA7FF", 12); txt(g, "Network B 10.0.5.x", 484, 50, "#B48CFF", 12); }
+     pcs.forEach(p => line(g, p[0], p[1], c[0], c[1])); pcs.forEach(p => device(g, p[0], p[1], "pc", p[2]));
+     device(g, c[0], c[1], st.mode === "router" ? "router" : "switch", ""); txt(g, st.mode.toUpperCase(), c[0], c[1] + 34, "#fff", 13, "center", true);
+     const p = (t * .45) % 1, src = pcs[0];
+     if (p < .5) { const [x, y] = along([[src[0], src[1]], c], p * 2); packet(g, x, y, st.mode === "router" ? "to 10.0.5.9" : "to PC-4"); }
+     else { const q = (p - .5) * 2; const targets = st.mode === "hub" ? pcs.slice(1) : [pcs[3]];
+       targets.forEach(tg => { const [x, y] = along([c, [tg[0], tg[1]]], q); const ok = tg === pcs[3]; packet(g, x, y, ok ? "✓ mera" : "✗ mera nahi", ok ? "#2ECC71" : "#FF4757"); }); }
+     txt(g, st.mode === "hub" ? "Hub: sabko copy bheji 😬" : st.mode === "switch" ? "Switch: MAC table dekh kar sirf PC-4 ko ✓" : "Router: IP dekh kar Network A → Network B", 380, 368, "#FFC93C", 13, "center");
+   } },
+
+ /* 4 ---------------------------------------------------------------- */
+ { id: "osi", tab: "OSI 7 Layers", h: 420,
+   html: `<h2>OSI Model — 7 Layers</h2><p>Network mein data bhejne ka kaam 7 hisson (layers) mein baanta gaya hai. Bhejte waqt data <b>upar se neeche</b> jaata hai aur har layer apna <b>header</b> chipkaati hai (encapsulation). Receiver par <b>neeche se upar</b> — har layer apna header utaarti hai.</p>
+   <table><tr><th>#</th><th>Layer</th><th>Kaam</th><th>Example</th></tr>
+   <tr><td>7</td><td>Application</td><td>User ka app</td><td>HTTP, Email</td></tr>
+   <tr><td>6</td><td>Presentation</td><td>Format, encryption</td><td>SSL, JPEG</td></tr>
+   <tr><td>5</td><td>Session</td><td>Baat-cheet shuru/band</td><td>Login session</td></tr>
+   <tr><td>4</td><td>Transport</td><td>Port, reliable delivery</td><td>TCP, UDP</td></tr>
+   <tr><td>3</td><td>Network</td><td>IP, routing</td><td>Router</td></tr>
+   <tr><td>2</td><td>Data Link</td><td>MAC, frame</td><td>Switch</td></tr>
+   <tr><td>1</td><td>Physical</td><td>Bits, cable, wave</td><td>Cable, Wi-Fi</td></tr></table>
+   <div class="tip">Yaad rakhne ki line: <b>"All People Seem To Need Data Processing"</b> (7 → 1).</div>`,
+   say: `ओ एस आई मॉडल नेटवर्क के काम को सात परतों में बाँटता है। सबसे ऊपर सातवीं परत है एप्लिकेशन, जहाँ आपका ब्राउज़र या ईमेल है। छठी प्रेज़ेंटेशन, जो डेटा का फ़ॉर्मेट और एन्क्रिप्शन देखती है। पाँचवीं सेशन, जो बातचीत शुरू और बंद करती है। चौथी ट्रांसपोर्ट, जहाँ टी सी पी और यू डी पी हैं, और पोर्ट नंबर लगता है। तीसरी नेटवर्क, जहाँ आई पी एड्रेस और राउटर काम करते हैं। दूसरी डेटा लिंक, जहाँ मैक एड्रेस और स्विच। और पहली फ़िज़िकल, जहाँ असली बिट्स केबल या वायरलेस लहर में जाते हैं। भेजते समय डेटा ऊपर से नीचे जाता है, और हर परत अपना हेडर चिपकाती है। रिसीवर पर नीचे से ऊपर, हर परत अपना हेडर उतारती है।`,
+   draw(g, t) {
+     const L = [["7 Application", "#FF4757"], ["6 Presentation", "#FF8A3D"], ["5 Session", "#FFC93C"], ["4 Transport", "#2ECC71"], ["3 Network", "#3BA7FF"], ["2 Data Link", "#7A5CFF"], ["1 Physical", "#B48CFF"]];
+     const HD = [null, null, null, "TCP", "IP", "MAC", null];
+     L.forEach((l, i) => { const y = 30 + i * 46; box(g, 20, y, 150, 36, l[1] + "22", l[1]); txt(g, l[0], 95, y + 23, "#fff", 12.5, "center", true);
+       box(g, 590, y, 150, 36, l[1] + "22", l[1]); txt(g, l[0], 665, y + 23, "#fff", 12.5, "center", true); });
+     txt(g, "Sender ↓", 95, 375, "#FFC93C", 13, "center", true); txt(g, "Receiver ↑", 665, 375, "#2ECC71", 13, "center", true);
+     const T = (t * .12) % 1; let lay, side;
+     if (T < .45) { lay = Math.min(6, Math.floor(T / .45 * 7)); side = 0; } else if (T < .55) { lay = 6; side = .5; } else { lay = 6 - Math.min(6, Math.floor((T - .55) / .45 * 7)); side = 1; }
+     const hdrs = []; for (let i = 3; i <= lay; i++) if (HD[i]) hdrs.push([HD[i], L[i][1]]);
+     const y = 30 + lay * 46 + 18, x = side === 0 ? 380 : side === 1 ? 380 : 380;
+     // stack of headers + data
+     let w = 70 + hdrs.length * 48, x0 = 380 - w / 2;
+     hdrs.slice().reverse().forEach(([h, c]) => { box(g, x0, y - 13, 46, 26, c + "44", c, 5); txt(g, h, x0 + 23, y + 4, "#fff", 11, "center", true); x0 += 48; });
+     box(g, x0, y - 13, 68, 26, "rgba(255,201,60,.25)", "#FFC93C", 5); txt(g, "DATA", x0 + 34, y + 4, "#FFC93C", 11, "center", true);
+     if (lay === 6) txt(g, side === .5 ? "〰 0101… cable / hawa mein 〰" : "bits", 380, y + 34, "#B48CFF", 12, "center");
+     line(g, 180, 30 + lay * 46 + 18, 380 - w / 2 - 8, y, "rgba(255,255,255,.15)", 1, [3, 4]); line(g, 380 + w / 2 + 8, y, 580, 30 + lay * 46 + 18, "rgba(255,255,255,.15)", 1, [3, 4]);
+     txt(g, side === 0 ? "Encapsulation: header jud rahe hain" : side === 1 ? "De-encapsulation: header utar rahe hain" : "", 380, 410, "#B4B4BE", 12.5, "center");
+   } },
+
+ /* 5 ---------------------------------------------------------------- */
+ { id: "tcp", tab: "TCP vs UDP", h: 380,
+   html: `<h2>TCP vs UDP (Layer 4)</h2>
+   <h3 style="color:var(--ok)">TCP — Registered post</h3><p>Pehle <b>3-way handshake</b>: SYN → SYN-ACK → ACK. Phir data, har packet ki <b>ACK (receipt)</b>. Kuch kho gaya to dobara bhejta hai. Reliable par thoda slow.</p>
+   <p>Use: Website (HTTPS), Email, File transfer.</p>
+   <h3 style="color:var(--y)">UDP — Pamphlet baantna</h3><p>Bina poochhe bas bhejte jao. Koi ACK nahi, koi re-send nahi. Tez, par kuch packets kho sakte hain.</p>
+   <p>Use: Video call, live streaming, online game, DNS.</p>
+   <h3>Port number</h3><p>IP = building ka pata, <b>Port</b> = flat number (kaun sa app). HTTPS 443, HTTP 80, SSH 22, RDP 3389, DNS 53.</p>`,
+   say: `ट्रांसपोर्ट परत पर दो तरीके हैं, टी सी पी और यू डी पी। टी सी पी रजिस्टर्ड डाक की तरह है। पहले तीन कदम का हैंडशेक होता है। सिन, फिर सिन एक, फिर एक। उसके बाद डेटा जाता है, और हर पैकेट की रसीद आती है। कुछ खो जाए तो दोबारा भेजा जाता है। वेबसाइट और ईमेल टी सी पी पर चलते हैं। यू डी पी पर्चे बाँटने जैसा है। बिना पूछे बस भेजते जाओ, कोई रसीद नहीं। ये तेज़ है, इसलिए वीडियो कॉल और ऑनलाइन गेम में इस्तेमाल होता है। पोर्ट नंबर बताता है कि डेटा किस ऐप के लिए है। जैसे एच टी टी पी एस के लिए चार सौ तैंतालीस।`,
+   draw(g, t) {
+     // TCP lane
+     txt(g, "TCP", 20, 30, "#2ECC71", 15, "left", true); txt(g, "UDP", 20, 230, "#FFC93C", 15, "left", true);
+     [[60, "Client"], [700, "Server"]].forEach(([x, l]) => { device(g, x, 90, x < 300 ? "pc" : "server", l); device(g, x, 290, x < 300 ? "pc" : "server", ""); });
+     line(g, 100, 90, 660, 90, "rgba(255,255,255,.1)"); line(g, 100, 290, 660, 290, "rgba(255,255,255,.1)");
+     const seq = [["SYN", 1, "#3BA7FF"], ["SYN-ACK", -1, "#B48CFF"], ["ACK", 1, "#3BA7FF"], ["DATA 1", 1, "#FFC93C"], ["ACK 1", -1, "#2ECC71"], ["DATA 2", 1, "#FFC93C"], ["ACK 2", -1, "#2ECC71"]];
+     const T = (t * .5) % (seq.length + 1), k = Math.floor(T), q = T - k;
+     if (k < seq.length) { const [l, d, c] = seq[k]; const x = d > 0 ? lerp(110, 650, q) : lerp(650, 110, q); packet(g, x, 90 + (d > 0 ? -14 : 14), l, c); }
+     seq.forEach((s, i) => txt(g, (i < k ? "✓ " : "· ") + s[0], 140 + i * 72, 160, i < k ? "#2ECC71" : "#83838F", 11, "left"));
+     txt(g, k < 3 ? "3-way handshake ho raha hai…" : "Data + har packet ki receipt (ACK)", 380, 135, "#B4B4BE", 12, "center");
+     // UDP stream
+     for (let i = 0; i < 6; i++) { const q2 = (t * .6 + i / 6) % 1; const lost = i === 3; const x = lerp(110, 650, q2);
+       if (lost && q2 > .55) { txt(g, "✗ kho gaya", 420, 330, "#FF4757", 12, "center"); continue; } packet(g, x, 290, "UDP " + (i + 1), "#FFC93C"); }
+     txt(g, "Bas bhejte jao — koi handshake, koi ACK nahi", 380, 350, "#B4B4BE", 12, "center");
+   } },
+
+ /* 6 ---------------------------------------------------------------- */
+ { id: "dns", tab: "DNS", h: 380,
+   html: `<h2>DNS — Internet ki phone-book</h2><p>Hum naam yaad rakhte hain (<b>google.com</b>), computer number (<b>142.250.183.14</b>). DNS naam ko IP mein badalta hai.</p>
+   <h3>Steps</h3><div class="kv"><div>1</div><div>Browser: "google.com ka IP kya hai?" → apne DNS server (ISP / 8.8.8.8) se</div>
+   <div>2</div><div>DNS server ko nahi pata → Root server se poochta hai</div><div>3</div><div>Root: ".com wale TLD server se poochho"</div>
+   <div>4</div><div>TLD: "google ke authoritative server se poochho"</div><div>5</div><div>Authoritative: "142.250.183.14" ✓</div>
+   <div>6</div><div>Jawab browser tak, aur cache mein yaad rakha jaata hai</div></div>
+   <div class="tip">Office mein "website nahi khul rahi, par IP se khul rahi hai" = DNS problem. Check: <b>nslookup google.com</b></div>`,
+   say: `डी एन एस इंटरनेट की फ़ोन बुक है। हम नाम याद रखते हैं, जैसे गूगल डॉट कॉम, लेकिन कंप्यूटर को नंबर चाहिए, यानी आई पी एड्रेस। जब आप ब्राउज़र में नाम लिखते हैं, तो पहले आपका कंप्यूटर डी एन एस सर्वर से पूछता है। उसे नहीं पता, तो वो रूट सर्वर से पूछता है। रूट कहता है, डॉट कॉम वाले सर्वर से पूछो। वो कहता है, गूगल के अपने सर्वर से पूछो। और वहाँ से असली आई पी मिल जाता है। फिर ये जवाब कैश में याद रखा जाता है, ताकि अगली बार जल्दी मिले।`,
+   draw(g, t) {
+     const P = { pc: [80, 190], dns: [300, 190], root: [560, 60], tld: [640, 190], auth: [560, 320] };
+     device(g, ...P.pc, "pc", "Aapka PC"); device(g, ...P.dns, "server", "DNS Resolver"); device(g, ...P.root, "server", "Root ( . )"); device(g, ...P.tld, "server", ".com TLD"); device(g, ...P.auth, "server", "google.com NS");
+     Object.values(P).slice(2).forEach(p => line(g, P.dns[0], P.dns[1], p[0], p[1], "rgba(255,255,255,.12)", 1, [4, 4])); line(g, P.pc[0], P.pc[1], P.dns[0], P.dns[1], "rgba(255,255,255,.12)", 1, [4, 4]);
+     const steps = [[P.pc, P.dns, "google.com?", "#FFC93C"], [P.dns, P.root, "google.com?", "#FFC93C"], [P.root, P.dns, "→ .com TLD", "#B48CFF"], [P.dns, P.tld, "google.com?", "#FFC93C"], [P.tld, P.dns, "→ google NS", "#B48CFF"], [P.dns, P.auth, "google.com?", "#FFC93C"], [P.auth, P.dns, "142.250.183.14", "#2ECC71"], [P.dns, P.pc, "142.250.183.14", "#2ECC71"]];
+     const T = (t * .55) % (steps.length + 1.5), k = Math.floor(T);
+     if (k < steps.length) { const [a, b, l, c] = steps[k]; const [x, y] = along([a, b], T - k); packet(g, x, y - 16, l, c); txt(g, `Step ${k + 1} / ${steps.length}`, 380, 370, "#B4B4BE", 13, "center"); }
+     else { txt(g, "✓ IP mil gaya — ab browser website se seedha judega", 380, 370, "#2ECC71", 13, "center", true); }
+   } },
+
+ /* 7 ---------------------------------------------------------------- */
+ { id: "dhcp", tab: "DHCP", h: 360,
+   html: `<h2>DHCP — IP apne aap kaise milta hai?</h2><p>Naya laptop office Wi-Fi se juda, aur use IP, gateway, DNS sab apne aap mil gaya — ye DHCP server (aksar router / firewall) karta hai. 4 steps, yaad rakho <b>D-O-R-A</b>:</p>
+   <div class="kv"><div>D — Discover</div><div>Laptop sabse chillata hai: "Koi DHCP server hai?" (broadcast)</div>
+   <div>O — Offer</div><div>Server: "Ye lo 192.168.1.57 le sakte ho"</div><div>R — Request</div><div>Laptop: "Haan, mujhe yahi chahiye"</div>
+   <div>A — Acknowledge</div><div>Server: "Pakka! 24 ghante ke liye (lease)"</div></div>
+   <div class="tip">IP <b>169.254.x.x</b> dikhe = DHCP se IP nahi mila. Cable / Wi-Fi / DHCP server check karo. Command: <b>ipconfig /renew</b></div>`,
+   say: `जब नया लैपटॉप ऑफ़िस नेटवर्क से जुड़ता है, तो उसे आई पी एड्रेस अपने आप मिल जाता है। ये काम डी एच सी पी सर्वर करता है। इसके चार कदम हैं, याद रखिए डोरा। डी यानी डिस्कवर, लैपटॉप सबसे पूछता है, कोई डी एच सी पी सर्वर है? ओ यानी ऑफ़र, सर्वर कहता है, ये आई पी ले लो। आर यानी रिक्वेस्ट, लैपटॉप कहता है, हाँ मुझे यही चाहिए। और ए यानी एक्नॉलेज, सर्वर कहता है, पक्का, चौबीस घंटे के लिए तुम्हारा। अगर आई पी एक सौ उनहत्तर डॉट दो सौ चौवन से शुरू हो, तो समझिए डी एच सी पी से आई पी नहीं मिला।`,
+   draw(g, t) {
+     device(g, 110, 170, "pc", "Naya Laptop"); device(g, 650, 170, "router", ""); txt(g, "DHCP Server", 650, 205, "#fff", 12, "center");
+     [[380, 70], [380, 290]].forEach(p => device(g, p[0], p[1], "pc", "Doosra PC"));
+     const S = [["DISCOVER (sabko)", 1, "#FFC93C"], ["OFFER 192.168.1.57", -1, "#B48CFF"], ["REQUEST .57", 1, "#3BA7FF"], ["ACK ✓ 24h lease", -1, "#2ECC71"]];
+     const T = (t * .45) % 5, k = Math.floor(T), q = T - k;
+     if (k < 4) { const [l, d, c] = S[k]; const x = d > 0 ? lerp(150, 620, q) : lerp(620, 150, q); packet(g, x, 170, l, c);
+       if (k === 0) { [[380, 70], [380, 290]].forEach(p => { const [x2, y2] = along([[150, 170], p], q); packet(g, x2, y2, "?", c, 26); }); } }
+     "DORA".split("").forEach((ch, i) => { box(g, 250 + i * 70, 320, 50, 30, i < k ? "rgba(46,204,113,.25)" : i === k ? "rgba(255,34,51,.3)" : "#1B1B20", i <= k ? "#FF2233" : "rgba(255,255,255,.15)"); txt(g, ch, 275 + i * 70, 341, "#fff", 16, "center", true); });
+     txt(g, k >= 4 ? "Laptop: IP 192.168.1.57 · Gateway 192.168.1.1 · DNS 192.168.1.1 ✓" : "", 380, 250, "#2ECC71", 13, "center", true);
+   } },
+
+ /* 8 ---------------------------------------------------------------- */
+ { id: "nat", tab: "NAT & Gateway", h: 360,
+   html: `<h2>Default Gateway aur NAT</h2>
+   <p><b>Default Gateway</b> = network ka darwaza (router / firewall). Apne network ke bahar jo bhi jaana ho, gateway ko de do.</p>
+   <p><b>NAT</b> (Network Address Translation): office ke 100 computers ke private IP (192.168.x.x) internet par nahi chal sakte. Router sabko <b>ek public IP</b> ke peeche chhupa deta hai aur ek table yaad rakhta hai ki kaun sa jawab kis computer ka hai.</p>
+   <table><tr><th>Andar</th><th>Bahar (public)</th></tr><tr><td>192.168.1.25 : 51000</td><td>49.36.12.8 : 40001</td></tr><tr><td>192.168.1.40 : 51200</td><td>49.36.12.8 : 40002</td></tr></table>
+   <div class="tip">NAT ki wajah se bahar wala seedha andar ke PC tak nahi pahunch sakta — ye ek tarah ki suraksha bhi hai. Andar ka server bahar dikhana ho to <b>Port Forwarding</b> lagti hai (Firewall tab dekho).</div>`,
+   say: `डिफ़ॉल्ट गेटवे आपके नेटवर्क का दरवाज़ा है, आमतौर पर राउटर या फ़ायरवॉल। नेटवर्क के बाहर जो भी जाना हो, वो गेटवे को दे दिया जाता है। नैट यानी नेटवर्क एड्रेस ट्रांसलेशन। ऑफ़िस के सौ कंप्यूटरों के प्राइवेट आई पी इंटरनेट पर नहीं चल सकते। राउटर सबको एक पब्लिक आई पी के पीछे छुपा देता है, और एक टेबल में याद रखता है कि कौन सा जवाब किस कंप्यूटर का है। इससे बाहर वाला सीधे अंदर के कंप्यूटर तक नहीं पहुँच सकता, जो एक तरह की सुरक्षा भी है।`,
+   draw(g, t) {
+     box(g, 20, 20, 360, 320, "rgba(59,167,255,.05)", "rgba(59,167,255,.3)"); txt(g, "Office LAN (private)", 34, 42, "#3BA7FF", 12, "left", true);
+     device(g, 90, 110, "pc", "192.168.1.25"); device(g, 90, 260, "pc", "192.168.1.40"); device(g, 380, 185, "router", ""); txt(g, "Gateway + NAT", 380, 220, "#fff", 12, "center"); txt(g, "public 49.36.12.8", 380, 238, "#FF8A94", 11, "center");
+     device(g, 660, 185, "cloud", "Internet"); line(g, 90, 110, 380, 185); line(g, 90, 260, 380, 185); line(g, 380, 185, 640, 185, "rgba(180,140,255,.5)");
+     const q = (t * .3) % 1, src = (Math.floor(t * .3) % 2) ? [90, 260, ".40"] : [90, 110, ".25"];
+     if (q < .4) { const [x, y] = along([[src[0], src[1]], [380, 185]], q / .4); packet(g, x, y - 14, "src 192.168.1" + src[2], "#3BA7FF"); }
+     else if (q < .7) { const [x, y] = along([[380, 185], [640, 185]], (q - .4) / .3); packet(g, x, y - 14, "src 49.36.12.8", "#FF8A94"); }
+     else { const [x, y] = along([[640, 185], [380, 185], [src[0], src[1]]], (q - .7) / .3); packet(g, x, y + 16, "reply ✓", "#2ECC71"); }
+     txt(g, q < .4 ? "Private IP ke saath gateway tak" : q < .7 ? "NAT ne source badal kar public IP kar diya" : "Jawab aaya — NAT table se sahi PC ko bheja", 380, 335, "#FFC93C", 12.5, "center");
+   } },
+ ]
+};
+const EN = {
+network: `<h2>What is a Computer Network?</h2>
+ <p>Two or more devices (computers, phones, printers, servers) that are <b>connected</b> and can share data form a network.</p>
+ <h3>Types</h3>
+ <div class="kv"><div>LAN</div><div>Local Area Network — inside one office or building</div>
+ <div>WAN</div><div>Wide Area Network — across cities or countries (e.g. two branch offices)</div>
+ <div>Internet</div><div>The worldwide network of networks</div>
+ <div>Wi-Fi / WLAN</div><div>A wireless LAN</div></div>
+ <h3>Building blocks</h3><ul><li><b>End devices</b> — PCs, laptops, phones, printers, servers</li><li><b>Switch</b> — connects devices inside the LAN</li><li><b>Router / Firewall</b> — connects the LAN to other networks and the Internet</li><li><b>Media</b> — Cat6 cable, fibre, Wi-Fi radio</li></ul>
+ <h3>How does data travel?</h3><p>Data is split into small pieces called <b>packets</b>. Every packet carries the sender's and receiver's <b>address</b> — just like a letter.</p>
+ <div class="tip">In the animation the yellow boxes are packets. Inside the office is the LAN; beyond the router is the Internet (WAN).</div>`,
+ip: `<h2>IP Address and MAC Address</h2>
+ <div class="kv"><div>IP address</div><div>The device's <b>postal address</b> on the network. It can change. e.g. <b>192.168.1.25</b></div>
+ <div>MAC address</div><div>The network card's <b>serial number</b> — burned in at the factory. e.g. <b>3C:52:82:A1:7F:09</b></div></div>
+ <h3>Reading IPv4</h3><p>Four parts, each 0–255 (8 bits): <b>192 . 168 . 1 . 25</b>. The first parts identify the network, the last part the device.</p>
+ <table><tr><th>Type</th><th>Range</th><th>Used</th></tr>
+ <tr><td>Private</td><td>10.x.x.x, 172.16–31.x.x, 192.168.x.x</td><td>Inside offices / homes</td></tr>
+ <tr><td>Public</td><td>Everything else</td><td>On the Internet, assigned by the ISP</td></tr>
+ <tr><td>Loopback</td><td>127.0.0.1</td><td>The computer itself</td></tr></table>
+ <h3>Subnet mask</h3><p><b>255.255.255.0</b> (or /24) means: if the first three parts match, both devices are on the same network and talk directly; otherwise traffic goes via the gateway.</p>
+ <p><b>IPv6</b> (e.g. <code>2401:4900:1c3a::25</code>) is the newer 128-bit format, because IPv4 addresses ran out.</p>
+ <div class="tip">A router uses the IP to decide <b>which network</b> a packet goes to; a switch uses the MAC to decide <b>which port / device</b>.</div>`,
+devices: `<h2>Hub, Switch and Router</h2>
+ <h3 style="color:var(--e)">Hub (obsolete)</h3><p>Copies every packet to <b>every port</b> — like a loudspeaker in the street. Slow and insecure.</p>
+ <h3 style="color:var(--ok)">Switch</h3><p>Learns a <b>MAC address table</b> (which MAC is on which port) and sends each frame <b>only to the right device</b>. The heart of an office LAN. Managed switches add VLANs, PoE and port security.</p>
+ <h3 style="color:var(--p)">Router</h3><p>Connects <b>different networks</b> (office LAN ↔ Internet, branch ↔ HQ). Reads the destination IP and picks a route from its routing table.</p>
+ <table><tr><th></th><th>Looks at</th><th>OSI layer</th></tr><tr><td>Hub</td><td>Nothing</td><td>1</td></tr><tr><td>Switch</td><td>MAC</td><td>2</td></tr><tr><td>Router</td><td>IP</td><td>3</td></tr></table>
+ <div class="tip">Pick Hub / Switch / Router below and watch PC-1's packet.</div>`,
+osi: `<h2>The OSI Model — 7 Layers</h2><p>Network communication is split into 7 layers. When sending, data moves <b>top to bottom</b> and each layer adds its own <b>header</b> (encapsulation). At the receiver it moves <b>bottom to top</b> and each layer removes its header.</p>
+ <table><tr><th>#</th><th>Layer</th><th>Job</th><th>Example</th></tr>
+ <tr><td>7</td><td>Application</td><td>The user's app</td><td>HTTP, email</td></tr>
+ <tr><td>6</td><td>Presentation</td><td>Format, encryption</td><td>TLS, JPEG</td></tr>
+ <tr><td>5</td><td>Session</td><td>Start / end conversations</td><td>Login session</td></tr>
+ <tr><td>4</td><td>Transport</td><td>Ports, reliable delivery</td><td>TCP, UDP</td></tr>
+ <tr><td>3</td><td>Network</td><td>IP addressing, routing</td><td>Router</td></tr>
+ <tr><td>2</td><td>Data Link</td><td>MAC, frames</td><td>Switch</td></tr>
+ <tr><td>1</td><td>Physical</td><td>Bits on cable / radio</td><td>Cable, Wi-Fi</td></tr></table>
+ <p>The practical Internet uses the 4-layer <b>TCP/IP model</b> (Application, Transport, Internet, Link), but OSI is the common language for troubleshooting: "is it a layer 1 cable problem or a layer 3 IP problem?"</p>
+ <div class="tip">Mnemonic: <b>"All People Seem To Need Data Processing"</b> (7 → 1).</div>`,
+tcp: `<h2>TCP vs UDP (Layer 4)</h2>
+ <h3 style="color:var(--ok)">TCP — registered post</h3><p>First a <b>3-way handshake</b>: SYN → SYN-ACK → ACK. Then data, with an <b>ACK (receipt)</b> for what arrives. Anything lost is resent, and order is guaranteed. Reliable but a little slower.</p>
+ <p>Used for: websites (HTTPS), email, file transfer, databases.</p>
+ <h3 style="color:var(--y)">UDP — handing out leaflets</h3><p>Just send, no setup. No ACK, no resend. Fast, but some packets can be lost.</p>
+ <p>Used for: video calls, live streaming, online games, DNS, VoIP.</p>
+ <h3>Port numbers</h3><p>IP = the building address, <b>port</b> = the flat number (which app). HTTPS 443, HTTP 80, SSH 22, RDP 3389, DNS 53, SMTP 25.</p>`,
+dns: `<h2>DNS — the Internet's phone book</h2><p>People remember names (<b>google.com</b>); computers need numbers (<b>142.250.183.14</b>). DNS turns names into IP addresses.</p>
+ <h3>Steps</h3><div class="kv"><div>1</div><div>Browser asks its DNS resolver (ISP / 8.8.8.8 / office server): "IP of google.com?"</div>
+ <div>2</div><div>The resolver doesn't know → asks a <b>root</b> server</div><div>3</div><div>Root: "ask the .com TLD server"</div>
+ <div>4</div><div>TLD: "ask google's authoritative server"</div><div>5</div><div>Authoritative: "142.250.183.14" ✓</div>
+ <div>6</div><div>The answer returns to the browser and is <b>cached</b> for its TTL</div></div>
+ <h3>Common record types</h3><p><b>A</b> (IPv4), <b>AAAA</b> (IPv6), <b>CNAME</b> (alias), <b>MX</b> (mail server), <b>TXT</b> (SPF / DKIM / verification).</p>
+ <div class="tip">"Website doesn't open by name but opens by IP" = a DNS problem. Check with <b>nslookup google.com</b>.</div>`,
+dhcp: `<h2>DHCP — how a device gets its IP automatically</h2><p>A new laptop joins office Wi-Fi and automatically gets an IP, gateway and DNS — the DHCP server (often the router / firewall) does this in 4 steps, remember <b>D-O-R-A</b>:</p>
+ <div class="kv"><div>D — Discover</div><div>Laptop broadcasts: "Is there a DHCP server?"</div>
+ <div>O — Offer</div><div>Server: "You can have 192.168.1.57"</div><div>R — Request</div><div>Laptop: "Yes, I'll take that one"</div>
+ <div>A — Acknowledge</div><div>Server: "Confirmed, for 24 hours (lease)"</div></div>
+ <p>Servers and printers usually get a <b>reservation</b> (always the same IP) so people can find them.</p>
+ <div class="tip">An IP of <b>169.254.x.x</b> means DHCP failed. Check the cable / Wi-Fi / DHCP server. Command: <b>ipconfig /renew</b></div>`,
+nat: `<h2>Default Gateway and NAT</h2>
+ <p>The <b>default gateway</b> is the network's door (the router / firewall). Anything destined outside the local network is handed to the gateway.</p>
+ <p><b>NAT</b> (Network Address Translation): the private IPs of 100 office PCs (192.168.x.x) can't be used on the Internet. The router hides them all behind <b>one public IP</b> and keeps a table of which reply belongs to which PC.</p>
+ <table><tr><th>Inside</th><th>Outside (public)</th></tr><tr><td>192.168.1.25 : 51000</td><td>49.36.12.8 : 40001</td></tr><tr><td>192.168.1.40 : 51200</td><td>49.36.12.8 : 40002</td></tr></table>
+ <div class="tip">Because of NAT, outsiders can't reach an inside PC directly — a security benefit too. To publish an inside server you need <b>port forwarding</b> (see the Firewall tab).</div>`
+};
+CFG.topics.forEach(t => t.en = EN[t.id]);
+Lesson(CFG);
+</script>
+</body>
+</html>

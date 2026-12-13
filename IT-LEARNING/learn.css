@@ -1,0 +1,42 @@
+:root{--brand:#FF2233;--brand-wash:rgba(255,34,51,.10);--brand-line:rgba(255,34,51,.28);--bg:#0A0A0C;--surface:#141417;--surface-2:#1B1B20;
+  --ink:#F4F4F7;--ink-mid:#B4B4BE;--ink-soft:#83838F;--line:rgba(255,255,255,.08);--ok:#2ECC71;--y:#FFC93C;--b:#3BA7FF;--e:#FF4757;--p:#B48CFF}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:16px 18px 50px}
+h1{font-size:clamp(20px,2.6vw,26px);margin:0 0 4px}h1 span{color:var(--brand)}
+.sub{color:var(--ink-mid);margin:0 0 14px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;position:sticky;top:6px;z-index:5}
+.tabs button{flex:0 0 auto;background:none;border:0;color:var(--ink-mid);padding:8px 13px;border-radius:9px;cursor:pointer;font:inherit;font-size:13.5px;white-space:nowrap}
+.tabs button:hover{color:var(--ink);background:var(--surface-2)}
+.tabs button[aria-selected=true]{background:var(--brand);color:#fff;font-weight:600}
+.panel{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;margin-top:16px;animation:fade .35s}
+@media(max-width:880px){.panel{grid-template-columns:1fr}}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+canvas{width:100%;display:block;background:#0E0E12;border:1px solid var(--line);border-radius:12px}
+h2{margin:0 0 6px;font-size:20px}h3{margin:14px 0 4px;font-size:15.5px}
+p{margin:6px 0;color:var(--ink-mid)}b,strong{color:var(--ink)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}.kv>div:nth-child(odd){color:var(--ink-soft);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--ink-soft)}
+.tip{border-left:3px solid var(--brand);background:var(--brand-wash);padding:8px 12px;border-radius:0 8px 8px 0;margin-top:12px;font-size:14px}
+.pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:999px;background:var(--brand-wash);color:#FF8A94;border:1px solid var(--brand-line);margin:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:9px;padding:9px 15px;font:inherit;font-weight:600;cursor:pointer}
+.btn.ghost{background:var(--surface-2);color:var(--ink);border:1px solid var(--line)}
+.voice{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:10px 12px;border:1px solid var(--brand-line);border-radius:12px;background:var(--brand-wash)}
+.voice .now{font-size:13px;color:var(--ink-mid)}
+.voice .speaking{color:var(--y)}
+label.ck{display:flex;gap:6px;align-items:center;font-size:13.5px;color:var(--ink-mid);cursor:pointer}
+input[type=checkbox]{accent-color:var(--brand);width:16px;height:16px}
+input[type=range]{accent-color:var(--brand)}
+select,input[type=text]{background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit}
+.lang{display:inline-flex;border:1px solid var(--brand-line);border-radius:10px;overflow:hidden}
+.lang button{background:var(--surface-2);color:var(--ink-mid);border:0;padding:7px 14px;font:inherit;font-size:13px;cursor:pointer}
+.lang button.on{background:var(--brand);color:#fff;font-weight:600}
+.card ul{margin:6px 0;padding-left:20px;color:var(--ink-mid)}.card li{margin:3px 0}
+.ex{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px;color:var(--ink-mid)}
+.ex b{color:var(--y)}
+code{font-family:Consolas,monospace;background:var(--surface-2);padding:1px 6px;border-radius:5px;color:var(--y);font-size:13px}
+.tabs [draggable=true]{cursor:grab}.tabs .dragging{opacity:.4}
+.reorder-reset{margin-left:auto;flex:0 0 auto;background:none;border:1px dashed rgba(255,255,255,.18);color:#83838F;padding:6px 10px;border-radius:9px;font:inherit;font-size:12px;cursor:pointer}
+.reorder-reset:hover{color:#F4F4F7}
