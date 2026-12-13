@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network Simulator — IT Learning | Chamaria Group</title>
+<link rel="stylesheet" href="learn.css">
+<style>
+body{overflow:hidden}
+.app{display:grid;grid-template-columns:150px 1fr 360px;grid-template-rows:auto 1fr 210px;height:100vh}
+.tb{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.tb h1{font-size:17px;margin:0 10px 0 0}
+.tb .btn{padding:7px 12px;font-size:13px}
+.tb .sep{width:1px;height:24px;background:var(--line);margin:0 4px}
+.pal{border-right:1px solid var(--line);padding:8px;overflow:auto;background:var(--surface)}
+.pal h4{margin:4px 0 6px;font-size:12px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.05em}
+.pal button{display:flex;align-items:center;gap:8px;width:100%;background:var(--surface-2);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:7px 8px;margin-bottom:6px;font:inherit;font-size:13px;cursor:pointer;text-align:left}
+.pal button:hover{border-color:var(--brand-line)}
+.pal button span{font-size:18px}
+#stage{position:relative;overflow:hidden;background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.06) 1px,transparent 0) 0 0/22px 22px,#0C0C10}
+svg{width:100%;height:100%;display:block;user-select:none}
+.dev{cursor:move}.dev rect{fill:#17171C;stroke:rgba(255,255,255,.18);stroke-width:1.5}
+.dev.sel rect{stroke:#FF2233;stroke-width:2.5}.dev.pend rect{stroke:#FFC93C;stroke-dasharray:5 3}
+.dev text{fill:#F4F4F7;font:12px system-ui,Segoe UI,sans-serif;text-anchor:middle}
+.dev .ico{font-size:24px}.dev .ip{fill:#83838F;font-size:10.5px}
+.lnk{stroke-width:3;cursor:pointer}.lnk.sel{stroke:#FF2233!important}
+.plab{font:10px system-ui;fill:#B4B4BE;text-anchor:middle;pointer-events:none}
+.side{border-left:1px solid var(--line);overflow:auto;padding:12px;background:var(--surface);grid-row:2/4;grid-column:3}
+.side h2{font-size:17px;margin:0 0 8px}
+.side h3{font-size:13.5px;margin:14px 0 6px;color:var(--ink)}
+.side table{font-size:12.5px}.side td,.side th{padding:4px 4px}
+.side input,.side select{background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit;font-size:12.5px;width:100%}
+.side input[type=checkbox]{width:auto}
+.row{display:grid;grid-template-columns:100px 1fr;gap:6px;align-items:center;margin:5px 0;font-size:13px;color:var(--ink-mid)}
+.mini-btn{background:var(--surface-2);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
+.mini-btn.red{color:#FF8A94}
+.bottom{grid-column:1/3;border-top:1px solid var(--line);display:grid;grid-template-columns:330px 1fr;background:var(--surface)}
+.pingbox{padding:10px 12px;border-right:1px solid var(--line)}
+.pingbox .row{grid-template-columns:70px 1fr}
+#log{overflow:auto;padding:8px 12px;font:12.5px/1.55 Consolas,monospace;color:var(--ink-mid)}
+#log .ok{color:var(--ok)}#log .bad{color:#FF6B78}#log .info{color:var(--b)}#log .dim{color:#6b6b75}#log .head{color:var(--y);font-weight:700}
+.find{border-radius:9px;padding:8px 10px;margin:6px 0;font-size:13px;border:1px solid var(--line);background:var(--surface-2)}
+.find.bad{border-color:rgba(255,71,87,.5)}.find.warn{border-color:rgba(255,201,60,.5)}.find.ok{border-color:rgba(46,204,113,.5)}
+.find .mini-btn{margin-top:6px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50}
+.modal.on{display:flex}
+.modal .card{width:min(720px,94vw);max-height:90vh;overflow:auto}
+.modal input,.modal select{background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:inherit}
+.hint{position:absolute;left:12px;top:10px;font-size:12.5px;color:var(--ink-mid);background:rgba(20,20,23,.85);border:1px solid var(--line);border-radius:9px;padding:6px 10px;pointer-events:none}
+.vtag{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:middle}
+@media(max-width:1000px){body{overflow:auto}.app{display:block;height:auto}
+ .pal{display:flex;flex-wrap:wrap;gap:6px;border-right:0;border-bottom:1px solid var(--line)}.pal h4,.pal p{flex-basis:100%;margin:2px 0}.pal button{width:auto;margin:0}
+ #stage{height:520px}.bottom{display:block}.pingbox{border-right:0;border-bottom:1px solid var(--line)}#log{max-height:260px}.side{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="app">
+ <div class="tb">
+  <h1>🧪 Network Simulator</h1>
+  <button class="btn ghost" id="bSelect">🖱️ Select / Move</button>
+  <button class="btn ghost" id="bCable">🔌 Cable lagao</button>
+  <span class="sep"></span>
+  <select id="bTpl" class="btn ghost" style="padding:7px"><option value="">📂 Templates…</option><option value="flat">Chhota office (1 switch)</option><option value="vlan">Office with VLANs + Firewall</option><option value="two">2 switches + trunk</option><option value="broken">🐞 Galti dhundho (broken)</option></select>
+  <button class="btn ghost" id="bWiz">🧙 Design Wizard</button>
+  <button class="btn" id="bCheck">🩺 Design check</button>
+  <button class="btn ghost" id="bDhcp">⚡ DHCP chalao</button>
+  <span class="sep"></span>
+  <button class="btn ghost" id="bExport">⬇ Export</button>
+  <label class="btn ghost" style="cursor:pointer">⬆ Import<input type="file" id="bImport" accept=".json" hidden></label>
+  <button class="btn ghost" id="bFit">⤢ Fit</button>
+  <button class="btn ghost" id="bClear">🗑 Clear</button>
+ </div>
+ <div class="pal" id="pal"><h4>Devices</h4></div>
+ <div id="stage"><svg id="svg"><g id="gL"></g><g id="gP"></g><g id="gD"></g><g id="gA"></g></svg><div class="hint" id="hint"></div></div>
+ <div class="side" id="side"></div>
+ <div class="bottom">
+  <div class="pingbox">
+   <h3 style="margin:0 0 6px">📡 Communication trial (Ping)</h3>
+   <div class="row"><span>Source</span><select id="pSrc"></select></div>
+   <div class="row"><span>Dest IP</span><input id="pDst" list="pDstList" placeholder="192.168.10.1 / 8.8.8.8"><datalist id="pDstList"></datalist></div>
+   <div class="row"><span>Speed</span><input type="range" id="pSpd" min="0.3" max="3" step="0.1" value="1"></div>
+   <div style="display:flex;gap:6px;margin-top:6px"><button class="btn" id="pGo">▶ Ping</button><button class="btn ghost" id="pAll">Sab se test</button></div>
+  </div>
+  <div id="log"><div class="dim">Yahan har step ka explanation aayega — ARP, switch, VLAN tag, routing, NAT, firewall.</div></div>
+ </div>
+</div>
+
+<div class="modal" id="wiz"><div class="card">
+ <h2>🧙 Network Design Wizard</h2>
+ <p>Departments aur users batao — wizard VLAN plan, IP plan aur poora topology bana dega.</p>
+ <table id="wRows"><tr><th>Department</th><th>Users</th><th>Wi-Fi?</th><th></th></tr></table>
+ <button class="mini-btn" id="wAdd">+ Department</button>
+ <h3>Options</h3>
+ <label class="ck"><input type="checkbox" id="wFw" checked> Firewall (router ki jagah) — inter-VLAN rules ke saath</label>
+ <label class="ck"><input type="checkbox" id="wGuest" checked> Guest Wi-Fi (sirf Internet, LAN block)</label>
+ <label class="ck"><input type="checkbox" id="wSrv" checked> Server VLAN (file / ERP server)</label>
+ <label class="ck">Base network <select id="wBase"><option value="192.168">192.168.x.0/24</option><option value="10.10">10.10.x.0/24</option><option value="172.16">172.16.x.0/24</option></select></label>
+ <div id="wPlan" style="margin-top:10px"></div>
+ <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="wBuild">✔ Design banao</button><button class="btn ghost" id="wClose">Band karo</button></div>
+</div></div>
+
+<script src="sim-engine.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const SVGNS = "http://www.w3.org/2000/svg";
+let D = load() || { devices: [], links: [] }, sel = null, mode = "select", pend = null, anim = null;
+const vcol = v => v == 1 ? "#83838F" : `hsl(${(v * 67) % 360},75%,60%)`;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function save() { localStorage.setItem("netsim-design", JSON.stringify(D)); }
+function load() { try { return JSON.parse(localStorage.getItem("netsim-design")); } catch { return null; } }
+
+/* ---------- palette ---------- */
+Object.entries(TYPES).forEach(([k, t]) => { const b = document.createElement("button"); b.innerHTML = `<span>${t.icon}</span>${t.label}`; b.onclick = () => addDev(k); $("#pal").appendChild(b); });
+$("#pal").insertAdjacentHTML("beforeend", `<p style="font-size:11.5px;color:var(--ink-soft);margin-top:10px">Device par click = add. Phir drag karke jagah do. 🔌 Cable mode mein do devices par click = cable.</p>`);
+function addDev(type) { const r = $("#svg").getBoundingClientRect(); const d = newDevice(type, 80 + Math.random() * (r.width - 200), 60 + Math.random() * (r.height - 160), D);
+  if (TYPES[type].host) { d.dhcp = true; } D.devices.push(d); sel = { dev: d.id }; refresh(); }
+
+/* ---------- render ---------- */
+function el(tag, attrs, parent, text) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; parent && parent.appendChild(e); return e; }
+function render() {
+  const gL = $("#gL"), gD = $("#gD"), gP = $("#gP"); gL.innerHTML = gD.innerHTML = gP.innerHTML = "";
+  D.links.forEach(l => { const A = devById(D, l.a[0]), B = devById(D, l.b[0]); if (!A || !B) return; const pa = A.ports[l.a[1]], pb = B.ports[l.b[1]];
+    const trunk = pa.mode === "trunk" || pb.mode === "trunk" || (pa.subs || []).length || (pb.subs || []).length;
+    const v = TYPES[A.type].l2 && pa.mode === "access" ? pa.vlan : TYPES[B.type].l2 && pb.mode === "access" ? pb.vlan : 1;
+    const wifi = A.type === "laptop" || B.type === "laptop";
+    const ln = el("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "lnk" + (sel && sel.link === l.id ? " sel" : ""), stroke: trunk ? "#FFC93C" : vcol(v), "stroke-dasharray": wifi ? "6 5" : "", "stroke-width": trunk ? 4.5 : 3 }, gL);
+    ln.onclick = e => { e.stopPropagation(); sel = { link: l.id }; refresh(); };
+    const lab = (X, p, Y) => { const dx = Y.x - X.x, dy = Y.y - X.y, L = Math.hypot(dx, dy) || 1; const x = X.x + dx / L * 52, y = X.y + dy / L * 40;
+      const t = p.n + (TYPES[X.type].l2 ? (p.mode === "trunk" ? " T" : ` v${p.vlan}`) : "");
+      el("rect", { x: x - t.length * 3 - 4, y: y - 8, width: t.length * 6 + 8, height: 15, rx: 4, fill: "#0C0C10", opacity: .85 }, gP); el("text", { x, y: y + 3, class: "plab" }, gP, t); };
+    lab(A, pa, B); lab(B, pb, A); });
+  D.devices.forEach(d => { const T = TYPES[d.type]; const g = el("g", { class: "dev" + (sel && sel.dev === d.id ? " sel" : "") + (pend && pend.dev === d.id ? " pend" : ""), transform: `translate(${d.x},${d.y})` }, gD);
+    el("rect", { x: -40, y: -28, width: 80, height: 50, rx: 10 }, g); el("text", { y: 2, class: "ico" }, g, T.icon); el("text", { y: 17, style: "font-size:11px" }, g, d.name);
+    const ip = T.host ? (ifaces(d)[0]?.ip || (d.dhcp ? "DHCP…" : "no IP")) : T.l3 ? ifaces(d).slice(0, 2).map(f => f.ip).join(", ") : T.cloud ? "203.0.113.1" : (() => { const vs = [...new Set(d.ports.filter((p, i) => p.mode === "access" && linkAt(D, d.id, i)).map(p => p.vlan))]; return vs.length ? "VLAN " + vs.join(",") : ""; })();
+    el("text", { y: 38, class: "ip" }, g, ip);
+    g.onmousedown = e => devDown(e, d); });
+  $("#hint").textContent = mode === "cable" ? (pend ? `🔌 ${devById(D, pend.dev).name} (${devById(D, pend.dev).ports[pend.pi].n}) se — ab doosra device chuno` : "🔌 Cable mode: pehla device chuno") : "Device click = settings · drag = move · Delete key = hatao";
+}
+function fitView() { const r = $("#svg").getBoundingClientRect(); if (!D.devices.length || r.width < 50) return;
+  const xs = D.devices.map(d => d.x), ys = D.devices.map(d => d.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const sx = Math.min(1.3, (r.width - 120) / Math.max(1, x1 - x0)), sy = Math.min(1.3, (r.height - 140) / Math.max(1, y1 - y0)), k = Math.min(sx, sy);
+  D.devices.forEach(d => { d.x = Math.round(60 + (d.x - x0) * k + (r.width - 120 - (x1 - x0) * k) / 2); d.y = Math.round(72 + (d.y - y0) * k); }); }
+function refresh() { save(); render(); renderSide(); fillPing(); }
+
+/* ---------- interaction ---------- */
+let dragging = null;
+function svgPt(e) { const r = $("#svg").getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+function devDown(e, d) { e.stopPropagation();
+  if (mode === "cable") { const pi = freePort(D, d, (p) => true); if (pi < 0) { alert(`${d.name} ke saare ports bhare hain.`); return; }
+    if (!pend) { pend = { dev: d.id, pi }; render(); return; }
+    if (pend.dev === d.id) { pend = null; render(); return; }
+    D.links.push({ id: "l" + Date.now(), a: [pend.dev, pend.pi], b: [d.id, pi] }); pend = null; sel = { dev: d.id }; refresh(); return; }
+  sel = { dev: d.id }; const p = svgPt(e); dragging = { d, ox: p.x - d.x, oy: p.y - d.y }; refresh(); }
+window.addEventListener("mousemove", e => { if (!dragging) return; const p = svgPt(e); dragging.d.x = Math.round(p.x - dragging.ox); dragging.d.y = Math.round(p.y - dragging.oy); render(); });
+window.addEventListener("mouseup", () => { if (dragging) { dragging = null; save(); } });
+$("#svg").addEventListener("mousedown", () => { sel = null; pend = null; refresh(); });
+window.addEventListener("keydown", e => { if (e.key === "Delete" && sel && !/INPUT|SELECT/.test(document.activeElement.tagName)) delSel(); if (e.key === "Escape") { pend = null; render(); } });
+function setMode(m) { mode = m; pend = null; $("#bSelect").classList.toggle("ghost", m !== "select"); $("#bCable").classList.toggle("ghost", m !== "cable"); render(); }
+$("#bSelect").onclick = () => setMode("select"); $("#bCable").onclick = () => setMode("cable"); setMode("select");
+function delSel() { if (!sel) return; if (sel.dev) { D.links = D.links.filter(l => l.a[0] !== sel.dev && l.b[0] !== sel.dev); D.devices = D.devices.filter(d => d.id !== sel.dev); } else if (sel.link) D.links = D.links.filter(l => l.id !== sel.link); sel = null; refresh(); }
+
+/* ---------- side panel ---------- */
+function bind(root) { root.querySelectorAll("[data-k]").forEach(inp => { const ev = inp.type === "checkbox" || inp.tagName === "SELECT" ? "change" : "change";
+  inp.addEventListener(ev, () => { const path = inp.dataset.k.split("."); let o = window.__selObj; for (let i = 0; i < path.length - 1; i++) o = o[path[i]];
+    let v = inp.type === "checkbox" ? inp.checked : inp.value; if (inp.dataset.num) v = +v; o[path.at(-1)] = v; if (inp.dataset.re) renderSide(); save(); render(); fillPing(); }); }); }
+function renderSide() {
+  const S = $("#side");
+  if (!sel) { S.innerHTML = helperHTML(); bindHelper(); return; }
+  if (sel.link) { const l = D.links.find(x => x.id === sel.link); if (!l) { sel = null; return renderSide(); } const A = devById(D, l.a[0]), B = devById(D, l.b[0]);
+    S.innerHTML = `<h2>🔌 Cable</h2><p>${esc(A.name)} <b>${A.ports[l.a[1]].n}</b> ↔ ${esc(B.name)} <b>${B.ports[l.b[1]].n}</b></p>
+     <h3>Port badlo</h3><div class="row"><span>${esc(A.name)}</span><select id="lpa">${A.ports.map((p, i) => `<option value="${i}" ${i === l.a[1] ? "selected" : ""} ${linkAt(D, A.id, i) && i !== l.a[1] ? "disabled" : ""}>${p.n}</option>`).join("")}</select></div>
+     <div class="row"><span>${esc(B.name)}</span><select id="lpb">${B.ports.map((p, i) => `<option value="${i}" ${i === l.b[1] ? "selected" : ""} ${linkAt(D, B.id, i) && i !== l.b[1] ? "disabled" : ""}>${p.n}</option>`).join("")}</select></div>
+     <button class="mini-btn red" id="del">🗑 Cable hatao</button>`;
+    $("#lpa").onchange = e => { l.a[1] = +e.target.value; refresh(); }; $("#lpb").onchange = e => { l.b[1] = +e.target.value; refresh(); }; $("#del").onclick = delSel; return; }
+  const d = devById(D, sel.dev); if (!d) { sel = null; return renderSide(); } const T = TYPES[d.type]; window.__selObj = d;
+  let h = `<h2>${T.icon} ${esc(d.name)}</h2><div class="row"><span>Naam</span><input data-k="name" value="${esc(d.name)}"></div>`;
+  if (T.host) {
+    h += `<div class="row"><span>IP mode</span><select data-k="dhcp" id="hm"><option value="">Static</option><option value="1" ${d.dhcp ? "selected" : ""}>DHCP (auto)</option></select></div>
+     <div class="row"><span>IP address</span><input data-k="ports.0.ip" value="${esc(d.ports[0].ip)}" ${d.dhcp ? "disabled" : ""} placeholder="192.168.1.10"></div>
+     <div class="row"><span>Prefix (/)</span><input data-k="ports.0.prefix" data-num="1" type="number" min="8" max="30" value="${d.ports[0].prefix}" ${d.dhcp ? "disabled" : ""}></div>
+     <div class="row"><span>Gateway</span><input data-k="gw" value="${esc(d.gw)}" ${d.dhcp ? "disabled" : ""} placeholder="192.168.1.1"></div>
+     <p style="font-size:12px">Prefix 24 = mask 255.255.255.0. DHCP mode mein "⚡ DHCP chalao" dabao.</p>
+     <button class="mini-btn" id="pingFrom">📡 Yahan se ping</button>`;
+  }
+  if (T.l2) {
+    h += `<h3>VLAN database</h3><table>${d.vlans.map((v, i) => `<tr><td><span class="vtag" style="background:${vcol(v.id)}"></span>${v.id}</td><td><input data-k="vlans.${i}.name" value="${esc(v.name)}"></td><td>${v.id !== 1 ? `<button class="mini-btn red" data-dv="${i}">✕</button>` : ""}</td></tr>`).join("")}</table>
+     <div style="display:flex;gap:4px;margin-top:4px"><input id="nv" type="number" placeholder="VLAN id (2-4094)"><input id="nvn" placeholder="naam"><button class="mini-btn" id="addv">+ Add</button></div>
+     <h3>Ports</h3><table><tr><th>Port</th><th>Juda hai</th><th>Mode</th><th>VLAN / Allowed</th></tr>${d.ports.map((p, i) => { const pe = peerOf(D, d.id, i); const pd = pe && devById(D, pe[0]);
+       return `<tr><td>${p.n}</td><td style="color:var(--ink-soft)">${pd ? esc(pd.name) : "—"}</td><td><select data-k="ports.${i}.mode" data-re="1"><option ${p.mode === "access" ? "selected" : ""}>access</option><option ${p.mode === "trunk" ? "selected" : ""}>trunk</option></select></td>
+       <td>${p.mode === "access" ? `<select data-k="ports.${i}.vlan" data-num="1">${d.vlans.map(v => `<option value="${v.id}" ${+p.vlan === v.id ? "selected" : ""}>${v.id} ${esc(v.name)}</option>`).join("")}</select>` : `<input data-k="ports.${i}.allowed" value="${esc(p.allowed)}" title="all ya 10,20,30-40">`}</td></tr>`; }).join("")}</table>
+     <p style="font-size:12px"><b>Access</b> = ek VLAN, untagged (PC / printer ke liye). <b>Trunk</b> = kai VLAN, 802.1Q tag ke saath (switch↔switch, switch↔router/firewall). Native VLAN 1 untagged.</p>`;
+  }
+  if (T.l3) {
+    h += `<h3>Interfaces</h3><table><tr><th>Port</th><th>IP</th><th>/</th><th>DHCP</th><th>NAT</th></tr>${d.ports.map((p, i) => `<tr><td>${p.n}</td><td><input data-k="ports.${i}.ip" value="${esc(p.ip)}" placeholder="—"></td><td style="width:46px"><input data-k="ports.${i}.prefix" data-num="1" type="number" value="${p.prefix}"></td><td><input type="checkbox" data-k="ports.${i}.dhcpServer" ${p.dhcpServer ? "checked" : ""} title="DHCP server"></td><td><input type="checkbox" data-k="ports.${i}.nat" ${p.nat ? "checked" : ""} title="NAT outside (Internet wala port)"></td></tr>
+      ${(p.subs || []).map((s, j) => `<tr><td style="padding-left:14px;color:var(--y)">${p.n}.${s.vlan}</td><td><input data-k="ports.${i}.subs.${j}.ip" value="${esc(s.ip)}"></td><td><input data-k="ports.${i}.subs.${j}.prefix" data-num="1" type="number" value="${s.prefix}"></td><td><input type="checkbox" data-k="ports.${i}.subs.${j}.dhcpServer" ${s.dhcpServer ? "checked" : ""}></td><td><button class="mini-btn red" data-ds="${i}.${j}">✕</button></td></tr>`).join("")}`).join("")}</table>
+     <div style="display:flex;gap:4px;margin-top:4px"><select id="sp">${d.ports.map((p, i) => `<option value="${i}">${p.n}</option>`).join("")}</select><input id="sv" type="number" placeholder="VLAN"><input id="sip" placeholder="192.168.10.1"><button class="mini-btn" id="adds">+ Sub-if</button></div>
+     <p style="font-size:12px">Sub-interface (jaise Gi0/1.10) = <b>router-on-a-stick</b>: ek hi trunk cable par har VLAN ka alag gateway.</p>
+     <h3>Static routes</h3><table><tr><th>Network</th><th>/</th><th>Next-hop</th><th></th></tr>${d.routes.map((r, i) => `<tr><td><input data-k="routes.${i}.net" value="${r.net}"></td><td style="width:46px"><input data-k="routes.${i}.prefix" data-num="1" type="number" value="${r.prefix}"></td><td><input data-k="routes.${i}.via" value="${r.via}"></td><td><button class="mini-btn red" data-dr="${i}">✕</button></td></tr>`).join("")}</table>
+     <button class="mini-btn" id="addr">+ Route</button> <button class="mini-btn" id="addDef">+ Default route → Internet</button>`;
+    if (T.fw) h += `<h3>Firewall rules (upar se neeche)</h3><table><tr><th>Action</th><th>Source</th><th>Dest</th><th></th></tr>${d.rules.map((r, i) => `<tr><td><select data-k="rules.${i}.action"><option ${r.action === "allow" ? "selected" : ""}>allow</option><option ${r.action === "deny" ? "selected" : ""}>deny</option></select></td><td><input data-k="rules.${i}.src" value="${esc(r.src)}"></td><td><input data-k="rules.${i}.dst" value="${esc(r.dst)}"></td><td><button class="mini-btn red" data-dfr="${i}">✕</button></td></tr>`).join("")}</table>
+      <button class="mini-btn" id="addfr">+ Rule</button> <div class="row"><span>Default</span><select data-k="fwDefault"><option ${d.fwDefault === "allow" ? "selected" : ""}>allow</option><option ${d.fwDefault === "deny" ? "selected" : ""}>deny</option></select></div>
+      <p style="font-size:12px">Source / Dest: <code>any</code> ya CIDR jaise <code>192.168.30.0/24</code>.</p>`;
+  }
+  if (T.cloud) h += `<p>ISP ka gateway: <b>203.0.113.1/24</b>. Router/Firewall ka WAN port isi subnet mein rakho (jaise 203.0.113.2/24), NAT on karo, aur default route 0.0.0.0/0 → 203.0.113.1.</p><p>Internet par ye hosts ping kar sakte ho: ${Object.entries(CLOUD_HOSTS).map(([k, v]) => `<code>${k}</code> ${v}`).join(", ")}</p>`;
+  h += `<p style="margin-top:14px"><button class="mini-btn red" id="del">🗑 Device hatao</button> <button class="mini-btn" id="back">← Helper</button></p>`;
+  S.innerHTML = h; bind(S);
+  const on = (id, fn) => { const x = S.querySelector(id); if (x) x.onclick = fn; };
+  if (T.host) { S.querySelector("#hm").onchange = e => { d.dhcp = !!e.target.value; if (d.dhcp) runDHCP(D); refresh(); }; on("#pingFrom", () => { $("#pSrc").value = d.id; $("#pDst").focus(); }); }
+  on("#addv", () => { const id = +$("#nv").value; if (!(id >= 2 && id <= 4094) || d.vlans.some(v => v.id === id)) return alert("VLAN id 2–4094 aur unique hona chahiye"); d.vlans.push({ id, name: $("#nvn").value || "VLAN" + id }); refresh(); });
+  S.querySelectorAll("[data-dv]").forEach(b => b.onclick = () => { d.vlans.splice(+b.dataset.dv, 1); refresh(); });
+  on("#adds", () => { const v = +$("#sv").value, ip = $("#sip").value.trim(); if (!(v >= 2 && v <= 4094) || !validIP(ip)) return alert("VLAN 2–4094 aur sahi IP do"); d.ports[+$("#sp").value].subs.push({ vlan: v, ip, prefix: 24, dhcpServer: true }); refresh(); });
+  S.querySelectorAll("[data-ds]").forEach(b => b.onclick = () => { const [i, j] = b.dataset.ds.split(".").map(Number); d.ports[i].subs.splice(j, 1); refresh(); });
+  on("#addr", () => { d.routes.push({ net: "10.0.0.0", prefix: 8, via: "" }); refresh(); }); on("#addDef", () => { d.routes.push({ net: "0.0.0.0", prefix: 0, via: "203.0.113.1" }); refresh(); });
+  S.querySelectorAll("[data-dr]").forEach(b => b.onclick = () => { d.routes.splice(+b.dataset.dr, 1); refresh(); });
+  on("#addfr", () => { d.rules.push({ action: "deny", src: "any", dst: "any" }); refresh(); }); S.querySelectorAll("[data-dfr]").forEach(b => b.onclick = () => { d.rules.splice(+b.dataset.dfr, 1); refresh(); });
+  on("#del", delSel); on("#back", () => { sel = null; refresh(); });
+}
+
+/* ---------- helper ---------- */
+let findings = null;
+function helperHTML() {
+  return `<h2>🩺 Design Helper</h2><p>Network banao, phir <b>Design check</b> dabao — helper galtiyaan dhundh kar <b>Fix</b> button dega.</p>
+  <div id="finds">${(findings || []).map((f, i) => `<div class="find ${f.sev}">${{ bad: "❌", warn: "⚠️", info: "💡", ok: "✅" }[f.sev]} ${esc(f.t)}${f.fix ? `<br><button class="mini-btn" data-fix="${i}">🔧 ${esc(f.label || "Fix")}</button>` : ""}</div>`).join("") || ""}</div>
+  <h3>Kaise shuru karein</h3><ol style="font-size:13px;color:var(--ink-mid);padding-left:18px">
+  <li>Left se devices add karo (PC, Switch, Router / Firewall, Internet)</li><li>🔌 Cable mode mein do devices par click karo</li>
+  <li>Switch par click → VLAN banao, ports access/trunk karo</li><li>Router/Firewall par IP / sub-interface / DHCP / NAT do</li>
+  <li>⚡ DHCP chalao, phir neeche 📡 Ping karke dekho</li></ol>
+  <h3>Rang ka matlab</h3><p style="font-size:13px"><span class="vtag" style="background:#FFC93C"></span> mota peela = trunk · rangeen = VLAN access · dashed = Wi-Fi</p>
+  <h3>Seekhne ke liye</h3><p style="font-size:13px">Templates → <b>🐞 Galti dhundho</b> load karo. Usme 4 galtiyaan hain — ping se dhundho, phir Design check se milao.</p>`;
+}
+function bindHelper() { document.querySelectorAll("[data-fix]").forEach(b => b.onclick = () => { findings[+b.dataset.fix].fix(); findings = checkDesign(D); refresh(); }); }
+$("#bCheck").onclick = () => { findings = checkDesign(D); sel = null; refresh(); };
+$("#bDhcp").onclick = () => { const m = runDHCP(D); logClear(); logLine("⚡ DHCP (Discover → Offer → Request → Ack)", "head"); m.forEach(x => logLine(x.t, x.c)); if (!m.length) logLine("Kisi device par DHCP mode on nahi hai.", "dim"); refresh(); };
+
+/* ---------- ping ---------- */
+function fillPing() { const hosts = D.devices.filter(d => TYPES[d.type].host || TYPES[d.type].l3); const cur = $("#pSrc").value;
+  $("#pSrc").innerHTML = hosts.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join(""); if (hosts.some(h => h.id === cur)) $("#pSrc").value = cur;
+  $("#pDstList").innerHTML = D.devices.flatMap(d => ifaces(d).map(f => `<option value="${f.ip}">${esc(d.name)} ${f.name}</option>`)).join("") + Object.entries(CLOUD_HOSTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""); }
+function logClear() { $("#log").innerHTML = ""; }
+function logLine(t, c) { const div = document.createElement("div"); div.className = c || ""; div.textContent = t; $("#log").appendChild(div); $("#log").scrollTop = 1e9; }
+async function playEvents(ev) {
+  const token = anim = {}; const gA = $("#gA");
+  for (const e of ev) { if (anim !== token) return;
+    if (e.log) { logLine(e.log, e.c); await sleep(120); continue; }
+    const A = devById(D, e.hop.a), B = devById(D, e.hop.b); const dur = 650 / +$("#pSpd").value; const t0 = performance.now();
+    const c = el("circle", { r: 8, fill: e.color, stroke: "#000", "stroke-width": 1.5 }, gA); const tx = e.label ? el("text", { class: "plab", fill: e.color, style: `fill:${e.color};font-weight:700` }, gA, e.label) : null;
+    await new Promise(res => { const step = now => { if (anim !== token) return res(); const q = Math.min(1, (now - t0) / dur); const x = A.x + (B.x - A.x) * q, y = A.y + (B.y - A.y) * q;
+      c.setAttribute("cx", x); c.setAttribute("cy", y); if (tx) { tx.setAttribute("x", x); tx.setAttribute("y", y - 13); } q < 1 ? requestAnimationFrame(step) : res(); }; requestAnimationFrame(step); });
+    c.remove(); tx && tx.remove(); }
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms / +$("#pSpd").value));
+$("#pGo").onclick = () => { const s = devById(D, $("#pSrc").value), dst = $("#pDst").value.trim(); if (!s) return alert("Pehle source device chuno"); if (!validIP(dst)) return alert("Sahi destination IP likho");
+  logClear(); playEvents(ping(D, s, dst).ev); };
+$("#pAll").onclick = async () => { const s = devById(D, $("#pSrc").value); if (!s) return; logClear(); anim = {}; const tok = anim;
+  const targets = D.devices.filter(d => d !== s).flatMap(d => ifaces(d).slice(0, 1).map(f => [d, f.ip])).concat(D.devices.some(d => d.type === "cloud") ? [[{ name: "Google DNS" }, "8.8.8.8"]] : []);
+  logLine(`▶ ${s.name} se sabko ping (summary)`, "head"); for (const [d, ip] of targets) { const r = ping(D, s, ip); const why = r.ok ? "" : (r.ev.filter(x => x.c === "bad")[0] || {}).log || ""; logLine(`${r.ok ? "✅" : "❌"} ${d.name} ${ip} ${r.ok ? "" : "— " + why.replace(/^✗ /, "")}`, r.ok ? "ok" : "bad"); } };
+
+/* ---------- templates ---------- */
+function mk(type, name, x, y, f) { const d = newDevice(type, x, y, D); d.name = name; if (TYPES[type].host) d.dhcp = true; f && f(d); D.devices.push(d); return d; }
+function cab(A, ai, B, bi) { D.links.push({ id: "l" + Math.random().toString(36).slice(2), a: [A.id, ai], b: [B.id, bi] }); }
+function tplFlat() { D = { devices: [], links: [] };
+  const net = mk("cloud", "Internet", 620, 70), r = mk("router", "Router", 420, 70, d => { d.ports[0].ip = "203.0.113.2"; d.ports[0].nat = true; d.ports[1].ip = "192.168.1.1"; d.ports[1].dhcpServer = true; d.routes.push({ net: "0.0.0.0", prefix: 0, via: "203.0.113.1" }); });
+  const sw = mk("switch", "Switch", 420, 230); cab(r, 0, net, 0); cab(r, 1, sw, 0);
+  [["PC-1", 200, 360], ["PC-2", 340, 380], ["Printer", 500, 380], ["Server", 640, 360]].forEach(([n, x, y], i) => { const h = mk(n === "Printer" ? "printer" : n === "Server" ? "server" : "pc", n, x, y); cab(h, 0, sw, i + 1); });
+  runDHCP(D); }
+function tplVlan(plan) { D = { devices: [], links: [] }; plan = plan || defaultPlan();
+  const base = plan.base, useFw = plan.fw; const net = mk("cloud", "Internet", 120, 70);
+  const gw = mk(useFw ? "firewall" : "router", useFw ? "Firewall" : "Router", 380, 70, d => { d.ports[0].ip = "203.0.113.2"; d.ports[0].nat = true; d.routes.push({ net: "0.0.0.0", prefix: 0, via: "203.0.113.1" }); });
+  const core = mk("switch", "Core-Switch", 380, 230); cab(gw, 0, net, 0); cab(gw, 1, core, 0); core.ports[0].mode = "trunk";
+  const vl = plan.rows; vl.forEach(v => { gw.ports[1].subs.push({ vlan: v.id, ip: `${base}.${v.id}.1`, prefix: 24, dhcpServer: true }); core.vlans.push({ id: v.id, name: v.name }); });
+  let port = 1, accSw = null, apPort = null;
+  const needAp = vl.some(v => v.wifi);
+  vl.forEach((v, i) => { const x = 90 + i * (620 / Math.max(1, vl.length - 1 || 1)), y = 420;
+    if (v.wifi) { if (!apPort) { const ap = mk("ap", "Wi-Fi-AP", 650, 260); ap.vlans = core.vlans.map(x => ({ ...x })); cab(ap, 0, core, port); core.ports[port].mode = "trunk"; ap.ports[0].mode = "trunk"; port++; apPort = { ap, n: 1 }; }
+      const lp = mk("laptop", v.name + "-WiFi", 700, 360 + apPort.n * 50); apPort.ap.ports[apPort.n].vlan = v.id; cab(lp, 0, apPort.ap, apPort.n); apPort.n++; return; }
+    const kind = v.name.toLowerCase().includes("server") ? "server" : "pc"; const h = mk(kind, v.name + "-1", Math.min(600, 70 + i * 110), y - (i % 2) * 40);
+    if (port < 8) { core.ports[port].vlan = v.id; cab(h, 0, core, port); port++; } });
+  if (useFw) { const lanNets = vl.filter(v => !v.guest).map(v => `${base}.${v.id}.0/24`); const g = vl.find(v => v.guest);
+    if (g) { lanNets.forEach(n => gw.rules.push({ action: "deny", src: `${base}.${g.id}.0/24`, dst: n })); }
+    gw.rules.push({ action: "allow", src: "any", dst: "any" }); }
+  runDHCP(D); }
+function tplTwo() { D = { devices: [], links: [] };
+  const net = mk("cloud", "Internet", 650, 60), r = mk("router", "Router", 430, 60, d => { d.ports[0].ip = "203.0.113.2"; d.ports[0].nat = true; d.routes.push({ net: "0.0.0.0", prefix: 0, via: "203.0.113.1" });
+    d.ports[1].subs.push({ vlan: 10, ip: "192.168.10.1", prefix: 24, dhcpServer: true }, { vlan: 20, ip: "192.168.20.1", prefix: 24, dhcpServer: true }); });
+  const s1 = mk("switch", "Floor-1-SW", 250, 220), s2 = mk("switch", "Floor-2-SW", 610, 220);
+  [s1, s2].forEach(s => s.vlans.push({ id: 10, name: "Accounts" }, { id: 20, name: "Sales" }));
+  cab(r, 0, net, 0); cab(r, 1, s1, 0); s1.ports[0].mode = "trunk"; cab(s1, 7, s2, 7); s1.ports[7].mode = s2.ports[7].mode = "trunk";
+  [[s1, 10, "Acc-PC1", 120], [s1, 20, "Sales-PC1", 300], [s2, 10, "Acc-PC2", 520], [s2, 20, "Sales-PC2", 700]].forEach(([s, v, n, x], i) => { const h = mk("pc", n, x, 390); const pi = 1 + (i % 2); s.ports[pi].vlan = v; cab(h, 0, s, pi); });
+  runDHCP(D); }
+function tplBroken() { tplTwo();
+  const s2 = D.devices.find(d => d.name === "Floor-2-SW"); s2.ports[7].mode = "access";                 // 1) trunk mismatch
+  const s1 = D.devices.find(d => d.name === "Floor-1-SW"); s1.ports[2].vlan = 10;                        // 2) Sales PC in wrong VLAN
+  const r = D.devices.find(d => d.name === "Router"); r.routes = [];                                       // 3) no default route
+  D.devices.forEach(d => { if (TYPES[d.type].host) d.dhcp = false; });
+  const p = D.devices.find(d => d.name === "Acc-PC1"); p.gw = "192.168.1.1";                               // 4) wrong gateway
+  logClear(); logLine("🐞 Is network mein 4 galtiyaan hain. Acc-PC1, Sales-PC1, Acc-PC2 se 8.8.8.8 aur ek-doosre ko ping karke dhundho!", "head"); }
+$("#bTpl").onchange = e => { const v = e.target.value; e.target.value = ""; if (!v) return; if (D.devices.length && !confirm("Abhi wala design hat jayega. Template load karein?")) return;
+  ({ flat: tplFlat, vlan: () => tplVlan(), two: tplTwo, broken: tplBroken })[v](); fitView(); sel = null; findings = null; refresh(); };
+$("#bFit").onclick = () => { fitView(); refresh(); };
+$("#bClear").onclick = () => { if (confirm("Poora design saaf karein?")) { D = { devices: [], links: [] }; sel = null; findings = null; refresh(); } };
+$("#bExport").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(D, null, 1)], { type: "application/json" })); a.download = "network-design.json"; a.click(); };
+$("#bImport").onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { const x = JSON.parse(t); if (!x.devices) throw 0; D = x; sel = null; refresh(); } catch { alert("Ye sahi design file nahi hai"); } }); };
+
+/* ---------- wizard ---------- */
+function defaultPlan() { return { base: "192.168", fw: true, rows: [{ id: 10, name: "Accounts", users: 12 }, { id: 20, name: "HR", users: 6 }, { id: 30, name: "Sales", users: 20, wifi: false }, { id: 40, name: "Servers", users: 4 }, { id: 99, name: "Guest", users: 30, wifi: true, guest: true }] }; }
+let WROWS = [{ name: "Accounts", users: 12, wifi: false }, { name: "HR", users: 6, wifi: false }, { name: "Sales", users: 20, wifi: true }];
+function wizPlan() { const base = $("#wBase").value; const rows = WROWS.map((r, i) => ({ id: (i + 1) * 10, name: r.name || "Dept" + (i + 1), users: +r.users || 1, wifi: r.wifi }));
+  if ($("#wSrv").checked) rows.push({ id: 90, name: "Servers", users: 5 }); if ($("#wGuest").checked) rows.push({ id: 99, name: "Guest", users: 30, wifi: true, guest: true });
+  return { base, fw: $("#wFw").checked, rows }; }
+function wizRender() {
+  $("#wRows").innerHTML = `<tr><th>Department</th><th>Users</th><th>Wi-Fi?</th><th></th></tr>` + WROWS.map((r, i) => `<tr><td><input data-w="${i}.name" value="${esc(r.name)}"></td><td><input data-w="${i}.users" type="number" value="${r.users}" style="width:80px"></td><td><input type="checkbox" data-w="${i}.wifi" ${r.wifi ? "checked" : ""}></td><td><button class="mini-btn red" data-wd="${i}">✕</button></td></tr>`).join("");
+  $("#wRows").querySelectorAll("[data-w]").forEach(x => x.onchange = () => { const [i, k] = x.dataset.w.split("."); WROWS[i][k] = x.type === "checkbox" ? x.checked : x.value; wizRender(); });
+  $("#wRows").querySelectorAll("[data-wd]").forEach(b => b.onclick = () => { WROWS.splice(+b.dataset.wd, 1); wizRender(); });
+  const P = wizPlan(), total = P.rows.reduce((a, r) => a + r.users, 0), ports = P.rows.filter(r => !r.wifi).reduce((a, r) => a + r.users, 0);
+  const swCount = Math.ceil((ports + 4) / 24);
+  $("#wPlan").innerHTML = `<h3>📋 Suggested plan</h3><table><tr><th>VLAN</th><th>Naam</th><th>Subnet</th><th>Gateway</th><th>Users</th><th>Note</th></tr>${P.rows.map(r => `<tr><td><span class="vtag" style="background:${vcol(r.id)}"></span>${r.id}</td><td>${esc(r.name)}</td><td>${P.base}.${r.id}.0/24</td><td>${P.base}.${r.id}.1</td><td>${r.users}</td><td style="font-size:12px">${r.guest ? "Sirf Internet — LAN block" : r.wifi ? "Wi-Fi SSID" : r.users > 200 ? "⚠ /23 lo" : "Wired"}</td></tr>`).join("")}</table>
+  <p style="font-size:13px">Total ~${total} users · wired ports ~${ports} → <b>${swCount} × 24-port managed switch</b> (PoE agar AP / IP phone ho) · ${P.rows.some(r => r.wifi) ? Math.max(1, Math.ceil(P.rows.filter(r => r.wifi).reduce((a, r) => a + r.users, 0) / 30)) + " × Wi-Fi AP (≈30 users / AP)" : "Wi-Fi nahi"} · ${P.fw ? "Firewall (UTM)" : "Router"} with router-on-a-stick, har VLAN par DHCP.</p>
+  <p style="font-size:12px;color:var(--ink-soft)">Simulator mein har department ka ek sample device banega (switch 8-port hai), asli users ke hisaab se upar ka switch count use karo.</p>`; }
+$("#bWiz").onclick = () => { $("#wiz").classList.add("on"); wizRender(); };
+$("#wClose").onclick = () => $("#wiz").classList.remove("on");
+$("#wAdd").onclick = () => { WROWS.push({ name: "Dept" + (WROWS.length + 1), users: 5, wifi: false }); wizRender(); };
+["#wFw", "#wGuest", "#wSrv", "#wBase"].forEach(s => $(s).onchange = wizRender);
+$("#wBuild").onclick = () => { if (D.devices.length && !confirm("Abhi wala design hat jayega. Naya design banayein?")) return; tplVlan(wizPlan()); fitView(); $("#wiz").classList.remove("on"); findings = checkDesign(D); sel = null; refresh();
+  logClear(); logLine("🧙 Wizard ne design bana diya. Ab kisi PC se 8.8.8.8 ya doosre VLAN ka gateway ping karke dekho.", "head"); };
+
+if (!D.devices.length) { tplVlan(); fitView(); }
+refresh();
+</script>
+</body>
+</html>
