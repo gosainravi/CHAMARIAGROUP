@@ -43,7 +43,7 @@ canvas{width:100%;display:block}
 <div class="stagebox">
  <canvas id="cv" width="1160" height="540"></canvas>
  <div class="ctl">
-  <span class="seg" id="mode"><button data-m="idea" class="on">💡 Aapka idea (lens)</button><button data-m="better">🔧 Better design (mirrors)</button></span>
+  <span class="seg" id="mode"><button data-m="idea" class="on">💡 Aapka idea (rotating lens)</button><button data-m="better">🔧 Better design (mirrors)</button></span>
   <label>🕒 Samay <input type="range" id="hour" min="5" max="19" step="0.05" value="11"> <b id="hourT"></b></label>
   <label><input type="checkbox" id="auto" checked> Din chalao</label>
   <label><input type="checkbox" id="cloud"> ☁️ Badal</label>
@@ -73,7 +73,7 @@ canvas{width:100%;display:block}
  <h3>Aapka idea — step by step</h3>
  <ol>
   <li><b>Samudra se paani</b> pump karke kinare par ek vishal tank mein bharo.</li>
-  <li>Tank ke upar ek bada <b>lens / prism</b> jo seedhi dhoop (direct beam) ko ek point (focus) par concentrate kare.</li>
+  <li>Tank ke upar ek bada <b>rotating magnifier lens</b> — motor se sun ko follow karta hai (sun-tracking), isliye dhoop kisi bhi angle se aaye, lens hamesha sun ki taraf seedha rehta hai aur saari dhoop <b>tank ke centre (focus)</b> par jama karta hai.</li>
   <li>Focus par paani bahut garam hokar <b>steam</b> banta hai.</li>
   <li>Steam <b>turbine</b> ghumati hai → <b>generator</b> → bijli grid mein.</li>
   <li>Turbine ke baad steam ko <b>condenser</b> mein thanda karo → wo <b>meetha (distilled) paani</b> ban jaata hai — namak steam ke saath nahi jaata.</li>
@@ -86,6 +86,7 @@ canvas{width:100%;display:block}
  <div class="verdict">🟡 <b>Verdict:</b> Idea ka <b>core sahi hai aur real duniya mein use hota hai</b>, lekin jis roop mein socha hai (prism + khule tank mein samudri paani ubalna) usme 5 badi dikkatein hain. Thode badlav ke saath ye ek <b>valid "bijli + paani" project</b> banta hai — khaaskar Kutch / Tamil Nadu coast / islands jaisi jagah jahan dono ki kami ho.</div>
  <table>
   <tr><th>Dikkat</th><th>Kyon</th><th>Solution</th></tr>
+  <tr><td class="ok">✓ Rotating lens = sahi soch</td><td>Sun-tracking se subah-shaam bhi lens seedha sun ki taraf rehta hai, focus tank centre par fixed. Isse output ~30–40% badhta hai (fixed lens ke mukable). Concentrating-PV aur solar furnaces isi tarah dual-axis tracking karte hain.</td><td>2-axis tracker (motor + sun sensor / GPS-time calculation). Lens ko <b>focus ke charon taraf ghoomna</b> hai (animation mein dashed arc), taaki focus hamesha centre par rahe.</td></tr>
   <tr><td class="bad">1. Prism concentrate nahi karta</td><td>Prism roshni ko rangon (rainbow) mein todta hai, ek point par jama nahi karta. Bada glass lens bahut mehnga, bhaari aur toot-ne wala hota hai.</td><td><b>Mirrors</b> (heliostat / parabolic trough) ya Fresnel lens. Saare commercial CSP plants mirror use karte hain — sasta aur bada ban sakta hai.</td></tr>
   <tr><td class="bad">2. Samudri paani seedha ubalna</td><td>Garam surface par namak ki parat (scaling) jam jaati hai, corrosion hota hai; lens/mirror par salt-spray aur dhool.</td><td><b>Closed loop</b>: mirrors ka heat oil / molten salt mein → heat exchanger se saaf paani ka boiler. Samudri paani sirf condenser / desalination wale hisse mein.</td></tr>
   <tr><td class="bad">3. Khule tank ki 100°C steam kamzor</td><td>Atmospheric pressure par 100°C steam se turbine efficiency sirf ~5–8%.</td><td>Pressurised receiver — <b>400–550°C, high-pressure steam</b> → turbine efficiency ~35–40%.</td></tr>
@@ -202,14 +203,27 @@ function draw(st, t) {
   if (saltLayer > 3) { g.fillStyle = "#333"; g.font = "bold 11px system-ui"; g.fillText("namak / brine jama", tx + 70, ty + th - 4); }
   const sunOn = st.S > 30 && !$("#cloud").checked;
   if (mode === "idea") {
-    // big lens over tank
-    const lx = 585, ly = 175;
-    g.fillStyle = "rgba(170,220,255,.35)"; g.strokeStyle = "#cfefff"; g.lineWidth = 2; g.beginPath(); g.ellipse(lx, ly, 150, 16, 0, 0, 7); g.fill(); g.stroke();
-    g.strokeStyle = "#6b7380"; g.lineWidth = 5; g.beginPath(); g.moveTo(lx - 150, ly); g.lineTo(lx - 150, ty); g.moveTo(lx + 150, ly); g.lineTo(lx + 150, ty); g.stroke();
-    label(lx - 140, ly - 28, "Bada lens / Fresnel (prism nahi!)", "#cfefff", "3");
-    if (st.S > 30) { const a = st.S / 950; g.strokeStyle = `rgba(255,220,80,${.25 + .5 * a})`; g.lineWidth = 2;
-      for (let i = -5; i <= 5; i++) { const x0 = lx + i * 27; g.beginPath(); g.moveTo(x0 + (sp.x - lx) * .25, 0 + (sp.y)); g.lineTo(x0, ly); g.lineTo(lx, ty + 40); g.stroke(); }
-      const fg = g.createRadialGradient(lx, ty + 40, 2, lx, ty + 40, 30); fg.addColorStop(0, `rgba(255,255,220,${a})`); fg.addColorStop(1, "rgba(255,150,0,0)"); g.fillStyle = fg; g.beginPath(); g.arc(lx, ty + 40, 30, 0, 7); g.fill(); }
+    // sun-tracking rotating lens: always perpendicular to sun, focus fixed at tank centre
+    const F = { x: 585, y: ty + 55 }; let dx = sp.x - F.x, dy = sp.y - F.y, L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+    if (dy > -0.35) { dy = -0.35; const k = Math.sqrt(1 - dy * dy); dx = Math.sign(dx || 1) * k; }
+    const R = 175, C = { x: F.x + dx * R, y: F.y + dy * R }, px = -dy, py = dx, half = 120;
+    // gimbal arm + motor
+    g.strokeStyle = "#6b7380"; g.lineWidth = 5; g.beginPath(); g.moveTo(F.x - 150, ty); g.lineTo(F.x - 150, ty - 40); g.moveTo(F.x + 150, ty); g.lineTo(F.x + 150, ty - 40); g.stroke();
+    g.strokeStyle = "rgba(150,160,175,.35)"; g.lineWidth = 2; g.setLineDash([5, 5]); g.beginPath(); g.arc(F.x, F.y, R, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = "#9aa3ad"; g.lineWidth = 4; g.beginPath(); g.moveTo(F.x, F.y); g.lineTo(C.x, C.y); g.stroke();
+    g.fillStyle = "#FF2233"; g.beginPath(); g.arc(F.x, F.y - 0, 7, 0, 7); g.fill();
+    const ang = Math.atan2(dy, dx) * 180 / Math.PI;
+    if (st.S > 30) { const a = st.S / 950; g.lineWidth = 2;
+      for (let i = -5; i <= 5; i++) { const qx = C.x + px * i * (half / 5), qy = C.y + py * i * (half / 5);
+        g.strokeStyle = `rgba(255,220,80,${.2 + .45 * a})`; g.beginPath(); g.moveTo(qx + dx * 400, qy + dy * 400); g.lineTo(qx, qy); g.stroke();
+        g.strokeStyle = `rgba(255,170,40,${.35 + .55 * a})`; g.beginPath(); g.moveTo(qx, qy); g.lineTo(F.x, F.y); g.stroke(); }
+      const fg = g.createRadialGradient(F.x, F.y, 2, F.x, F.y, 34); fg.addColorStop(0, `rgba(255,255,230,${a})`); fg.addColorStop(1, "rgba(255,140,0,0)"); g.fillStyle = fg; g.beginPath(); g.arc(F.x, F.y, 34, 0, 7); g.fill(); }
+    // lens (convex / Fresnel) drawn perpendicular to sun direction
+    g.save(); g.translate(C.x, C.y); g.rotate(Math.atan2(py, px)); g.fillStyle = "rgba(170,220,255,.45)"; g.strokeStyle = "#dff4ff"; g.lineWidth = 2;
+    g.beginPath(); g.ellipse(0, 0, half, 15, 0, 0, 7); g.fill(); g.stroke();
+    g.strokeStyle = "rgba(255,255,255,.35)"; for (let k = -4; k <= 4; k++) { g.beginPath(); g.moveTo(k * 26, -11); g.lineTo(k * 26, 11); g.stroke(); } g.restore();
+    label(F.x - 160, Math.min(C.y, F.y - R) - 40, `Rotating magnifier lens — sun ko follow karta (tilt ${(ang + 90).toFixed(0)}°)`, "#cfefff", "3");
+    g.fillStyle = "#fff"; g.font = "bold 11px system-ui"; g.fillText("Focus = tank ka centre", F.x + 14, F.y + 4);
   } else {
     // heliostats + tower
     const twx = 610, twTop = 110;
