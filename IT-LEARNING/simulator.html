@@ -6,8 +6,9 @@
 <title>Network Simulator — IT Learning | Chamaria Group</title>
 <link rel="stylesheet" href="learn.css">
 <style>
-body{overflow:hidden}
-.app{display:grid;grid-template-columns:150px 1fr 360px;grid-template-rows:auto 1fr 210px;height:100vh}
+body{overflow:auto}
+.app{display:grid;grid-template-columns:150px 1fr 360px;grid-template-rows:auto minmax(600px,calc(100vh - 90px)) 210px}
+.app:fullscreen{grid-template-rows:auto 1fr 200px;height:100vh;background:var(--bg,#0C0C10)}
 .tb{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
 .tb h1{font-size:17px;margin:0 10px 0 0}
 .tb .btn{padding:7px 12px;font-size:13px}
@@ -68,6 +69,7 @@ svg{width:100%;height:100%;display:block;user-select:none}
   <button class="btn ghost" id="bExport">⬇ Export</button>
   <label class="btn ghost" style="cursor:pointer">⬆ Import<input type="file" id="bImport" accept=".json" hidden></label>
   <button class="btn ghost" id="bFit">⤢ Fit</button>
+  <button class="btn ghost" id="bFull">⛶ Full screen</button>
   <button class="btn ghost" id="bClear">🗑 Clear</button>
  </div>
  <div class="pal" id="pal"><h4>Devices</h4></div>
@@ -138,7 +140,7 @@ function render() {
 }
 function fitView() { const r = $("#svg").getBoundingClientRect(); if (!D.devices.length || r.width < 50) return;
   const xs = D.devices.map(d => d.x), ys = D.devices.map(d => d.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const sx = Math.min(1.3, (r.width - 120) / Math.max(1, x1 - x0)), sy = Math.min(1.3, (r.height - 140) / Math.max(1, y1 - y0)), k = Math.min(sx, sy);
+  const sx = Math.min(1.3, (r.width - 120) / Math.max(1, x1 - x0)), sy = Math.min(1.3, (r.height - 140) / Math.max(1, y1 - y0)), k = Math.max(0.8, Math.min(sx, sy));
   D.devices.forEach(d => { d.x = Math.round(60 + (d.x - x0) * k + (r.width - 120 - (x1 - x0) * k) / 2); d.y = Math.round(72 + (d.y - y0) * k); }); }
 function refresh() { save(); render(); renderSide(); fillPing(); }
 
@@ -296,6 +298,8 @@ function tplBroken() { tplTwo();
   logClear(); logLine("🐞 Is network mein 4 galtiyaan hain. Acc-PC1, Sales-PC1, Acc-PC2 se 8.8.8.8 aur ek-doosre ko ping karke dhundho!", "head"); }
 $("#bTpl").onchange = e => { const v = e.target.value; e.target.value = ""; if (!v) return; if (D.devices.length && !confirm("Abhi wala design hat jayega. Template load karein?")) return;
   ({ flat: tplFlat, vlan: () => tplVlan(), two: tplTwo, broken: tplBroken })[v](); fitView(); sel = null; findings = null; refresh(); };
+$("#bFull").onclick = () => { const a = document.querySelector(".app"); document.fullscreenElement ? document.exitFullscreen() : a.requestFullscreen(); };
+document.addEventListener("fullscreenchange", () => setTimeout(() => { fitView(); refresh(); }, 150));
 $("#bFit").onclick = () => { fitView(); refresh(); };
 $("#bClear").onclick = () => { if (confirm("Poora design saaf karein?")) { D = { devices: [], links: [] }; sel = null; findings = null; refresh(); } };
 $("#bExport").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(D, null, 1)], { type: "application/json" })); a.download = "network-design.json"; a.click(); };
@@ -323,7 +327,8 @@ $("#wAdd").onclick = () => { WROWS.push({ name: "Dept" + (WROWS.length + 1), use
 $("#wBuild").onclick = () => { if (D.devices.length && !confirm("Abhi wala design hat jayega. Naya design banayein?")) return; tplVlan(wizPlan()); fitView(); $("#wiz").classList.remove("on"); findings = checkDesign(D); sel = null; refresh();
   logClear(); logLine("🧙 Wizard ne design bana diya. Ab kisi PC se 8.8.8.8 ya doosre VLAN ka gateway ping karke dekho.", "head"); };
 
-if (!D.devices.length) { tplVlan(); fitView(); }
+if (!D.devices.length) tplVlan();
+requestAnimationFrame(() => { fitView(); refresh(); });
 refresh();
 </script>
 </body>
