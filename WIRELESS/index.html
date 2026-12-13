@@ -78,6 +78,13 @@ th{color:var(--ink-soft);font-weight:600}
 input[type=text]{background:var(--surface-2);border:1px solid var(--line);color:var(--ink);padding:9px 12px;border-radius:9px;font:inherit;min-width:220px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-mid);margin-top:8px}
 .legend span::before{content:"";display:inline-block;width:12px;height:3px;margin-right:6px;vertical-align:middle;background:var(--c)}
+.jbar{position:sticky;top:62px;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:rgba(20,20,23,.95);backdrop-filter:blur(6px);border:1px solid var(--brand-line);border-radius:12px;padding:8px 12px;margin-bottom:8px}
+.jbar label{font-size:13px;color:var(--ink-mid);display:flex;align-items:center;gap:6px}
+.jbar .sep{width:1px;height:24px;background:var(--line)}
+.spd{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.spd button{background:var(--surface-2);color:var(--ink-mid);border:0;border-right:1px solid var(--line);padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}
+.spd button:last-child{border-right:0}
+.spd button.on{background:var(--brand);color:#fff;font-weight:600}
 footer{margin-top:30px;color:var(--ink-soft);font-size:13px;text-align:center}
 </style>
 </head>
@@ -325,12 +332,17 @@ footer{margin-top:30px;color:var(--ink-soft);font-size:13px;text-align:center}
   <div class="ctrls">
    <input type="text" id="jMsg" value="Hi Ravi" maxlength="16">
    <button class="btn" id="jSend">▶ Send</button>
-   <button class="btn ghost" id="jPause">⏸ Pause</button>
-   <button class="btn ghost" id="jNext">⏭ Agla step</button>
-   <label>🐢 Speed <input type="range" id="jSpd" min="0.1" max="3" step="0.1" value="1" style="width:200px"> 🐇 <b id="jSpdTxt">1.0×</b></label>
    <label>Noise <input type="range" id="jNoise" min="0" max="10" value="2"></label>
   </div>
   <div class="pipe" id="pipe"></div>
+  <div class="jbar">
+   <button class="btn" id="jPause">⏸ Pause</button>
+   <button class="btn ghost" id="jNext">⏭ Agla step</button>
+   <span class="sep"></span>
+   <span style="font-size:13px;color:var(--ink-mid)">Speed:</span>
+   <span class="spd" id="jSpdBtns"><button data-s="0.1">0.1×</button><button data-s="0.25">¼×</button><button data-s="0.5">½×</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="3">3×</button></span>
+   <label>🐢 <input type="range" id="jSpd" min="0.1" max="3" step="0.05" value="1" style="width:160px"> 🐇 <b id="jSpdTxt">1.0×</b></label>
+  </div>
   <canvas id="cvJourney" width="1100" height="300"></canvas>
   <div class="mini detail" id="jDetail" style="margin-top:12px"><p>Send dabao — safar shuru hoga.</p></div>
  </div>
@@ -617,7 +629,10 @@ function startJourney(){
 }
 $("#jSend").onclick=startJourney;
 $("#jPause").onclick=()=>{ J.paused=!J.paused; $("#jPause").textContent=J.paused?"▶ Resume":"⏸ Pause"; };
-$("#jSpd").oninput=e=>$("#jSpdTxt").textContent=(+e.target.value).toFixed(1)+"×";
+function setSpd(v){ $("#jSpd").value=v; $("#jSpdTxt").textContent=(+(+v).toFixed(2))+"×"; document.querySelectorAll("#jSpdBtns button").forEach(b=>b.classList.toggle("on",+b.dataset.s==+v)); }
+$("#jSpd").oninput=e=>setSpd(e.target.value);
+$("#jSpdBtns").onclick=e=>{ const b=e.target.closest("button"); if(b){ $("#jSpd").value=b.dataset.s; $("#jSpdTxt").textContent=b.textContent; document.querySelectorAll("#jSpdBtns button").forEach(x=>x.classList.toggle("on",x===b)); } };
+document.addEventListener("keydown",e=>{ if(active==="journey" && e.code==="Space" && e.target.tagName!=="INPUT"){ e.preventDefault(); $("#jPause").click(); } });
 $("#jNext").onclick=()=>{ if(J.stage<0){ startJourney(); return; } if(J.stage<7){ J.running=true; setStage(J.stage+1); } };
 const DUR=[3,4,5,4.5,6,0,6,99];
 let lastT=0;
