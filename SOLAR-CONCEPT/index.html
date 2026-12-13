@@ -49,8 +49,10 @@ canvas{width:100%;display:block}
   <label><input type="checkbox" id="cloud"> ☁️ Badal</label>
   <label>Speed <input type="range" id="spd" min="0.2" max="4" step="0.1" value="1"></label>
   <button class="btn ghost" id="pause">⏸ Pause</button>
+  <button class="btn ghost" id="rst">🔄 Manual reset</button>
   <button class="btn ghost" id="say">🔊 Hindi mein samjhao</button>
  </div>
+ <div id="evt" style="padding:6px 12px 10px;font:12.5px/1.6 Consolas,monospace;color:var(--ink-mid)"><div>Control log: RUN / PREHEAT / RESET events yahan dikhenge</div></div>
 </div>
 
 <div class="kpis">
@@ -126,6 +128,12 @@ canvas{width:100%;display:block}
   <li>Mirror cleaning ke liye bhi wahi meetha paani; mirrors ko salt-spray se door, 300–500 m andar lagao.</li>
  </ol>
  <p class="note">Trade-off: turbine ki garmi paani banane mein lagne se bijli ~8–12% kam banti hai, lekin us garmi ka koi aur use nahi tha — isliye total faayda zyada.</p>
+ <h3>🔄 Auto reset / safety logic (animation mein chal raha hai)</h3>
+ <table><tr><th>State</th><th>Kab</th><th>Kya hota hai</th></tr>
+ <tr><td class="warn">🟡 PREHEAT</td><td>Sun 15° se upar + DNI &gt; 250 W/m², par temperature abhi kam</td><td>Lens/mirrors sun par lock, turbine valve band — paani/salt garam hone do</td></tr>
+ <tr><td class="ok">🟢 RUN</td><td>Temperature start point par (lens: 99°C, CSP: 400°C)</td><td>Steam valve khulta, turbine speed par aakar grid se sync</td></tr>
+ <tr><td class="bad">🔴 RESET / STANDBY</td><td>Sun &lt; 15° (bahut tirchha) <b>ya</b> badal (DNI &lt; 250) <b>ya</b> temperature trip point se neeche (lens: 95°C, CSP: 350°C)</td><td>Turbine trip (valve band — thandi geeli steam blades tod sakti hai), lens <b>home / stow</b> position (seedha upar) par, focus band. Sharten wapas aate hi khud PREHEAT se restart.</td></tr></table>
+ <p class="note">Hysteresis (start 99°C, trip 95°C) isliye ki system baar-baar on-off na ho. Real plant mein ye PLC / SCADA karta hai; CSP mein molten salt storage hone se badal aane par bhi turbine chal sakti hai, reset kam hote hain.</p>
  <h3>Kahan banana chahiye?</h3>
  <p>Kam badal + tez dhoop + samudra + paani ki kami: <b>Kutch (Gujarat)</b>, Ramanathapuram / Tuticorin (TN), Lakshadweep / Andaman islands (jahan diesel se bijli aur paani dono mehnge hain). Pehle chhota pilot (1–5 MW + 500 kL/day) karke dekho.</p>
 </div>
@@ -148,10 +156,11 @@ canvas{width:100%;display:block}
 <script>
 const $ = s => document.querySelector(s);
 const cv = $("#cv"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
-let Ec = 0, Ep = 0, mode = "idea", hour = 11, paused = false, T = 25, water = 0, salt = 0, rot = 0, tLast = performance.now(), saltLayer = 0, freshLvl = 0;
+let sys = "PREHEAT", why = "Garam ho raha hai", lensA = -Math.PI / 2, EVT = [], Ec = 0, Ep = 0, mode = "idea", hour = 11, paused = false, T = 25, water = 0, salt = 0, rot = 0, tLast = performance.now(), saltLayer = 0, freshLvl = 0;
 const parts = [];
 document.querySelectorAll("#mode button").forEach(b => b.onclick = () => { mode = b.dataset.m; Ec = Ep = water = salt = 0; document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b)); T = 25; });
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b)); document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "p-" + b.dataset.p)); });
+$("#rst").onclick = () => { sys = "STANDBY"; why = "Manual reset — sab valve band, lens home"; EVT.unshift("🔄 Manual reset"); $("#evt").innerHTML = EVT.map(e => `<div>${e}</div>`).join(""); };
 $("#hour").oninput = e => hour = +e.target.value;
 $("#pause").onclick = () => { paused = !paused; $("#pause").textContent = paused ? "▶ Chalao" : "⏸ Pause"; };
 
@@ -161,9 +170,16 @@ function sunPos() { const a = Math.PI * (hour - 6) / 12; return { x: 120 + (W - 
 
 function step(dt) {
   if ($("#auto").checked) { hour += dt * 0.18; if (hour > 19) { hour = 5; water = salt = saltLayer = freshLvl = Ec = Ep = 0; } $("#hour").value = hour; }
-  const S = dni(), Tmax = mode === "idea" ? 100 : 565, heat = S / 950;
+  const S = dni(), Tmax = mode === "idea" ? 100 : 565, elev = Math.sin(Math.PI * (hour - 6) / 12);
+  const Tst = mode === "idea" ? 99 : 400, Tmin = mode === "idea" ? 95 : 350, prev = sys, ok = elev > 0.26 && S > 250;
+  if (!ok) { if (sys !== "STANDBY") why = elev <= 0.26 ? "Sun bahut tirchha (<15°) — lens home position par" : ($("#cloud").checked ? "Dhoop kam (badal) — focus nahi ban raha" : `Sun neeche, dhoop kamzor (${S.toFixed(0)} W/m² < 250)`); sys = "STANDBY"; }
+  else if (sys === "STANDBY") { sys = "PREHEAT"; why = "Dhoop wapas — lens sun par lock, preheat"; }
+  if (sys === "PREHEAT" && T >= Tst) { sys = "RUN"; why = `${Tst}°C mil gaya — valve khula, turbine sync`; }
+  if (sys === "RUN" && T < Tmin) { sys = "STANDBY"; why = `Temperature ${T.toFixed(0)}°C < ${Tmin}°C — turbine TRIP, system RESET`; }
+  if (prev !== sys && dt > 0) { EVT.unshift(`${$("#hourT").textContent || ""}  ${{ RUN: "🟢 RUN", PREHEAT: "🟡 PREHEAT", STANDBY: "🔴 RESET / STANDBY" }[sys]} — ${why}`); EVT = EVT.slice(0, 6); $("#evt").innerHTML = EVT.map(e => `<div>${e}</div>`).join(""); }
+  const heat = sys === "STANDBY" && mode === "idea" ? 0 : S / 950;
   T += ((25 + (Tmax - 25) * Math.min(1, heat * 1.3)) - T) * dt * (mode === "idea" ? 0.35 : 0.5);
-  const steam = T > 98 ? Math.min(1, (T - 98) / (mode === "idea" ? 3 : 200)) * heat : 0;
+  const steam = sys === "RUN" ? Math.min(1, (T - 98) / (mode === "idea" ? 3 : 200)) * heat : 0;
   // 1 ha: idea ~6% of 10,000 m² × DNI; better ~16% (+ storage not simulated)
   const eff = mode === "idea" ? 0.06 : 0.15, P = steam > 0 ? S * 10000 * eff / 1e6 : 0;
   rot += dt * steam * 14;
@@ -216,6 +232,7 @@ function draw(st, t) {
     // sun-tracking rotating lens: always perpendicular to sun, focus fixed at tank centre
     const F = { x: 585, y: ty + 55 }; let dx = sp.x - F.x, dy = sp.y - F.y, L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
     if (dy > -0.35) { dy = -0.35; const k = Math.sqrt(1 - dy * dy); dx = Math.sign(dx || 1) * k; }
+    const tgt = sys === "STANDBY" ? -Math.PI / 2 : Math.atan2(dy, dx); lensA += (tgt - lensA) * 0.06; dx = Math.cos(lensA); dy = Math.sin(lensA);
     const R = 175, C = { x: F.x + dx * R, y: F.y + dy * R }, px = -dy, py = dx, half = 120;
     // gimbal arm + motor
     g.strokeStyle = "#6b7380"; g.lineWidth = 5; g.beginPath(); g.moveTo(F.x - 150, ty); g.lineTo(F.x - 150, ty - 40); g.moveTo(F.x + 150, ty); g.lineTo(F.x + 150, ty - 40); g.stroke();
@@ -223,7 +240,7 @@ function draw(st, t) {
     g.strokeStyle = "#9aa3ad"; g.lineWidth = 4; g.beginPath(); g.moveTo(F.x, F.y); g.lineTo(C.x, C.y); g.stroke();
     g.fillStyle = "#FF2233"; g.beginPath(); g.arc(F.x, F.y - 0, 7, 0, 7); g.fill();
     const ang = Math.atan2(dy, dx) * 180 / Math.PI;
-    if (st.S > 30) { const a = st.S / 950; g.lineWidth = 2;
+    if (st.S > 30 && sys !== "STANDBY") { const a = st.S / 950; g.lineWidth = 2;
       for (let i = -5; i <= 5; i++) { const qx = C.x + px * i * (half / 5), qy = C.y + py * i * (half / 5);
         g.strokeStyle = `rgba(255,220,80,${.2 + .45 * a})`; g.beginPath(); g.moveTo(qx + dx * 400, qy + dy * 400); g.lineTo(qx, qy); g.stroke();
         g.strokeStyle = `rgba(255,170,40,${.35 + .55 * a})`; g.beginPath(); g.moveTo(qx, qy); g.lineTo(F.x, F.y); g.stroke(); }
@@ -278,7 +295,11 @@ function draw(st, t) {
   label(430, 495, "🧂 Brine → salt pans", "#fff", "7");
   g.fillStyle = "#fff"; g.font = "bold 14px system-ui"; g.fillText(mode === "idea" ? `Aapka idea: tank ~${T.toFixed(0)}°C (open tank 100°C se upar nahi jaata) → efficiency ~6%` : `Better design: receiver ~${T.toFixed(0)}°C, high-pressure steam → efficiency ~15–18%`, 420, 24);
 }
-function loop(now) { const dt = Math.min(.05, (now - tLast) / 1000) * +$("#spd").value; tLast = now; const st = paused ? step(0) : step(dt); draw(st, now / 1000); requestAnimationFrame(loop); }
+function badge() { const c = { RUN: "#2ECC71", PREHEAT: "#FFC93C", STANDBY: "#FF4757" }[sys], t = { RUN: "🟢 RUN", PREHEAT: "🟡 PREHEAT", STANDBY: "🔴 RESET / STANDBY" }[sys];
+  g.font = "bold 14px system-ui"; const w = Math.max(g.measureText(t).width, g.measureText(why).width) + 24; g.fillStyle = "rgba(10,12,20,.85)"; g.strokeStyle = c; g.lineWidth = 2;
+  g.beginPath(); g.roundRect(W - w - 12, 36, w, 48, 9); g.fill(); g.stroke(); g.fillStyle = c; g.fillText(t, W - w, 56); g.fillStyle = "#ddd"; g.font = "12px system-ui"; g.fillText(why, W - w, 75);
+  if (sys !== "RUN") { g.strokeStyle = "#FF4757"; g.lineWidth = 4; g.beginPath(); g.moveTo(840, 240); g.lineTo(860, 260); g.moveTo(860, 240); g.lineTo(840, 260); g.stroke(); } }
+function loop(now) { const dt = Math.min(.05, (now - tLast) / 1000) * +$("#spd").value; tLast = now; const st = paused ? step(0) : step(dt); draw(st, now / 1000); badge(); requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 
 /* expenditure vs earning (per year, 330 saaf din) */
