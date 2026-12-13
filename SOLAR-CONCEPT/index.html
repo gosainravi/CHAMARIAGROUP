@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Samudra Solar Steam — Concept Lab | Chamaria Group</title>
+<link rel="stylesheet" href="../IT-LEARNING/learn.css">
+<style>
+.wrap{max-width:1180px;margin:0 auto;padding:14px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+header h1{margin:0;font-size:22px}
+header a{color:var(--ink-soft);text-decoration:none;font-size:13px}
+.stagebox{background:#0b0d14;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+canvas{width:100%;display:block}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-mid)}
+.ctl input[type=range]{width:150px}
+.ctl .btn{padding:6px 12px;font-size:13px}
+.seg button{background:var(--surface-2);border:1px solid var(--line);color:var(--ink);padding:6px 11px;font:inherit;font-size:13px;cursor:pointer}
+.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
+.seg button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px}
+.kpi b{display:block;font-size:20px;color:var(--ink)}.kpi span{font-size:12px;color:var(--ink-soft)}
+.tabs{margin-top:14px}
+.pane{display:none;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-top:8px;line-height:1.6}
+.pane.on{display:block}
+.pane h3{margin:14px 0 6px}
+.pane table{width:100%;border-collapse:collapse;font-size:14px}
+.pane td,.pane th{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left;vertical-align:top}
+.ok{color:var(--ok)}.bad{color:#FF6B78}.warn{color:var(--y)}
+.verdict{border-radius:12px;padding:12px 14px;margin:10px 0;border:1px solid rgba(255,201,60,.45);background:rgba(255,201,60,.07)}
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.calc label{font-size:13px;color:var(--ink-mid)}
+.calc input,.calc select{width:100%;background:var(--surface-2);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px;font:inherit}
+.note{font-size:12.5px;color:var(--ink-soft)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><a href="../index.html">← Chamaria Group Portal</a><h1>☀️🌊 Samudra Solar Steam — Concept Lab</h1>
+<span class="note">Idea: samudra ke kinare tank + sunlight concentrate → steam → turbine → bijli + meetha paani + namak</span></header>
+
+<div class="stagebox">
+ <canvas id="cv" width="1160" height="540"></canvas>
+ <div class="ctl">
+  <span class="seg" id="mode"><button data-m="idea" class="on">💡 Aapka idea (lens)</button><button data-m="better">🔧 Better design (mirrors)</button></span>
+  <label>🕒 Samay <input type="range" id="hour" min="5" max="19" step="0.05" value="11"> <b id="hourT"></b></label>
+  <label><input type="checkbox" id="auto" checked> Din chalao</label>
+  <label><input type="checkbox" id="cloud"> ☁️ Badal</label>
+  <label>Speed <input type="range" id="spd" min="0.2" max="4" step="0.1" value="1"></label>
+  <button class="btn ghost" id="pause">⏸ Pause</button>
+  <button class="btn ghost" id="say">🔊 Hindi mein samjhao</button>
+ </div>
+</div>
+
+<div class="kpis">
+ <div class="kpi"><b id="kSun">—</b><span>Sunlight (DNI) W/m²</span></div>
+ <div class="kpi"><b id="kTemp">—</b><span>Tank / receiver temperature</span></div>
+ <div class="kpi"><b id="kPow">—</b><span>Bijli abhi (1 hectare mirror/lens)</span></div>
+ <div class="kpi"><b id="kWater">—</b><span>Meetha paani aaj tak</span></div>
+ <div class="kpi"><b id="kSalt">—</b><span>Namak aaj tak</span></div>
+</div>
+
+<div class="tabs" id="tabs">
+ <button class="on" data-p="concept">💡 Concept</button>
+ <button data-p="practical">🧪 Kitna practical?</button>
+ <button data-p="pv">⚖️ Solar plates vs ye</button>
+ <button data-p="better">🔧 Better design</button>
+ <button data-p="calc">🧮 Calculator</button>
+</div>
+
+<div class="pane on" id="p-concept">
+ <h3>Aapka idea — step by step</h3>
+ <ol>
+  <li><b>Samudra se paani</b> pump karke kinare par ek vishal tank mein bharo.</li>
+  <li>Tank ke upar ek bada <b>lens / prism</b> jo seedhi dhoop (direct beam) ko ek point (focus) par concentrate kare.</li>
+  <li>Focus par paani bahut garam hokar <b>steam</b> banta hai.</li>
+  <li>Steam <b>turbine</b> ghumati hai → <b>generator</b> → bijli grid mein.</li>
+  <li>Turbine ke baad steam ko <b>condenser</b> mein thanda karo → wo <b>meetha (distilled) paani</b> ban jaata hai — namak steam ke saath nahi jaata.</li>
+  <li>Tank mein bacha <b>gaadha khaara paani (brine)</b> → salt pans mein sukha kar <b>namak</b>.</li>
+ </ol>
+ <p>Yaani ek hi dhoop se teen cheezein: <b>⚡ bijli + 💧 meetha paani + 🧂 namak</b>. Isko engineering mein <b>CSP (Concentrated Solar Power) + thermal desalination cogeneration</b> kehte hain. Concept bilkul sahi physics par hai — duniya mein iske plant chal rahe hain (Morocco ka Noor Ouarzazate ~580 MW, Dubai ka Noor Energy 1, Rajasthan mein CSP plants). Upar animation mein "Aapka idea" aur "Better design" dono dekh sakte ho.</p>
+</div>
+
+<div class="pane" id="p-practical">
+ <div class="verdict">🟡 <b>Verdict:</b> Idea ka <b>core sahi hai aur real duniya mein use hota hai</b>, lekin jis roop mein socha hai (prism + khule tank mein samudri paani ubalna) usme 5 badi dikkatein hain. Thode badlav ke saath ye ek <b>valid "bijli + paani" project</b> banta hai — khaaskar Kutch / Tamil Nadu coast / islands jaisi jagah jahan dono ki kami ho.</div>
+ <table>
+  <tr><th>Dikkat</th><th>Kyon</th><th>Solution</th></tr>
+  <tr><td class="bad">1. Prism concentrate nahi karta</td><td>Prism roshni ko rangon (rainbow) mein todta hai, ek point par jama nahi karta. Bada glass lens bahut mehnga, bhaari aur toot-ne wala hota hai.</td><td><b>Mirrors</b> (heliostat / parabolic trough) ya Fresnel lens. Saare commercial CSP plants mirror use karte hain — sasta aur bada ban sakta hai.</td></tr>
+  <tr><td class="bad">2. Samudri paani seedha ubalna</td><td>Garam surface par namak ki parat (scaling) jam jaati hai, corrosion hota hai; lens/mirror par salt-spray aur dhool.</td><td><b>Closed loop</b>: mirrors ka heat oil / molten salt mein → heat exchanger se saaf paani ka boiler. Samudri paani sirf condenser / desalination wale hisse mein.</td></tr>
+  <tr><td class="bad">3. Khule tank ki 100°C steam kamzor</td><td>Atmospheric pressure par 100°C steam se turbine efficiency sirf ~5–8%.</td><td>Pressurised receiver — <b>400–550°C, high-pressure steam</b> → turbine efficiency ~35–40%.</td></tr>
+  <tr><td class="warn">4. Sirf seedhi dhoop (DNI)</td><td>Concentrator sirf direct beam ko focus kar sakta hai. Badal / samudri haze / humidity mein output bahut gir jaata hai. Raat ko zero.</td><td>Kam badal wali coast (Kutch) chuno + <b>molten salt heat storage</b> → raat mein bhi 6–10 ghante bijli (CSP ka sabse bada faayda).</td></tr>
+  <tr><td class="warn">5. Brine aur namak</td><td>Namak bahut sasta (~₹1–3/kg industrial), asli value meetha paani hai. Gaadha brine wapas samudra mein daalna marine life ke liye nuksaan.</td><td>Brine → salt pans / zero-liquid-discharge; namak bonus income, meetha paani main product.</td></tr>
+ </table>
+</div>
+
+<div class="pane" id="p-pv">
+ <h3>"Solar plates se kahin guna zyada bijli dega?" — ek aam galatfehmi</h3>
+ <p><b>Concentrate karne se energy nahi badhti, sirf temperature badhta hai.</b> Lens / mirror jitni dhoop pakadta hai utni hi energy deta hai — 10 m² mirror ki dhoop ko 1 m² par daalo to bhi energy 10 m² wali hi rahegi. Isliye compare hamesha <b>same area</b> par hota hai:</p>
+ <table>
+  <tr><th></th><th>☀️ Solar plates (PV)</th><th>🔥 Concentrated solar steam (CSP)</th></tr>
+  <tr><td>Sunlight → bijli efficiency</td><td>~20–22% panel, system ~17%</td><td>~15–20% (annual average)</td></tr>
+  <tr><td>Bijli per m² per din (India)</td><td>~0.8–0.9 kWh</td><td>~0.8–1.0 kWh</td></tr>
+  <tr><td>Bijli ki keemat (approx)</td><td class="ok">₹2.5–3.5 / unit</td><td class="bad">₹9–12 / unit</td></tr>
+  <tr><td>Badal / haze mein</td><td class="ok">Diffuse light se bhi chalta</td><td class="bad">Lagbhag band</td></tr>
+  <tr><td>Raat mein</td><td class="warn">Battery chahiye (mehngi)</td><td class="ok">Molten-salt storage — sasta, 6–15 ghante</td></tr>
+  <tr><td>Moving parts / maintenance</td><td class="ok">Bahut kam</td><td class="warn">Turbine, pumps, mirror tracking, cleaning, paani</td></tr>
+  <tr><td>Saath mein paani / heat</td><td class="warn">Nahi (alag RO plant)</td><td class="ok">Haan — waste heat se meetha paani</td></tr>
+  <tr><td>Kitna bada sahi</td><td>1 kW se GW tak</td><td>50 MW+ par hi sasta padta hai</td></tr>
+ </table>
+ <p class="verdict">⚖️ <b>Nichod:</b> Sirf bijli chahiye to <b>solar plates jeetti hain</b> (3–4 guna sasti). Ye concept tab jeetta hai jab <b>raat ki bijli + meetha paani dono</b> chahiye. Ek aur competitor: <b>PV + RO plant</b> — RO ko 1000 litre ke liye sirf ~3–4 kWh chahiye, isliye wo bhi aksar sasta padta hai. Calculator tab mein teeno compare karo.</p>
+</div>
+
+<div class="pane" id="p-better">
+ <h3>🔧 Practical version: CSP tower + MED desalination + salt pans</h3>
+ <ol>
+  <li><b>Heliostat mirror field</b> — hazaaron flat mirrors sun ko track karke tower ke top par dhoop daalte hain (animation ka "Better design").</li>
+  <li><b>Receiver</b> mein molten salt ~565°C tak garam → <b>hot salt tank</b> (storage) → raat ko bhi kaam.</li>
+  <li><b>Steam generator</b> (heat exchanger) — saaf, demineralised paani se high-pressure steam → <b>turbine + generator</b>.</li>
+  <li>Turbine se nikli ~70°C steam ka heat → <b>MED (Multi-Effect Distillation)</b>: samudri paani 6–10 baar evaporate–condense, har kg steam se 8–10 kg meetha paani.</li>
+  <li><b>Brine</b> → salt pans (dhoop mein sookh kar namak) / ZLD.</li>
+  <li>Mirror cleaning ke liye bhi wahi meetha paani; mirrors ko salt-spray se door, 300–500 m andar lagao.</li>
+ </ol>
+ <p class="note">Trade-off: turbine ki garmi paani banane mein lagne se bijli ~8–12% kam banti hai, lekin us garmi ka koi aur use nahi tha — isliye total faayda zyada.</p>
+ <h3>Kahan banana chahiye?</h3>
+ <p>Kam badal + tez dhoop + samudra + paani ki kami: <b>Kutch (Gujarat)</b>, Ramanathapuram / Tuticorin (TN), Lakshadweep / Andaman islands (jahan diesel se bijli aur paani dono mehnge hain). Pehle chhota pilot (1–5 MW + 500 kL/day) karke dekho.</p>
+</div>
+
+<div class="pane" id="p-calc">
+ <div class="calc">
+  <div><label>Mirror / panel area (m²)<input type="number" id="cA" value="10000" min="100" step="100"></label><div class="note">10,000 m² = 1 hectare ≈ 2.5 acre</div></div>
+  <div><label>Direct sunlight (DNI), kWh/m²/din<input type="number" id="cD" value="5.5" step="0.1"></label><div class="note">Kutch ~5.5–6, Chennai coast ~4.5–5</div></div>
+  <div><label>MED performance (GOR)<input type="number" id="cG" value="8" step="1"></label><div class="note">1 kg steam se kitne kg paani (6–10)</div></div>
+  <div><label>Option<select id="cM"><option value="csp">CSP — sirf bijli</option><option value="cog" selected>CSP + MED (bijli + paani + namak)</option></select></label></div>
+ </div>
+ <div id="cOut" style="margin-top:12px"></div>
+ <p class="note">Numbers andaze hain (typical efficiencies & 2024–25 Indian price range) — sirf concept samajhne ke liye, project report ke liye nahi.</p>
+</div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const cv = $("#cv"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
+let mode = "idea", hour = 11, paused = false, T = 25, water = 0, salt = 0, rot = 0, tLast = performance.now(), saltLayer = 0, freshLvl = 0;
+const parts = [];
+document.querySelectorAll("#mode button").forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b)); T = 25; });
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b)); document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "p-" + b.dataset.p)); });
+$("#hour").oninput = e => hour = +e.target.value;
+$("#pause").onclick = () => { paused = !paused; $("#pause").textContent = paused ? "▶ Chalao" : "⏸ Pause"; };
+
+const SEA = 330, GROUND = 420;
+function dni() { const s = Math.sin(Math.PI * (hour - 6) / 12); return Math.max(0, s) ** 1.2 * 950 * ($("#cloud").checked ? 0.12 : 1); }
+function sunPos() { const a = Math.PI * (hour - 6) / 12; return { x: 120 + (W - 240) * (hour - 6) / 12, y: 330 - Math.sin(Math.max(0, Math.min(Math.PI, a))) * 280 }; }
+
+function step(dt) {
+  if ($("#auto").checked) { hour += dt * 0.18; if (hour > 19) { hour = 5; water = salt = saltLayer = freshLvl = 0; } $("#hour").value = hour; }
+  const S = dni(), Tmax = mode === "idea" ? 100 : 565, heat = S / 950;
+  T += ((25 + (Tmax - 25) * Math.min(1, heat * 1.3)) - T) * dt * (mode === "idea" ? 0.35 : 0.5);
+  const steam = T > 98 ? Math.min(1, (T - 98) / (mode === "idea" ? 3 : 200)) * heat : 0;
+  // 1 ha: idea ~6% of 10,000 m² × DNI; better ~16% (+ storage not simulated)
+  const eff = mode === "idea" ? 0.06 : 0.15, P = steam > 0 ? S * 10000 * eff / 1e6 : 0;
+  rot += dt * steam * 14;
+  const wRate = steam * (mode === "idea" ? 0.9 : 7.5); // kL per sim-hour (illustrative)
+  water += wRate * dt * 0.18 * 10; salt += wRate * dt * 0.18 * 10 * 0.09; saltLayer = Math.min(22, salt / 20); freshLvl = Math.min(1, water / 600);
+  if (steam > 0 && Math.random() < steam * 0.9) parts.push({ x: mode === "idea" ? 560 + Math.random() * 60 : 610, y: mode === "idea" ? 330 : 120, vx: 0, vy: -20 - Math.random() * 20, life: 1.6, k: "s" });
+  for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.life <= 0) parts.splice(i, 1); }
+  $("#kSun").textContent = S.toFixed(0); $("#kTemp").textContent = T.toFixed(0) + " °C";
+  $("#kPow").textContent = P.toFixed(2) + " MW"; $("#kWater").textContent = water.toFixed(0) + " kL"; $("#kSalt").textContent = salt.toFixed(1) + " t";
+  $("#hourT").textContent = `${Math.floor(hour)}:${String(Math.floor((hour % 1) * 60)).padStart(2, "0")}`;
+  return { S, steam, P };
+}
+function label(x, y, t, c = "#fff", n) { g.font = "bold 13px system-ui,Segoe UI"; const w = g.measureText(t).width + (n ? 26 : 12);
+  g.fillStyle = "rgba(10,12,20,.78)"; g.beginPath(); g.roundRect(x - 6, y - 15, w, 21, 6); g.fill();
+  if (n) { g.fillStyle = "#FF2233"; g.beginPath(); g.arc(x + 5, y - 4.5, 8, 0, 7); g.fill(); g.fillStyle = "#fff"; g.font = "bold 11px system-ui"; g.fillText(n, x + 1.5, y - 1); g.font = "bold 13px system-ui"; g.fillStyle = c; g.fillText(t, x + 18, y); }
+  else { g.fillStyle = c; g.fillText(t, x, y); } }
+function draw(st, t) {
+  const day = Math.max(0, Math.min(1, st.S / 600 + (hour > 6 && hour < 18 ? .25 : 0)));
+  const sky = g.createLinearGradient(0, 0, 0, SEA); sky.addColorStop(0, `rgb(${20 + 60 * day},${30 + 110 * day},${60 + 160 * day})`); sky.addColorStop(1, `rgb(${40 + 150 * day},${50 + 140 * day},${80 + 120 * day})`);
+  g.fillStyle = sky; g.fillRect(0, 0, W, SEA);
+  const sp = sunPos();
+  if (hour > 6 && hour < 18) { const rg = g.createRadialGradient(sp.x, sp.y, 5, sp.x, sp.y, 70); rg.addColorStop(0, "#fff7c2"); rg.addColorStop(.3, "#FFC93C"); rg.addColorStop(1, "rgba(255,201,60,0)"); g.fillStyle = rg; g.beginPath(); g.arc(sp.x, sp.y, 70, 0, 7); g.fill(); }
+  if ($("#cloud").checked) { g.fillStyle = "rgba(200,205,215,.92)"; [[sp.x - 30, sp.y + 5], [sp.x + 25, sp.y - 5], [sp.x + 5, sp.y + 18]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 38, 0, 7); g.fill(); }); }
+  // sea (left)
+  g.fillStyle = "#0d4f8b"; g.beginPath(); g.moveTo(0, SEA); for (let x = 0; x <= 380; x += 10) g.lineTo(x, SEA + Math.sin(x / 30 + t * 2) * 4); g.lineTo(380, H); g.lineTo(0, H); g.fill();
+  g.fillStyle = "#1b6fb3"; for (let k = 0; k < 4; k++) { g.beginPath(); for (let x = 0; x <= 360; x += 10) g.lineTo(x, SEA + 30 + k * 40 + Math.sin(x / 25 - t * 1.5 + k) * 3); g.lineTo(360, SEA + 34 + k * 40); g.lineTo(0, SEA + 34 + k * 40); g.globalAlpha = .35; g.fill(); g.globalAlpha = 1; }
+  // beach + land
+  g.fillStyle = "#c9a96a"; g.beginPath(); g.moveTo(340, H); g.lineTo(400, SEA); g.lineTo(W, SEA); g.lineTo(W, H); g.fill();
+  g.fillStyle = "#8a7350"; g.fillRect(400, GROUND + 60, W - 400, H);
+  label(14, SEA + 50, "Samudra (35 g namak / litre)", "#bfe3ff", "1");
+  // intake pipe
+  g.strokeStyle = "#7a8899"; g.lineWidth = 8; g.beginPath(); g.moveTo(150, SEA + 80); g.lineTo(420, SEA + 80); g.lineTo(470, 400); g.stroke();
+  g.fillStyle = "#4a5866"; g.beginPath(); g.arc(300, SEA + 80, 14, 0, 7); g.fill(); g.fillStyle = "#fff"; g.font = "11px system-ui"; g.fillText("pump", 286, SEA + 105);
+  for (let i = 0; i < 5; i++) { const q = ((t * .25 + i / 5) % 1); g.fillStyle = "#5fb8ff"; g.beginPath(); g.arc(150 + q * 270, SEA + 80, 3, 0, 7); g.fill(); }
+  // tank
+  const tx = 470, ty = mode === "idea" ? 300 : 340, tw = 230, th = mode === "idea" ? 130 : 90;
+  const hot = Math.min(1, (T - 25) / 80);
+  g.fillStyle = "#3b4350"; g.fillRect(tx - 6, ty - 6, tw + 12, th + 12);
+  g.fillStyle = `rgb(${30 + 200 * hot},${110 - 40 * hot},${200 - 170 * hot})`; g.fillRect(tx, ty + 18, tw, th - 18);
+  g.fillStyle = "#f3f3f0"; g.fillRect(tx, ty + th - saltLayer, tw, saltLayer);
+  if (T > 85) for (let i = 0; i < 12; i++) { const bx = tx + 15 + (i * 53 % (tw - 30)), by = ty + th - 10 - ((t * 60 + i * 37) % (th - 30)); g.strokeStyle = "rgba(255,255,255,.6)"; g.lineWidth = 1.5; g.beginPath(); g.arc(bx, by, 3, 0, 7); g.stroke(); }
+  label(tx, ty + th + 32, mode === "idea" ? "Tank: samudri paani garam" : "Seawater → MED (waste heat se)", "#fff", "2");
+  if (saltLayer > 3) { g.fillStyle = "#333"; g.font = "bold 11px system-ui"; g.fillText("namak / brine jama", tx + 70, ty + th - 4); }
+  const sunOn = st.S > 30 && !$("#cloud").checked;
+  if (mode === "idea") {
+    // big lens over tank
+    const lx = 585, ly = 175;
+    g.fillStyle = "rgba(170,220,255,.35)"; g.strokeStyle = "#cfefff"; g.lineWidth = 2; g.beginPath(); g.ellipse(lx, ly, 150, 16, 0, 0, 7); g.fill(); g.stroke();
+    g.strokeStyle = "#6b7380"; g.lineWidth = 5; g.beginPath(); g.moveTo(lx - 150, ly); g.lineTo(lx - 150, ty); g.moveTo(lx + 150, ly); g.lineTo(lx + 150, ty); g.stroke();
+    label(lx - 140, ly - 28, "Bada lens / Fresnel (prism nahi!)", "#cfefff", "3");
+    if (st.S > 30) { const a = st.S / 950; g.strokeStyle = `rgba(255,220,80,${.25 + .5 * a})`; g.lineWidth = 2;
+      for (let i = -5; i <= 5; i++) { const x0 = lx + i * 27; g.beginPath(); g.moveTo(x0 + (sp.x - lx) * .25, 0 + (sp.y)); g.lineTo(x0, ly); g.lineTo(lx, ty + 40); g.stroke(); }
+      const fg = g.createRadialGradient(lx, ty + 40, 2, lx, ty + 40, 30); fg.addColorStop(0, `rgba(255,255,220,${a})`); fg.addColorStop(1, "rgba(255,150,0,0)"); g.fillStyle = fg; g.beginPath(); g.arc(lx, ty + 40, 30, 0, 7); g.fill(); }
+  } else {
+    // heliostats + tower
+    const twx = 610, twTop = 110;
+    g.fillStyle = "#9aa3ad"; g.fillRect(twx - 12, twTop, 24, ty - twTop - 6);
+    const rc = Math.min(1, (T - 25) / 500); g.fillStyle = `rgb(${120 + 135 * rc},${80 + 120 * rc * rc},${60})`; g.beginPath(); g.roundRect(twx - 22, twTop - 20, 44, 34, 6); g.fill();
+    label(twx + 30, twTop - 8, "Receiver: molten salt ~565°C", "#FFC93C", "3");
+    for (let i = 0; i < 9; i++) { const mx = 760 + (i % 5) * 70 - (i > 4 ? 35 : 0), my = GROUND + 20 + (i > 4 ? 40 : 0);
+      g.strokeStyle = "#555"; g.lineWidth = 3; g.beginPath(); g.moveTo(mx, my); g.lineTo(mx, my + 25); g.stroke();
+      const ang = Math.atan2(twTop - my, twx - mx) / 2 + Math.atan2(sp.y - my, sp.x - mx) / 2 + Math.PI / 2;
+      g.save(); g.translate(mx, my); g.rotate(ang); g.fillStyle = "#cfe8ff"; g.fillRect(-18, -3, 36, 6); g.restore();
+      if (st.S > 30) { const a = st.S / 950; g.strokeStyle = `rgba(255,220,80,${.15 + .35 * a})`; g.lineWidth = 1.5; g.beginPath(); g.moveTo(sp.x, sp.y); g.lineTo(mx, my); g.lineTo(twx, twTop); g.stroke(); } }
+    label(760, GROUND + 100, "Heliostat mirrors (sun track karte)", "#cfe8ff");
+    // hot salt storage
+    g.fillStyle = "#b8562b"; g.beginPath(); g.roundRect(700, 230, 60, 80, 8); g.fill(); g.fillStyle = "#fff"; g.font = "bold 11px system-ui"; g.fillText("Hot salt", 706, 265); g.fillText("storage", 708, 280);
+  }
+  // steam pipe to turbine
+  const sx = mode === "idea" ? 585 : 610, sy = mode === "idea" ? ty + 10 : 120;
+  g.strokeStyle = "#a9b1bb"; g.lineWidth = 7; g.beginPath(); g.moveTo(sx, sy); if (mode === "idea") { g.lineTo(sx, 250); g.lineTo(850, 250); } else { g.lineTo(sx + 10, 90); g.lineTo(850, 90); g.lineTo(850, 250); } g.stroke();
+  parts.forEach(p => { g.fillStyle = `rgba(255,255,255,${Math.min(.7, p.life / 1.6)})`; g.beginPath(); g.arc(p.x, p.y, 6 + (1.6 - p.life) * 5, 0, 7); g.fill(); });
+  if (st.steam > 0) for (let i = 0; i < 6; i++) { const q = (t * .6 * st.steam * 2 + i / 6) % 1; let x, y; if (mode === "idea") { x = q < .2 ? sx : sx + (850 - sx) * (q - .2) / .8; y = q < .2 ? sy - (sy - 250) * q / .2 : 250; } else { x = sx + (850 - sx) * q; y = 90; }
+    g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
+  // turbine
+  const ux = 880, uy = 260; g.fillStyle = "#2c3340"; g.beginPath(); g.roundRect(ux - 40, uy - 40, 80, 80, 12); g.fill();
+  g.save(); g.translate(ux, uy); g.rotate(rot); g.fillStyle = "#d8dee6"; for (let k = 0; k < 6; k++) { g.rotate(Math.PI / 3); g.beginPath(); g.ellipse(0, -17, 6, 16, 0, 0, 7); g.fill(); } g.restore();
+  g.fillStyle = "#FF2233"; g.beginPath(); g.arc(ux, uy, 6, 0, 7); g.fill();
+  label(ux - 40, uy - 52, "Steam turbine", "#fff", "4");
+  // generator + line
+  g.strokeStyle = "#888"; g.lineWidth = 5; g.beginPath(); g.moveTo(ux + 40, uy); g.lineTo(ux + 80, uy); g.stroke();
+  g.fillStyle = "#3a4a2e"; g.beginPath(); g.roundRect(ux + 80, uy - 28, 70, 56, 10); g.fill(); g.fillStyle = "#fff"; g.font = "bold 12px system-ui"; g.fillText("Generator", ux + 85, uy + 4);
+  const glow = Math.min(1, st.P / 1.4);
+  g.strokeStyle = `rgba(255,220,60,${.2 + .8 * glow})`; g.lineWidth = 3; g.beginPath(); g.moveTo(ux + 150, uy); g.lineTo(W - 40, uy); g.lineTo(W - 40, 140); g.stroke();
+  g.fillStyle = `rgba(255,230,90,${.15 + .85 * glow})`; g.beginPath(); g.arc(W - 40, 125, 16, 0, 7); g.fill(); g.fillStyle = "#fff"; g.font = "bold 12px system-ui"; g.fillText("⚡ Grid", W - 95, 100);
+  label(ux + 80, uy + 48, `⚡ ${st.P.toFixed(2)} MW`, "#FFC93C", "5");
+  // condenser -> fresh water
+  g.strokeStyle = "#a9b1bb"; g.lineWidth = 6; g.beginPath(); g.moveTo(ux, uy + 40); g.lineTo(ux, 360); g.stroke();
+  g.fillStyle = "#29506e"; g.beginPath(); g.roundRect(ux - 45, 360, 90, 40, 8); g.fill(); g.fillStyle = "#fff"; g.font = "bold 12px system-ui"; g.fillText("Condenser", ux - 33, 385);
+  const fx = 1000, fy = 420; g.strokeStyle = "#9fd4ff"; g.lineWidth = 2; g.strokeRect(fx, fy, 90, 80); g.fillStyle = "#5fc3ff"; g.fillRect(fx + 1, fy + 80 - 78 * freshLvl, 88, 78 * freshLvl);
+  if (st.steam > 0) { const d = (t * 2) % 1; g.fillStyle = "#9fe0ff"; g.beginPath(); g.arc(ux + 45 + (fx + 45 - ux - 45) * d, 395 + 20 * d * d, 4, 0, 7); g.fill(); }
+  label(fx - 10, fy - 10, "💧 Meetha paani", "#9fe0ff", "6");
+  // salt pans
+  g.fillStyle = "#e8e4da"; for (let i = 0; i < 3; i++) g.fillRect(420 + i * 70, 500, 60, 22); g.fillStyle = "#333"; g.font = "bold 11px system-ui";
+  label(430, 495, "🧂 Brine → salt pans", "#fff", "7");
+  g.fillStyle = "#fff"; g.font = "bold 14px system-ui"; g.fillText(mode === "idea" ? `Aapka idea: tank ~${T.toFixed(0)}°C (open tank 100°C se upar nahi jaata) → efficiency ~6%` : `Better design: receiver ~${T.toFixed(0)}°C, high-pressure steam → efficiency ~15–18%`, 420, 24);
+}
+function loop(now) { const dt = Math.min(.05, (now - tLast) / 1000) * +$("#spd").value; tLast = now; const st = paused ? step(0) : step(dt); draw(st, now / 1000); requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+
+/* calculator */
+function calc() {
+  const A = +$("#cA").value || 0, D = +$("#cD").value || 0, G = +$("#cG").value || 8, M = $("#cM").value;
+  const sun = A * D, csp = sun * (M === "cog" ? 0.14 : 0.16), heat = M === "cog" ? sun * 0.46 : 0, water = heat * 3.6 / 2.33 * G / 1000; // m³/day
+  const saltT = water / 0.35 * 0.035, pv = A * 5.5 * 0.2 * 0.8, ro = pv / 3.5;
+  const f = (n, d = 0) => n.toLocaleString("en-IN", { maximumFractionDigits: d });
+  $("#cOut").innerHTML = `<table><tr><th></th><th>⚡ Bijli / din</th><th>💧 Meetha paani / din</th><th>🧂 Namak / din</th><th>Ghar (5 unit/din)</th></tr>
+  <tr><td><b>${M === "cog" ? "CSP + MED (aapka idea, practical roop)" : "CSP sirf bijli"}</b></td><td>${f(csp)} kWh</td><td>${f(water)} m³ (${f(water * 1000)} L)</td><td>${f(saltT, 1)} t</td><td>${f(csp / 5)}</td></tr>
+  <tr><td>Solar plates (PV) same area</td><td>${f(pv)} kWh</td><td>—</td><td>—</td><td>${f(pv / 5)}</td></tr>
+  <tr><td>PV ki saari bijli RO plant mein</td><td>0</td><td>${f(ro)} m³</td><td>(brine)</td><td>0</td></tr></table>
+  <p>Area par aane wali dhoop: <b>${f(sun)} kWh/din</b>. Andazan keemat: CSP bijli ≈ ₹${f(csp * 10)} /din (₹10/unit) vs PV bijli ≈ ₹${f(pv * 3)} /din banane ka kharcha (₹3/unit).
+  ${M === "cog" ? `Paani ki value (₹50/m³) ≈ ₹${f(water * 50)} /din + namak ≈ ₹${f(saltT * 2000)} /din.` : ""}</p>`;
+}
+["#cA", "#cD", "#cG", "#cM"].forEach(s => $(s).oninput = calc); calc();
+
+/* Hindi voice */
+const SAY = "यह आपका आइडिया है: समुद्र का पानी पंप से किनारे के टैंक में आता है। ऊपर लगा लेंस या शीशे सूरज की सीधी धूप को एक जगह इकट्ठा करते हैं, जिससे पानी भाप बनता है। भाप टरबाइन घुमाती है और जनरेटर बिजली बनाता है। टरबाइन के बाद भाप को ठंडा करने पर मीठा पानी मिलता है, और टैंक में बचे खारे पानी से नमक निकलता है। ध्यान रखें: प्रिज़्म धूप को इकट्ठा नहीं करता, इसके लिए शीशे या फ्रेज़नेल लेंस चाहिए। खुले टैंक में भाप सौ डिग्री से ज़्यादा गरम नहीं होती, इसलिए बिजली कम बनती है। असली प्लांट में शीशों से पिघला नमक पाँच सौ डिग्री तक गरम किया जाता है, जिससे रात में भी बिजली बनती है। सिर्फ़ बिजली के लिए सोलर पैनल सस्ते हैं, लेकिन बिजली और मीठा पानी दोनों चाहिए तो यह कॉन्सेप्ट काम का है।";
+$("#say").onclick = () => { if (speechSynthesis.speaking) { speechSynthesis.cancel(); return; } const u = new SpeechSynthesisUtterance(SAY); u.lang = "hi-IN"; u.rate = .95;
+  const v = speechSynthesis.getVoices().find(v => /hi/i.test(v.lang)); if (v) u.voice = v; else alert("Is device par Hindi voice install nahi hai — Windows Settings → Time & language → Speech mein Hindi add karo."); speechSynthesis.speak(u); };
+</script>
+</body>
+</html>
