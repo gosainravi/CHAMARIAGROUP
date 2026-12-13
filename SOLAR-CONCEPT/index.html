@@ -59,6 +59,9 @@ canvas{width:100%;display:block}
  <div class="kpi"><b id="kPow">—</b><span>Bijli abhi (1 hectare mirror/lens)</span></div>
  <div class="kpi"><b id="kWater">—</b><span>Meetha paani aaj tak</span></div>
  <div class="kpi"><b id="kSalt">—</b><span>Namak aaj tak</span></div>
+ <div class="kpi" style="border-color:rgba(255,34,51,.5)"><b id="kEc">—</b><span>Aaj ki bijli — ye concept</span></div>
+ <div class="kpi" style="border-color:rgba(46,204,113,.5)"><b id="kEp">—</b><span>Aaj ki bijli — solar plates (same 1 ha)</span></div>
+ <div class="kpi"><b id="kRs">—</b><span>Aaj ki kamai: concept vs plates (₹4/unit)</span></div>
 </div>
 
 <div class="tabs" id="tabs">
@@ -132,6 +135,9 @@ canvas{width:100%;display:block}
   <div><label>Mirror / panel area (m²)<input type="number" id="cA" value="10000" min="100" step="100"></label><div class="note">10,000 m² = 1 hectare ≈ 2.5 acre</div></div>
   <div><label>Direct sunlight (DNI), kWh/m²/din<input type="number" id="cD" value="5.5" step="0.1"></label><div class="note">Kutch ~5.5–6, Chennai coast ~4.5–5</div></div>
   <div><label>MED performance (GOR)<input type="number" id="cG" value="8" step="1"></label><div class="note">1 kg steam se kitne kg paani (6–10)</div></div>
+  <div><label>Bijli bechne ka rate (₹/unit)<input type="number" id="cT" value="4" step="0.5"></label><div class="note">Grid / PPA rate</div></div>
+  <div><label>Meetha paani rate (₹/m³)<input type="number" id="cW" value="50" step="5"></label></div>
+  <div><label>Namak rate (₹/ton)<input type="number" id="cS" value="2000" step="250"></label></div>
   <div><label>Option<select id="cM"><option value="csp">CSP — sirf bijli</option><option value="cog" selected>CSP + MED (bijli + paani + namak)</option></select></label></div>
  </div>
  <div id="cOut" style="margin-top:12px"></div>
@@ -142,9 +148,9 @@ canvas{width:100%;display:block}
 <script>
 const $ = s => document.querySelector(s);
 const cv = $("#cv"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
-let mode = "idea", hour = 11, paused = false, T = 25, water = 0, salt = 0, rot = 0, tLast = performance.now(), saltLayer = 0, freshLvl = 0;
+let Ec = 0, Ep = 0, mode = "idea", hour = 11, paused = false, T = 25, water = 0, salt = 0, rot = 0, tLast = performance.now(), saltLayer = 0, freshLvl = 0;
 const parts = [];
-document.querySelectorAll("#mode button").forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b)); T = 25; });
+document.querySelectorAll("#mode button").forEach(b => b.onclick = () => { mode = b.dataset.m; Ec = Ep = water = salt = 0; document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b)); T = 25; });
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b)); document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "p-" + b.dataset.p)); });
 $("#hour").oninput = e => hour = +e.target.value;
 $("#pause").onclick = () => { paused = !paused; $("#pause").textContent = paused ? "▶ Chalao" : "⏸ Pause"; };
@@ -154,13 +160,17 @@ function dni() { const s = Math.sin(Math.PI * (hour - 6) / 12); return Math.max(
 function sunPos() { const a = Math.PI * (hour - 6) / 12; return { x: 120 + (W - 240) * (hour - 6) / 12, y: 330 - Math.sin(Math.max(0, Math.min(Math.PI, a))) * 280 }; }
 
 function step(dt) {
-  if ($("#auto").checked) { hour += dt * 0.18; if (hour > 19) { hour = 5; water = salt = saltLayer = freshLvl = 0; } $("#hour").value = hour; }
+  if ($("#auto").checked) { hour += dt * 0.18; if (hour > 19) { hour = 5; water = salt = saltLayer = freshLvl = Ec = Ep = 0; } $("#hour").value = hour; }
   const S = dni(), Tmax = mode === "idea" ? 100 : 565, heat = S / 950;
   T += ((25 + (Tmax - 25) * Math.min(1, heat * 1.3)) - T) * dt * (mode === "idea" ? 0.35 : 0.5);
   const steam = T > 98 ? Math.min(1, (T - 98) / (mode === "idea" ? 3 : 200)) * heat : 0;
   // 1 ha: idea ~6% of 10,000 m² × DNI; better ~16% (+ storage not simulated)
   const eff = mode === "idea" ? 0.06 : 0.15, P = steam > 0 ? S * 10000 * eff / 1e6 : 0;
   rot += dt * steam * 14;
+  const dh = $("#auto").checked ? dt * 0.18 : 0, ghi = Math.max(0, Math.sin(Math.PI * (hour - 6) / 12)) * 800 * ($("#cloud").checked ? 0.35 : 1), Ppv = ghi * 10000 * 0.16 / 1e6;
+  Ec += P * dh * 1000; Ep += Ppv * dh * 1000; // kWh
+  $("#kEc").textContent = Ec.toFixed(0) + " kWh"; $("#kEp").textContent = Ep.toFixed(0) + " kWh";
+  $("#kRs").textContent = `₹${(Ec * 4).toFixed(0)} vs ₹${(Ep * 4).toFixed(0)}`;
   const wRate = steam * (mode === "idea" ? 0.9 : 7.5); // kL per sim-hour (illustrative)
   water += wRate * dt * 0.18 * 10; salt += wRate * dt * 0.18 * 10 * 0.09; saltLayer = Math.min(22, salt / 20); freshLvl = Math.min(1, water / 600);
   if (steam > 0 && Math.random() < steam * 0.9) parts.push({ x: mode === "idea" ? 560 + Math.random() * 60 : 610, y: mode === "idea" ? 330 : 120, vx: 0, vy: -20 - Math.random() * 20, life: 1.6, k: "s" });
@@ -271,6 +281,22 @@ function draw(st, t) {
 function loop(now) { const dt = Math.min(.05, (now - tLast) / 1000) * +$("#spd").value; tLast = now; const st = paused ? step(0) : step(dt); draw(st, now / 1000); requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 
+/* expenditure vs earning (per year, 330 saaf din) */
+function econ(A, D, G) {
+  const tar = +$("#cT").value || 0, wr = +$("#cW").value || 0, sr = +$("#cS").value || 0, days = 330, f = n => n.toLocaleString("en-IN", { maximumFractionDigits: 1 });
+  const cr = n => "₹" + f(n / 1e7) + " cr", sun = A * D;
+  const opts = [
+    { n: "☀️ Solar plates (PV)", cap: A * 0.2 / 1000 * 4e7, om: 0.012, kwh: A * 5.5 * 0.2 * 0.8, w: 0, life: 25 },
+    { n: "💡 Aapka idea — rotating lens + open tank", cap: A * 7000 + 1.5e7, om: 0.04, kwh: sun * 0.06, w: sun * 0.3 * 3.6 / 2.33 * 1 / 1000, life: 15 },
+    { n: "🔧 Better — CSP tower + storage + MED", cap: A * 28000 + 3e7, om: 0.03, kwh: sun * 0.14, w: sun * 0.46 * 3.6 / 2.33 * G / 1000, life: 30 },
+  ];
+  const rows = opts.map(o => { const yk = o.kwh * days, yw = o.w * days, ys = yw / 0.35 * 0.035;
+    const earn = yk * tar + yw * wr + ys * sr, exp = o.cap * o.om, net = earn - exp, pb = net > 0 ? o.cap / net : Infinity, lcoe = (o.cap / o.life + exp) / Math.max(1, yk);
+    return `<tr><td><b>${o.n}</b></td><td>${f(o.kwh)} kWh</td><td>${cr(o.cap)}</td><td>${cr(exp)}</td><td>${cr(yk * tar)}${yw ? `<br><span class="note">+ paani ${cr(yw * wr)} + namak ${cr(ys * sr)}</span>` : ""}</td>
+      <td class="${net > 0 ? "ok" : "bad"}">${cr(net)}</td><td class="${pb < 8 ? "ok" : pb < 15 ? "warn" : "bad"}">${pb === Infinity ? "Kabhi nahi" : f(pb) + " saal"}</td><td>₹${f(lcoe)}</td></tr>`; }).join("");
+  return `<h3>💰 Expenditure vs Earning (1 saal, ${days} saaf din)</h3><table><tr><th>Option</th><th>Bijli / din</th><th>Lagat (capex)</th><th>Kharcha / saal (O&amp;M)</th><th>Kamai / saal</th><th>Net / saal</th><th>Paisa wapas</th><th>Bijli ki asli lagat / unit</th></tr>${rows}</table>
+  <p class="note">Andaze: PV ₹4 cr/MWp, O&amp;M 1.2%; lens ₹7,000/m² (Fresnel + 2-axis tracker) + tank/turbine ₹1.5 cr, O&amp;M 4% (lens safai, salt scaling); CSP ₹28,000/m² + MED ₹3 cr, O&amp;M 3%. Loan interest, subsidy, tax shamil nahi.</p>`;
+}
 /* calculator */
 function calc() {
   const A = +$("#cA").value || 0, D = +$("#cD").value || 0, G = +$("#cG").value || 8, M = $("#cM").value;
@@ -281,10 +307,11 @@ function calc() {
   <tr><td><b>${M === "cog" ? "CSP + MED (aapka idea, practical roop)" : "CSP sirf bijli"}</b></td><td>${f(csp)} kWh</td><td>${f(water)} m³ (${f(water * 1000)} L)</td><td>${f(saltT, 1)} t</td><td>${f(csp / 5)}</td></tr>
   <tr><td>Solar plates (PV) same area</td><td>${f(pv)} kWh</td><td>—</td><td>—</td><td>${f(pv / 5)}</td></tr>
   <tr><td>PV ki saari bijli RO plant mein</td><td>0</td><td>${f(ro)} m³</td><td>(brine)</td><td>0</td></tr></table>
+  ${econ(A, D, G)}
   <p>Area par aane wali dhoop: <b>${f(sun)} kWh/din</b>. Andazan keemat: CSP bijli ≈ ₹${f(csp * 10)} /din (₹10/unit) vs PV bijli ≈ ₹${f(pv * 3)} /din banane ka kharcha (₹3/unit).
   ${M === "cog" ? `Paani ki value (₹50/m³) ≈ ₹${f(water * 50)} /din + namak ≈ ₹${f(saltT * 2000)} /din.` : ""}</p>`;
 }
-["#cA", "#cD", "#cG", "#cM"].forEach(s => $(s).oninput = calc); calc();
+["#cA", "#cD", "#cG", "#cM", "#cT", "#cW", "#cS"].forEach(s => $(s).oninput = calc); calc();
 
 /* Hindi voice */
 const SAY = "यह आपका आइडिया है: समुद्र का पानी पंप से किनारे के टैंक में आता है। ऊपर लगा लेंस या शीशे सूरज की सीधी धूप को एक जगह इकट्ठा करते हैं, जिससे पानी भाप बनता है। भाप टरबाइन घुमाती है और जनरेटर बिजली बनाता है। टरबाइन के बाद भाप को ठंडा करने पर मीठा पानी मिलता है, और टैंक में बचे खारे पानी से नमक निकलता है। ध्यान रखें: प्रिज़्म धूप को इकट्ठा नहीं करता, इसके लिए शीशे या फ्रेज़नेल लेंस चाहिए। खुले टैंक में भाप सौ डिग्री से ज़्यादा गरम नहीं होती, इसलिए बिजली कम बनती है। असली प्लांट में शीशों से पिघला नमक पाँच सौ डिग्री तक गरम किया जाता है, जिससे रात में भी बिजली बनती है। सिर्फ़ बिजली के लिए सोलर पैनल सस्ते हैं, लेकिन बिजली और मीठा पानी दोनों चाहिए तो यह कॉन्सेप्ट काम का है।";
