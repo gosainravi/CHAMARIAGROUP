@@ -360,7 +360,7 @@ function render(){
       const wm=c.querySelector('.wm');const im=new Image();im.onload=()=>{wm.style.backgroundImage='url("'+u.signedUrl+'")';wm.classList.add('on');};im.src=u.signedUrl;}})();
   const wcs=rows.filter(r=>/world boccia championships/i.test(r.event_name)&&!/regional/i.test(r.event_name)&&kind(r.individual_result)!=='up');
   $('wcList').innerHTML=wcs.map(r=>'<div class="wc">'+(/seoul 2026/i.test(r.event_name)?'<div class="wc-banner"></div><img class="elogo" src="seoul2026-logo.png" alt="Seoul 2026 World Boccia Championships">':'<div class="globe">🌏</div>')+'<div><div class="lbl">Team India · BC3 Men\'s Individual</div><h3>'+esc(r.event_name)+'</h3>'+
-    '<div class="meta">'+esc(r.location)+' · '+esc(r.dated)+'</div><div class="chips"><span class="chip">🎽 Represented India</span><span class="chip">'+esc(nice(r.individual_result))+'</span><span class="chip">World-level field</span></div>'+certBtns(r)+'</div></div>').join('');
+    '<div class="meta">'+esc(r.location)+' · '+esc(r.dated)+'</div><div class="chips"><span class="chip">🎽 Represented India</span><span class="chip">'+esc(nice(r.individual_result))+'</span><span class="chip">World-level field</span>'+(/seoul 2026/i.test(r.event_name)?'<a class="chip" href="#coach" style="text-decoration:none;color:inherit">🧑‍🏫 Coach: David Henriques</a>':'')+'</div>'+certBtns(r)+'</div></div>').join('');
   if(!wcs.length) $('worlds').style.display='none';
   renderTl();
   document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
