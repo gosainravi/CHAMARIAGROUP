@@ -136,6 +136,21 @@
   .wc .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
   .wc .chip{padding:6px 14px;border-radius:20px;background:rgba(255,255,255,.06);border:1px solid var(--line);font-size:12.5px;font-weight:700;}
   @media(max-width:620px){.wc{grid-template-columns:1fr;text-align:center}.wc .globe,.wc .elogo{margin:0 auto}.wc .chips{justify-content:center}}
+  .coach{display:grid;grid-template-columns:auto 1fr;gap:30px;align-items:center;border-radius:28px;padding:36px;
+    background:radial-gradient(circle at 8% 12%,rgba(46,189,107,.16),transparent 50%),linear-gradient(140deg,#14202a,#14141E 62%);border:1px solid rgba(46,189,107,.3);}
+  .coach .cbadge{width:132px;height:132px;border-radius:50%;display:grid;place-items:center;text-align:center;font-family:var(--serif);font-size:44px;font-weight:700;color:var(--gold);
+    background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.12),rgba(255,255,255,.02));border:2px solid rgba(245,197,66,.45);}
+  .coach .cbadge small{display:block;font-family:var(--sans);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--soft);font-weight:700;margin-top:-6px;}
+  .coach .lbl{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#5FE39A;font-weight:700;}
+  .coach h3{font-family:var(--serif);font-size:clamp(24px,3.4vw,34px);margin:6px 0 4px;}
+  .coach .from{color:var(--soft);font-size:14px;margin-bottom:12px;}
+  .coach p{color:#C9C9DA;font-size:15px;line-height:1.7;margin:0 0 10px;max-width:720px;}
+  .coach .chips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px;}
+  .coach .chip{padding:6px 14px;border-radius:20px;background:rgba(255,255,255,.06);border:1px solid var(--line);font-size:12.5px;font-weight:700;}
+  .coach .letter{display:inline-flex;align-items:center;gap:8px;margin-top:14px;padding:10px 18px;border-radius:24px;text-decoration:none;font-weight:700;font-size:14px;
+    background:rgba(46,189,107,.14);border:1px solid rgba(46,189,107,.4);color:#5FE39A;} .coach .letter:hover{background:rgba(46,189,107,.26);}
+  .coach .note{margin-top:8px;font-size:12px;color:var(--soft);}
+  @media(max-width:620px){.coach{grid-template-columns:1fr;text-align:center;padding:22px}.coach .cbadge{margin:0 auto}.coach .chips{justify-content:center}.coach p{margin-left:auto;margin-right:auto}}
   .rank{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;}
   .rbox{border-radius:24px;padding:26px;background:var(--card);border:1px solid var(--line);}
   .rbox.in{background:linear-gradient(150deg,rgba(255,153,51,.16),var(--card) 45%,rgba(46,189,107,.12));border-color:rgba(255,153,51,.35);}
@@ -164,7 +179,7 @@
 </style>
 </head>
 <body>
-<div class="nav"><a href="index.html">← Sachin Chamaria Page</a><div class="links"><a href="#highlights">Highlights</a><a href="#ranking">Ranking</a><a href="#asian">Asian Para Games</a><a href="#worlds">World Championships</a><a href="#national">National</a><a href="#journey">Journey</a><a href="#gallery">Gallery</a><a href="#licences">Licences</a></div></div>
+<div class="nav"><a href="index.html">← Sachin Chamaria Page</a><div class="links"><a href="#highlights">Highlights</a><a href="#ranking">Ranking</a><a href="#asian">Asian Para Games</a><a href="#worlds">World Championships</a><a href="#coach">Coach</a><a href="#national">National</a><a href="#journey">Journey</a><a href="#gallery">Gallery</a><a href="#licences">Licences</a></div></div>
 
 <header class="hero split">
   <div class="heroimg" id="heroimg"></div>
@@ -210,6 +225,24 @@
   <div class="kicker">The pinnacle of the sport</div>
   <div class="sh"><h2>World Boccia Championships</h2><p>Represented India at the World Boccia Championships, the biggest event on the Boccia calendar outside the Paralympics.</p></div>
   <div id="wcList" style="display:grid;gap:18px"></div>
+</section>
+
+<section id="coach" class="reveal">
+  <div class="kicker">Behind the athlete</div>
+  <div class="sh"><h2>International coach</h2><p>Sachin is guided at international events by a coach officially designated by the Boccia Sports Federation of India.</p></div>
+  <div class="coach">
+    <div class="cbadge"><div>DH<small>Coach</small></div></div>
+    <div>
+      <div class="lbl">International Boccia Coach · Portugal</div>
+      <h3>David Manuel Domingues Henriques</h3>
+      <div class="from">Resident of Portugal · Officially designated Coach, Boccia Sports Federation of India</div>
+      <p>David Henriques travelled to Cairo, Egypt as Sachin's international coach for the <b>Cairo 2026 World Boccia Challenger</b> (25–31 July 2026, Dr. Hassan Mostafa Sports Hall, Giza), where Sachin represented India in the BC3 Male category.</p>
+      <p>Designated by the Federation to accompany and coach Sachin throughout the tournament, his role covers athlete preparation, technical guidance, competition support, performance management and coaching assistance. His travel, accommodation and local transport were arranged through the Federation with the Local Organizing Committee, Cairo.</p>
+      <div class="chips"><span class="chip">🌍 Cairo 2026 World Boccia Challenger</span><span class="chip">🎯 BC3 Male</span><span class="chip">🇮🇳 Team India</span></div>
+      <a class="letter" href="coach/BSFI-451-Coach-Letter.pdf" target="_blank" rel="noopener">✉️ View BSFI letter · Ref BSFI/26/451</a>
+      <div class="note">Official confirmation letter issued by the Boccia Sports Federation of India on 23 June 2026 (passport number masked).</div>
+    </div>
+  </div>
 </section>
 
 <section id="national" class="reveal">
