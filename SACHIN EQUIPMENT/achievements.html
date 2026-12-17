@@ -163,6 +163,13 @@
   .ylink{text-decoration:none;color:inherit;cursor:pointer;transition:border-color .2s,transform .2s;} .ylink:hover{border-color:#9DB8FF;transform:translateY(-2px);}
   #wrChart a{cursor:pointer;}
   .yr b{display:block;font-family:var(--serif);font-size:20px;} .yr span{font-size:11px;color:var(--soft);}
+  .coach-rank{margin:6px 0 14px;padding:14px 16px;border-radius:16px;background:rgba(91,140,255,.08);border:1px solid rgba(91,140,255,.25);}
+  .coach-rank .cr-h{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9DB8FF;font-weight:700;margin-bottom:10px;}
+  .coach-rank .cr-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+  .coach-rank .cr-row span{display:flex;flex-direction:column;align-items:center;min-width:54px;padding:6px 8px;border-radius:12px;background:rgba(255,255,255,.05);font-size:11px;color:var(--soft);}
+  .coach-rank .cr-row b{font-family:var(--serif);font-size:19px;color:var(--ink);} .coach-rank .cr-row .up b{color:#9DB8FF;} .coach-rank .cr-row .best{border:1px solid var(--gold);} .coach-rank .cr-row .best b{color:var(--gold);}
+  .coach-rank .cr-row i{font-style:normal;color:var(--soft);} .coach-rank .cr-n{margin-top:10px;font-size:13.5px;color:var(--soft);}
+  @media(max-width:620px){.coach-rank .cr-row{justify-content:center}.coach-rank .cr-row i{display:none}}
   .reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease;} .reveal.in{opacity:1;transform:none;}
   @media(max-width:620px){.ti{grid-template-columns:1fr}.ti .res{grid-row:auto;grid-column:1;justify-content:flex-start}.nav{flex-direction:column;align-items:stretch;gap:8px;padding:10px 14px;background:rgba(11,11,18,.96);}
     .nav .links{display:flex;overflow-x:auto;gap:8px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
@@ -238,7 +245,8 @@
       <div class="from">Resident of Portugal · Sachin's coach since June 2022 · Officially designated Coach, Boccia Sports Federation of India</div>
       <p>David Henriques has coached Sachin continuously since <b>June 2022</b>, in India and at international events. He was Sachin's officially designated coach at the <b>Seoul 2026 World Boccia Championships</b> and the <b>Cairo 2026 World Boccia Challenger</b> (25–31 July 2026, Giza), where Sachin represented India in the BC3 Male category.</p>
       <p>Designated by the Federation to accompany and coach Sachin throughout the tournament, his role covers athlete preparation, technical guidance, competition support, performance management and coaching assistance. His travel, accommodation and local transport were arranged through the Federation with the Local Organizing Committee, Cairo.</p>
-      <div class="chips"><span class="chip">📅 Coach since June 2022</span><span class="chip">🌏 Seoul 2026 World Championships</span><span class="chip">🌍 Cairo 2026 World Boccia Challenger</span><span class="chip">🎯 BC3 Male</span><span class="chip">🇮🇳 Team India</span></div>
+      <div class="coach-rank"><div class="cr-h">📈 World ranking under his coaching · BC3 Men (31 Dec)</div><div class="cr-row"><span><b>#41</b>2022</span><i>→</i><span><b>#61</b>2023</span><i>→</i><span class="up"><b>#22</b>2024</span><i>→</i><span class="best"><b>#20</b>2025</span><i>→</i><span class="up"><b>#22</b>2026</span></div><div class="cr-n">Climbed 41 places from 2023 to a career-best <b>World No. 20</b> in 2025, and has held a top-25 world ranking since.</div></div>
+      <div class="chips"><span class="chip">📅 Coach since June 2022</span><span class="chip">🌏 Seoul 2026 World Championships</span><span class="chip">🌍 Cairo 2026 World Boccia Challenger</span><span class="chip">🎯 BC3 Male</span><span class="chip">🎽 Team India</span></div>
       <a class="letter" href="coach/BSFI-451-Coach-Letter.pdf" target="_blank" rel="noopener">✉️ View BSFI letter · Ref BSFI/26/451</a>
       <div class="note">Official confirmation letter issued by the Boccia Sports Federation of India on 23 June 2026 (passport number masked).</div>
     </div>
