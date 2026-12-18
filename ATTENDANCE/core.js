@@ -198,7 +198,7 @@ function summarise(events, untilTs) {
 const pad = n => String(n).padStart(2, "0");
 const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 // 18 Dec 2026: how a punch was made, for history lists – approved out duty and regularisation are not GPS punches
-const punchSrc = (e, gps = "GPS", bio = "Biometric") => e.od ? "Out duty (approved)" : e.reg ? "Regularised" : e.source === "biometric" ? (e.method || e.device || bio) : gps;
+const punchSrc = (e, gps = "GPS", bio = "Biometric") => e.od ? "OD" : e.reg ? "Regularised" : e.source === "biometric" ? (e.method || e.device || bio) : gps;
 // 18 Dec 2026: a time that comes from an approved out duty shows "(OD)" after it, wherever it is shown
 const _odTs = { a: null, n: -1, set: new Set() };
 const odTag = ts => { const ev = typeof API !== "undefined" && API.db?.events; if (!ev || !ts) return "";
