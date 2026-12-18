@@ -84,12 +84,13 @@ function start() {
     });
     return out;
   }
+  // 18 Dec 2026: a phone also sends its own OD / short leave and regularisation requests (before this they stayed on the phone)
   const mayWrite = (path, obj) => {
     if (path === "config/company") return !!API.session?.owner;
     if (path.startsWith("@dir/")) return S.admin;
     if (S.admin) return true;
     const me = S.empId;
-    return !!me && (path === `employees/${me}` || path === `bindings/${me}` || path === `contacts/${me}` || (/^att(Events|Samples|Leaves)\//.test(path) && obj?.empId === me) || /^(notes|audit)\//.test(path));
+    return !!me && (path === `employees/${me}` || path === `bindings/${me}` || path === `contacts/${me}` || (/^att(Events|Samples|Leaves|Regs|OutDuty)\//.test(path) && obj?.empId === me) || /^(notes|audit)\//.test(path));
   };
   const OWN_KEYS = ["device", "devices", "deviceInfo", "deviceAt", "face", "facePhoto", "faceAt", "photo", "lastSeen", "mobileHash", "mobileLast4"];
   S.dropBind = new Set();   // phone links Admin reset on purpose (the only links ever deleted)
