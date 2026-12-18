@@ -5,7 +5,7 @@
 
 const ods = () => (API.db.outduty ||= []);
 const OD_TYPES = { OD: "Out duty", STL: "Short leave" }, odType = o => o.kind === "STL" ? "STL" : "OD";
-const odPill = s => `<span class="pill ${s === "Cancelled" ? "grey" : s === "Rejected" ? "bad" : "ok"}">${s === "Cancelled" || s === "Rejected" ? s : "Recorded"}</span>`;
+const odPill = s => `<span class="pill ${s === "Cancelled" ? "grey" : s === "Rejected" ? "bad" : s === "Pending" ? "warn" : "ok"}">${s}</span>`;
 const odAuth = o => o.authBy || (o.status === "Approved" ? o.byName : "") || "";
 
 API.applyOutDuty = function ({ kind, day, fromT, toT, location, purpose, authBy }) {
@@ -26,8 +26,20 @@ API.decideOutDuty = function (id, status) {
   if (status === "Cancelled") { if (o.empId !== me.id) throw new Error("Only your own request can be cancelled."); }
   else API.requireAdmin();
   o.status = status; o.by = me.id; o.byName = me.name; o.at = Date.now();
+  if (status === "Approved" && odType(o) === "OD") odToPunch(o);
   LocalServer.audit(me.id, "outduty-" + status, o.empId + " " + o.day); LocalServer.save();
 };
+/* 18 Dec 2026: approved OD → its "time to" becomes the day's out time (only when later than the check-out, or no check-out);
+   no check-in that day → its "time from" becomes the in time. Same kind of record as an approved regularisation. */
+function odToPunch(o) {
+  const e = API.db.employees.find(x => x.id === o.empId), at = t => { const [h, m] = t.split(":").map(Number); const d = new Date(o.day + "T00:00"); d.setHours(h, m, 0, 0); return d.getTime(); };
+  const evs = API.db.events.filter(x => x.empId === o.empId && x.day === o.day), ins = evs.filter(x => x.kind === "IN"), outs = evs.filter(x => x.kind === "OUT");
+  const add = (k, t) => API.db.events.push({ id: "OD-" + o.id + "-" + k, empId: o.empId, day: o.day, kind: k, type: k, ts: at(t), source: "outduty", od: true, office: e?.office || "", note: "Out duty: " + String(o.purpose || "").slice(0, 120) });
+  if (!ins.length) add("IN", o.fromT);
+  const lastOut = outs.length ? Math.max(...outs.map(x => x.ts)) : 0;
+  if (at(o.toT) > lastOut) add("OUT", o.toT);
+  API.db.events.sort((a, b) => a.ts - b.ts);
+}
 
 /* ---------- user: report out duty ---------- */
 function viewOutDuty() {
@@ -64,20 +76,25 @@ function adOutDuty(p) {
     <div class="filters"><div><label>From</label><input type="date" id="odfr" value="${OD_F.from}"></div><div><label>To</label><input type="date" id="odto" value="${OD_F.to}"></div>
       <div><label>User</label><select id="odem"><option value="">All users</option>${emps.map(e => `<option value="${esc(e.id)}" ${e.id === OD_F.emp ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select></div>
       <div><label>Type</label><select id="odk"><option value="">OD + STL</option><option value="OD" ${OD_F.k === "OD" ? "selected" : ""}>Out duty (OD)</option><option value="STL" ${OD_F.k === "STL" ? "selected" : ""}>Short leave (STL)</option></select></div>
-      <div><label>Status</label><select id="odst">${["", "Cancelled"].map(s => `<option value="${s}" ${s === OD_F.st ? "selected" : ""}>${s || "All"}</option>`).join("")}</select></div>
+      <div><label>Status</label><select id="odst">${["", "Pending", "Approved", "Rejected", "Cancelled"].map(s => `<option value="${s}" ${s === OD_F.st ? "selected" : ""}>${s || "All"}</option>`).join("")}</select></div>
       <div style="flex:0"><button class="btn ghost" id="odcsv">⬇ Excel (CSV)</button></div></div>
     <p class="muted small">${L.filter(o => odType(o) === "OD").length} OD · ${L.filter(o => odType(o) === "STL").length} STL · ${L.length} record(s)</p>
     ${L.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>User name</th><th>Type</th><th>Date</th><th>Time from</th><th>Time to</th><th>Hours</th><th>Location</th><th>Purpose / reason</th><th>Status</th><th>Authorised by</th></tr></thead><tbody>
-    ${L.map(o => `<tr><td><b>${esc(nm(o.empId))}</b></td><td><span class="odk ${odType(o)}">${odType(o)}</span></td><td>${fmtDay(o.day)}</td><td>${o.fromT}</td><td>${o.toT}</td><td>${hrs(o)}</td><td>${esc(o.location || "—")}</td><td>${esc(o.purpose)}</td><td>${odPill(o.status)}</td>
+    ${L.map(o => `<tr><td><b>${esc(nm(o.empId))}</b></td><td><span class="odk ${odType(o)}">${odType(o)}</span></td><td>${fmtDay(o.day)}</td><td>${o.fromT}</td><td>${o.toT}</td><td>${hrs(o)}</td><td>${esc(o.location || "—")}</td><td>${esc(o.purpose)}</td><td>${odPill(o.status)}${o.status === "Pending" ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:nowrap"><button class="btn sm" data-oa="${o.id}">Approve</button><button class="btn ghost sm" data-or="${o.id}">Reject</button></div>` : ""}</td>
       <td>${esc(odAuth(o) || "—")}</td>
 </tr>`).join("")}</tbody></table></div>`
     : `<p class="muted" style="text-align:center;padding:24px">No out duty in this period.</p>`}</div>`;
   const re = () => { OD_F = { from: $("#odfr").value, to: $("#odto").value, emp: $("#odem").value, st: $("#odst").value, k: $("#odk").value }; adOutDuty(p); };
   ["#odfr", "#odto", "#odem", "#odst", "#odk"].forEach(s => $(s).onchange = re);
+  const act = (id, st) => { const o = ods().find(x => x.id === id);
+    if (st === "Approved" && o && odType(o) === "OD" && !confirm(`Approve this out duty? ${o.toT} will be ${nm(o.empId)}'s out time on ${fmtDay(o.day)} (if later than the check-out).`)) return;
+    try { API.decideOutDuty(id, st); } catch (e) { return alert(e.message); } adOutDuty(p); };
+  p.querySelectorAll("[data-oa]").forEach(b => b.onclick = () => act(b.dataset.oa, "Approved"));
+  p.querySelectorAll("[data-or]").forEach(b => b.onclick = () => act(b.dataset.or, "Rejected"));
   $("#odcsv").onclick = () => {
     const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = [["User name", "Type", "Date", "Time from", "Time to", "Hours", "Location", "Purpose / reason", "Status", "Authorised by"]]
-      .concat(L.map(o => [nm(o.empId), OD_TYPES[odType(o)], o.day, o.fromT, o.toT, hrs(o), o.location, o.purpose, o.status === "Cancelled" || o.status === "Rejected" ? o.status : "Recorded", odAuth(o)]));
+      .concat(L.map(o => [nm(o.empId), OD_TYPES[odType(o)], o.day, o.fromT, o.toT, hrs(o), o.location, o.purpose, o.status, odAuth(o)]));
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
     a.download = `od-stl-${OD_F.from}-to-${OD_F.to}.csv`; a.click();
   };

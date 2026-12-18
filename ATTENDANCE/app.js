@@ -210,7 +210,7 @@ function historyCard(empId) {
 function timeline(evs, forEmp) {
   if (forEmp) evs = evs.filter(e => !["GAP_START", "GAP_END", "EXIT", "ENTRY"].includes(e.kind));   // left / re-entered office: Admin only
   const L = { IN: "Checked in", OUT: "Checked out", EXIT: "Left office", ENTRY: "Re-entered office", GAP_START: "Tracking stopped (page closed / no GPS)", GAP_END: "Tracking resumed" };
-  return `<ul class="timeline">${evs.map(e => `<li><time>${tm(e.ts)}</time><span>${L[e.kind] || e.kind}${e.source === "biometric" ? ` <span class="pill grey">Biometric · ${esc(e.device)}</span>` : ""}${e.offline ? ` <span class="pill warn">No internet · sent ${e.recvAt ? tm(e.recvAt.toMillis ? e.recvAt.toMillis() : (e.recvAt.seconds || 0) * 1000) : "later"}</span>` : ""}${e.dist != null ? ` <span class="muted small">${e.dist} m</span>` : ""}${e.flags?.length ? ` <span class="pill bad">${esc(e.flags.join("; "))}</span>` : ""}</span></li>`).join("") || "<li class='muted'>No activity</li>"}</ul>`;
+  return `<ul class="timeline">${evs.map(e => `<li><time>${tm(e.ts)}</time><span>${L[e.kind] || e.kind}${e.source === "biometric" ? ` <span class="pill grey">Biometric · ${esc(e.device)}</span>` : ""}${e.od ? ` <span class="pill ok">Out duty</span>` : ""}${e.offline ? ` <span class="pill warn">No internet · sent ${e.recvAt ? tm(e.recvAt.toMillis ? e.recvAt.toMillis() : (e.recvAt.seconds || 0) * 1000) : "later"}</span>` : ""}${e.dist != null ? ` <span class="muted small">${e.dist} m</span>` : ""}${e.flags?.length ? ` <span class="pill bad">${esc(e.flags.join("; "))}</span>` : ""}</span></li>`).join("") || "<li class='muted'>No activity</li>"}</ul>`;
 }
 
 /* Geo gate shown inside the camera: same checks the server runs */
