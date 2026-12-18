@@ -60,7 +60,7 @@ ${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<merg
 /* ---------- report data ---------- */
 const RPT_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const rptDate = d => `${RPT_MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}, ${d.slice(0, 4)}`;
-const rptTime = ts => { if (!ts) return "--"; const d = new Date(ts); let h = d.getHours(); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return `${pad(h)}:${pad(d.getMinutes())} ${ap}`; };
+const rptTime = ts => { if (!ts) return "--"; const d = new Date(ts); let h = d.getHours(); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return `${pad(h)}:${pad(d.getMinutes())} ${ap}${odTag(ts)}`; };
 const rptDur = min => { min = Math.round(min); if (!(min > 0)) return "--"; const h = Math.floor(min / 60), m = min % 60; return h ? `${h} hr ${m} min` : `${m} min`; };
 const r1 = n => (Math.round(n * 10) / 10).toFixed(1);
 

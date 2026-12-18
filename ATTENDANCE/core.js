@@ -197,7 +197,12 @@ function summarise(events, untilTs) {
 /* ---------- Formatting ---------- */
 const pad = n => String(n).padStart(2, "0");
 const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const tm = ts => ts ? new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: !(typeof API !== "undefined" && API.db?.settings?.time24) }) : "—";
+// 18 Dec 2026: a time that comes from an approved out duty shows "(OD)" after it, wherever it is shown
+const _odTs = { a: null, n: -1, set: new Set() };
+const odTag = ts => { const ev = typeof API !== "undefined" && API.db?.events; if (!ev || !ts) return "";
+  if (_odTs.a !== ev || _odTs.n !== ev.length) { _odTs.a = ev; _odTs.n = ev.length; _odTs.set = new Set(ev.filter(e => e.od).map(e => e.ts)); }
+  return _odTs.set.has(ts) ? " (OD)" : ""; };
+const tm = ts => ts ? new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: !(typeof API !== "undefined" && API.db?.settings?.time24) }) + odTag(ts) : "—";
 const dur = ms => { if (!ms || ms < 0) return "0m"; const m = Math.round(ms / 60000); return (m >= 60 ? Math.floor(m / 60) + "h " : "") + (m % 60) + "m"; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
