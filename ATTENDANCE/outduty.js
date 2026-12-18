@@ -71,6 +71,7 @@ function adOutDuty(p) {
   const emps = API.db.employees.slice().sort((a, b) => String(a.name).localeCompare(b.name)), nm = id => API.db.employees.find(e => e.id === id)?.name || id;
   const L = ods().filter(o => o.day >= OD_F.from && o.day <= OD_F.to && (!OD_F.emp || o.empId === OD_F.emp) && (!OD_F.st || o.status === OD_F.st) && (!OD_F.k || odType(o) === OD_F.k))
     .sort((a, b) => b.day.localeCompare(a.day) || a.fromT.localeCompare(b.fromT));
+  const PEND = L.filter(o => o.status === "Pending");
   const hrs = o => { const m = toMin(o.toT) - toMin(o.fromT); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; };
   p.innerHTML = `<div class="card"><h2 style="margin-top:0">OD / Short leave report</h2>
     <div class="filters"><div><label>From</label><input type="date" id="odfr" value="${OD_F.from}"></div><div><label>To</label><input type="date" id="odto" value="${OD_F.to}"></div>
@@ -78,9 +79,10 @@ function adOutDuty(p) {
       <div><label>Type</label><select id="odk"><option value="">OD + STL</option><option value="OD" ${OD_F.k === "OD" ? "selected" : ""}>Out duty (OD)</option><option value="STL" ${OD_F.k === "STL" ? "selected" : ""}>Short leave (STL)</option></select></div>
       <div><label>Status</label><select id="odst">${["", "Pending", "Approved", "Rejected", "Cancelled"].map(s => `<option value="${s}" ${s === OD_F.st ? "selected" : ""}>${s || "All"}</option>`).join("")}</select></div>
       <div style="flex:0"><button class="btn ghost" id="odcsv">⬇ Excel (CSV)</button></div></div>
-    <p class="muted small">${L.filter(o => odType(o) === "OD").length} OD · ${L.filter(o => odType(o) === "STL").length} STL · ${L.length} record(s)</p>
-    ${L.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>User name</th><th>Type</th><th>Date</th><th>Time from</th><th>Time to</th><th>Hours</th><th>Location</th><th>Purpose / reason</th><th>Status</th><th>Authorised by</th></tr></thead><tbody>
-    ${L.map(o => `<tr><td><b>${esc(nm(o.empId))}</b></td><td><span class="odk ${odType(o)}">${odType(o)}</span></td><td>${fmtDay(o.day)}</td><td>${o.fromT}</td><td>${o.toT}</td><td>${hrs(o)}</td><td>${esc(o.location || "—")}</td><td>${esc(o.purpose)}</td><td>${odPill(o.status)}${o.status === "Pending" ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:nowrap"><button class="btn sm" data-oa="${o.id}">Approve</button><button class="btn ghost sm" data-or="${o.id}">Reject</button></div>` : ""}</td>
+    <p class="muted small">${L.filter(o => odType(o) === "OD").length} OD · ${L.filter(o => odType(o) === "STL").length} STL · ${L.length} record(s)${PEND.length ? ` · <b>${PEND.length} pending</b>` : ""}</p>
+    ${PEND.length ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn sm" id="odsel" disabled>Approve selected (0)</button><button class="btn ghost sm" id="odall">Approve all pending (${PEND.length})</button></div>` : ""}
+    ${L.length ? `<div class="scroll"><table class="tbl"><thead><tr><th style="width:34px">${PEND.length ? `<input type="checkbox" id="odck" title="Select all pending" style="width:auto">` : ""}</th><th>User name</th><th>Type</th><th>Date</th><th>Time from</th><th>Time to</th><th>Hours</th><th>Location</th><th>Purpose / reason</th><th>Status</th><th>Authorised by</th></tr></thead><tbody>
+    ${L.map(o => `<tr><td>${o.status === "Pending" ? `<input type="checkbox" class="odc" data-id="${o.id}" style="width:auto">` : ""}</td><td><b>${esc(nm(o.empId))}</b></td><td><span class="odk ${odType(o)}">${odType(o)}</span></td><td>${fmtDay(o.day)}</td><td>${o.fromT}</td><td>${o.toT}</td><td>${hrs(o)}</td><td>${esc(o.location || "—")}</td><td>${esc(o.purpose)}</td><td>${odPill(o.status)}${o.status === "Pending" ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:nowrap"><button class="btn sm" data-oa="${o.id}">Approve</button><button class="btn ghost sm" data-or="${o.id}">Reject</button></div>` : ""}</td>
       <td>${esc(odAuth(o) || "—")}</td>
 </tr>`).join("")}</tbody></table></div>`
     : `<p class="muted" style="text-align:center;padding:24px">No out duty in this period.</p>`}</div>`;
@@ -91,6 +93,17 @@ function adOutDuty(p) {
     try { API.decideOutDuty(id, st); } catch (e) { return alert(e.message); } adOutDuty(p); };
   p.querySelectorAll("[data-oa]").forEach(b => b.onclick = () => act(b.dataset.oa, "Approved"));
   p.querySelectorAll("[data-or]").forEach(b => b.onclick = () => act(b.dataset.or, "Rejected"));
+  // 18 Dec 2026: select and approve many at once; approving an OD also sets its out time, same as one by one
+  const picked = () => [...p.querySelectorAll(".odc:checked")].map(c => c.dataset.id);
+  const sync = () => { const n = picked().length, b = $("#odsel"); if (b) { b.disabled = !n; b.textContent = `Approve selected (${n})`; } const all = $("#odck"); if (all) all.checked = n && n === PEND.length; };
+  p.querySelectorAll(".odc").forEach(c => c.onchange = sync);
+  if ($("#odck")) $("#odck").onchange = e => { p.querySelectorAll(".odc").forEach(c => c.checked = e.target.checked); sync(); };
+  const many = ids => { if (!ids.length) return; const n = ids.filter(id => odType(ods().find(o => o.id === id) || {}) === "OD").length;
+    if (!confirm(`Approve ${ids.length} request(s)?${n ? ` For ${n} out duty, the "time to" becomes that day's out time (if later than the check-out).` : ""}`)) return;
+    let ok = 0; const bad = []; for (const id of ids) { try { API.decideOutDuty(id, "Approved"); ok++; } catch (e) { bad.push(e.message); } }
+    if (bad.length) alert(`${ok} approved, ${bad.length} not: ${bad[0]}`); adOutDuty(p); };
+  if ($("#odsel")) $("#odsel").onclick = () => many(picked());
+  if ($("#odall")) $("#odall").onclick = () => many(PEND.map(o => o.id));
   $("#odcsv").onclick = () => {
     const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = [["User name", "Type", "Date", "Time from", "Time to", "Hours", "Location", "Purpose / reason", "Status", "Authorised by"]]
