@@ -344,7 +344,7 @@ adDash = function (p, day, site) {
   const wrap = document.createElement("div"); wrap.className = "dash"; wrap.style.marginTop = "16px";
   wrap.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Recent access history</h2><a href="#/admin/logs">View all →</a></div>
     <div class="scroll" style="margin-top:10px;max-height:420px"><table class="tbl"><thead><tr><th>Name</th><th>Date</th><th>Access type</th><th>Event type</th><th>Direction</th><th>Location</th><th>Photo</th></tr></thead><tbody>
-    ${recent.map(e => `<tr><td>${esc(name(e.empId))}</td><td>${fmtDay(e.day)} ${tm(e.ts)}</td><td>${e.source === "biometric" ? esc(e.method || "Biometric") : "GPS"}</td><td>${L[e.kind][0]}</td>
+    ${recent.map(e => `<tr><td>${esc(name(e.empId))}</td><td>${fmtDay(e.day)} ${tm(e.ts)}</td><td>${esc(punchSrc(e))}</td><td>${L[e.kind][0]}</td>
       <td><b style="color:${L[e.kind][1] === "ENTRY" ? "var(--ok)" : "var(--bad)"}">${L[e.kind][1]}</b></td><td>${e.lat != null ? `<a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${e.lat}&mlon=${e.lng}#map=19/${e.lat}/${e.lng}">${e.dist} m</a>` : esc(e.device || "—")}</td>
       <td>${e.photo ? `<img src="${e.photo}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover">` : "—"}</td></tr>`).join("") || "<tr><td colspan=7 class=muted>No access yet.</td></tr>"}</tbody></table></div></div>
     <div class="card"><h2>Today's attendance</h2><table class="tbl"><thead><tr><th>Shift</th><th>On time</th><th>Late</th><th>Inside</th><th>Not in</th></tr></thead><tbody>

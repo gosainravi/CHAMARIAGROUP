@@ -197,6 +197,8 @@ function summarise(events, untilTs) {
 /* ---------- Formatting ---------- */
 const pad = n => String(n).padStart(2, "0");
 const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+// 18 Dec 2026: how a punch was made, for history lists – approved out duty and regularisation are not GPS punches
+const punchSrc = (e, gps = "GPS", bio = "Biometric") => e.od ? "Out duty (approved)" : e.reg ? "Regularised" : e.source === "biometric" ? (e.method || e.device || bio) : gps;
 // 18 Dec 2026: a time that comes from an approved out duty shows "(OD)" after it, wherever it is shown
 const _odTs = { a: null, n: -1, set: new Set() };
 const odTag = ts => { const ev = typeof API !== "undefined" && API.db?.events; if (!ev || !ts) return "";
@@ -325,7 +327,9 @@ const API = {
   },
   logout() { this.session = null; sessionStorage.removeItem(KEY + "-s"); },
 
-  events(empId, day) { return this.db.events.filter(e => e.empId === empId && e.day === day).sort((a, b) => a.ts - b.ts); },
+  // 18 Dec 2026: the phone's own check-in always wins – a check-in made from an approved OD counts only on a day with no phone check-in
+  events(empId, day) { const L = this.db.events.filter(e => e.empId === empId && e.day === day), own = L.some(e => e.kind === "IN" && !e.od);
+    return L.filter(e => !(own && e.od && e.kind === "IN")).sort((a, b) => a.ts - b.ts); },
   /* 10 Dec 2026: tracking, gap and "location off" records come only from the phone that made the open check-in.
      Another phone or a laptop signed in as the same user (no GPS, page hidden) must not write them. Old check-ins
      without the phone id keep the earlier behaviour. */

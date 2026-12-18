@@ -91,7 +91,8 @@ function adDash(p, day = dayKey(Date.now()), site = "") {
 
 /* ---------- Activity logs ---------- */
 function adLogs(p, day = dayKey(Date.now()), q = "", kind = "") {
-  const D = API.db, L = { IN: ["Check-in", "ENTRY"], OUT: ["Check-out", "EXIT"], ENTRY: ["Re-entered office", "ENTRY"], EXIT: ["Left office", "EXIT"] };
+  // 18 Dec 2026: check-in / check-out only; leaving and re-entering the office is on its own page (Office exit / re-entry)
+  const D = API.db, L = { IN: ["Check-in", "ENTRY"], OUT: ["Check-out", "EXIT"] };
   const name = id => D.employees.find(e => e.id === id)?.name || id;
   const evs = D.events.filter(e => e.day === day && L[e.kind] && (!kind || L[e.kind][1] === kind) && (!q || (name(e.empId) + e.empId).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.ts - a.ts);
   const audit = D.audit.filter(a => dayKey(a.ts) === day).slice(-100).reverse();
@@ -100,7 +101,7 @@ function adLogs(p, day = dayKey(Date.now()), q = "", kind = "") {
       <div><label>Entry / exit</label><select id="lk"><option value="">Entry | Exit</option><option ${kind === "ENTRY" ? "selected" : ""}>ENTRY</option><option ${kind === "EXIT" ? "selected" : ""}>EXIT</option></select></div></div></div>
     <div class="card" style="padding:6px 20px">${evs.map(e => { const [what, dir] = L[e.kind]; return `<div class="acc">
       <span class="aic">${e.source === "biometric" ? "☝" : "📍"}</span>
-      <div style="flex:1"><b>${esc(name(e.empId))}</b> <span class="muted small">${esc(e.empId)}</span><div class="muted small">${e.source === "biometric" ? esc(e.device || "Biometric") : "GPS"} · ${what} · ${new Date(e.ts).toLocaleTimeString("en-IN")}${e.dist != null ? ` · ${e.dist} m` : ""}${e.faceScore != null && e.kind !== "EXIT" && e.kind !== "ENTRY" ? ` · face ${e.faceEnrolled ? "registered" : "match " + e.faceScore}` : ""}
+      <div style="flex:1"><b>${esc(name(e.empId))}</b> <span class="muted small">${esc(e.empId)}</span><div class="muted small">${esc(e.source === "biometric" ? (e.device || "Biometric") : punchSrc(e))} · ${what} · ${new Date(e.ts).toLocaleTimeString("en-IN")}${e.dist != null ? ` · ${e.dist} m` : ""}${e.faceScore != null && e.kind !== "EXIT" && e.kind !== "ENTRY" ? ` · face ${e.faceEnrolled ? "registered" : "match " + e.faceScore}` : ""}
         ${e.lat != null ? ` · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${e.lat}&mlon=${e.lng}#map=19/${e.lat}/${e.lng}">location</a>` : ""}</div></div>
       <b style="color:${dir === "ENTRY" ? "var(--ok)" : "var(--bad)"}">${dir}</b></div>`; }).join("") || `<p class="muted">No entries on this day.</p>`}</div>
     <div class="card"><h2>System log</h2><div class="scroll" style="max-height:320px"><table class="tbl"><thead><tr><th>Time</th><th>By</th><th>Action</th><th>Detail</th></tr></thead><tbody>

@@ -104,7 +104,7 @@ function viewAccess(month) {
     <div class="card" style="padding:6px 18px">${evs.map(e => { const [what, dir] = L[e.kind]; return `<div class="acc">
       <span class="aic">${e.source === "biometric" ? "☝" : "📍"}</span>
       <div style="flex:1">${e.lat != null ? `<a class="small" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${e.lat}&mlon=${e.lng}#map=19/${e.lat}/${e.lng}">View captured location</a><br>` : ""}
-        <b>${e.source === "biometric" ? esc(e.device || "Biometric") : "GPS"} · ${what}</b><div class="muted small">${new Date(e.ts).toLocaleString("en-IN", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })} IST${e.dist != null ? ` · ${e.dist} m from office` : ""}</div></div>
+        <b>${esc(e.source === "biometric" ? (e.device || "Biometric") : punchSrc(e))} · ${what}</b><div class="muted small">${new Date(e.ts).toLocaleString("en-IN", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })} IST${e.dist != null ? ` · ${e.dist} m from office` : ""}</div></div>
       <b style="color:${dir === "ENTRY" ? "var(--ok)" : "var(--bad)"}">${dir}</b></div>`; }).join("") || `<p class="muted">No entries this month.</p>`}</div></div>`;
   $("#mo").onchange = e => viewAccess(e.target.value);
 }

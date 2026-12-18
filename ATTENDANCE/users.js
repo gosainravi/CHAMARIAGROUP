@@ -276,10 +276,10 @@ function bindPhoneFace(t, e) {
   $("#rfc", t)?.addEventListener("click", () => { if (confirm("Clear the registered face? Their next check-in photo becomes the new registered face.")) { API.resetFace(e.id); route(); } });
 }
 function userLogs(t, e) {
-  const L = { IN: "Check-in", OUT: "Check-out", ENTRY: "Re-entered office", EXIT: "Left office" };
+  const L = { IN: "Check-in", OUT: "Check-out" };   // leaving / re-entering the office: Office exit / re-entry page (18 Dec 2026)
   const evs = API.db.events.filter(x => x.empId === e.id && L[x.kind]).sort((a, b) => b.ts - a.ts).slice(0, 300);
   t.innerHTML = `<div class="card scroll"><table class="tbl"><thead><tr><th>Date</th><th>Time</th><th>Activity</th><th>Method</th><th>Site / device</th><th>Distance</th><th>Photo</th></tr></thead><tbody>
-    ${evs.map(x => `<tr><td>${fmtDay(x.day)}</td><td>${tm(x.ts)}</td><td>${L[x.kind]}</td><td>${x.source === "biometric" ? esc(x.method || "Biometric") : "Mobile GPS"}</td><td>${esc(x.device && x.source === "biometric" ? x.device : API.db.offices.find(o => o.id === x.office)?.name || "")}</td><td>${x.dist != null ? x.dist + " m" : "—"}</td><td>${x.photo ? `<img src="${x.photo}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover">` : "—"}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">No access logs yet.</td></tr>`}</tbody></table></div>`;
+    ${evs.map(x => `<tr><td>${fmtDay(x.day)}</td><td>${tm(x.ts)}</td><td>${L[x.kind]}</td><td>${esc(punchSrc(x, "Mobile GPS"))}</td><td>${esc(x.device && x.source === "biometric" ? x.device : API.db.offices.find(o => o.id === x.office)?.name || "")}</td><td>${x.dist != null ? x.dist + " m" : "—"}</td><td>${x.photo ? `<img src="${x.photo}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover">` : "—"}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">No access logs yet.</td></tr>`}</tbody></table></div>`;
 }
 function userCreds(t, e) {
   const sw = k => `<label class="sw"><input type="checkbox" data-acc="${k}" ${acc(e, k) ? "checked" : ""}><span></span></label>`;

@@ -60,7 +60,7 @@ function viewMc(page) {
     const go = () => draw($("#mcs").value, $("#mcday").value || today); $("#mcs").onchange = go; $("#mcday").onchange = go; go();
   }
   if (page === "hist") {
-    const ev = API.db.events.filter(x => ids.has(x.empId)).sort((a, b) => b.ts - a.ts).slice(0, 300);
+    const ev = API.db.events.filter(x => ids.has(x.empId) && (x.kind === "IN" || x.kind === "OUT")).sort((a, b) => b.ts - a.ts).slice(0, 300);
     const name = id => API.db.employees.find(e => e.id === id)?.name || id;
     wrap(`${mcHead("Manager console", "Access history")}<input id="mcq" placeholder="Search name"><div class="card" id="mch" style="margin-top:10px"></div>`);
     const draw = q => { $("#mch").innerHTML = ev.filter(x => !q || name(x.empId).toLowerCase().includes(q)).map(x => `<div class="mc-row"><div class="nm"><b>${esc(name(x.empId))}</b><small>${esc(API.db.offices.find(o => o.id === x.office)?.name || (x.lat ? "GPS access" : ""))} · ${new Date(x.ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} ${tm(x.ts)}</small></div><b style="color:${x.kind === "IN" ? "#16a34a" : "#dc2626"}">${x.kind === "IN" ? "ENTRY" : "EXIT"}</b></div>`).join("") || '<p class="muted">No records.</p>'; };
