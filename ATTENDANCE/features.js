@@ -280,8 +280,8 @@ function attDaily(p, { day = dayKey(Date.now()), dep = "", q = "" } = {}) {
   p.innerHTML = `<div class="filters"><div><label>Date</label><input type="date" id="fd" value="${day}" max="${dayKey(Date.now())}"></div>
     <div><label>Department</label><select id="fdep"><option value="">All</option>${depts.map(d => `<option ${d === dep ? "selected" : ""}>${esc(d)}</option>`).join("")}</select></div>
     <div><label>Employee</label><input id="fq" value="${esc(q)}" placeholder="Name or ID"></div><div style="flex:0"><button class="btn ghost" id="csv">CSV</button></div></div>
-  <div class="scroll"><table class="tbl"><thead><tr><th>Name</th><th>ID</th><th>First entry</th><th>Last exit</th><th>Recent entry</th><th>Shift</th><th>Hours in</th><th>Hours out</th><th>GPS off</th><th>Total hours</th><th>Status</th><th>Overtime (min)</th><th>Remark</th><th>Employee type</th><th></th></tr></thead><tbody>
-  ${data.map(({ r, st, auto, late, early, ot, rem }, i) => { const re = [...r.evs].reverse().find(e => e.kind === "IN" || e.kind === "ENTRY"); return `<tr><td><b>${esc(r.e.name)}</b></td><td>${esc(r.e.id)}</td><td style="${late ? "color:#c62828;font-weight:600" : ""}">${tm(r.s.firstIn)}</td><td style="${early ? "color:#c62828;font-weight:600" : ""}">${tm(r.s.lastOut)}</td><td>${tm(re?.ts)}</td>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Name</th><th>ID</th><th>First entry</th><th>Last exit</th><th>Shift</th><th>Hours in</th><th>Hours out</th><th>GPS off</th><th>Total hours</th><th>Status</th><th>Overtime (min)</th><th>Remark</th><th>Employee type</th><th></th></tr></thead><tbody>
+  ${data.map(({ r, st, auto, late, early, ot, rem }, i) => { return `<tr><td><b>${esc(r.e.name)}</b></td><td>${esc(r.e.id)}</td><td style="${late ? "color:#c62828;font-weight:600" : ""}">${tm(r.s.firstIn)}</td><td style="${early ? "color:#c62828;font-weight:600" : ""}">${tm(r.s.lastOut)}</td>
     <td>${r.shift === "OFF" ? "Week off" : esc(r.shift ? `${r.shift.name} [${r.shift.start}–${r.shift.end}]` : "—")}</td><td>${dur(r.s.span)}</td><td>${dur(r.s.outside)}</td><td>${r.s.gpsOff ? `<b style="color:#c62828">${dur(r.s.gpsOff)}</b>` : "—"}</td><td>${dur(r.s.span)}</td>
     <td><span class="pill ${st === "P" ? "ok" : st === "A" ? "bad" : st === "L" || st === "H" ? "warn" : "grey"}">${st}</span></td><td>${ot || "—"}</td>
     <td>${auto ? `<div style="color:#c62828;font-weight:600;margin-bottom:4px">${auto}</div>` : ""}<input class="rem" data-k="${r.e.id}|${day}" value="${esc(rem)}" placeholder="Add remark" style="padding:6px 8px;min-width:140px"></td><td>${esc(r.e.empType || "—")}</td><td><button class="btn ghost sm" data-i="${i}">View</button></td></tr>`; }).join("") || `<tr><td colspan="15" class="muted">No employees.</td></tr>`}</tbody></table></div>`;
@@ -332,7 +332,8 @@ const _adDash = adDash;
 adDash = function (p, day, site) {
   _adDash(p, day, site);
   const D = API.db, today = dayKey(Date.now()), rows = dayRows(today).filter(r => r.e.status === "Active" && (!site || r.e.office === site));
-  const L = { IN: ["Check-in", "ENTRY"], OUT: ["Check-out", "EXIT"], ENTRY: ["Re-entered", "ENTRY"], EXIT: ["Left office", "EXIT"] };
+  // 18 Dec 2026: only check-in / check-out here; leaving and re-entering the office is on its own page (Office exit / re-entry)
+  const L = { IN: ["Check-in", "ENTRY"], OUT: ["Check-out", "EXIT"] };
   const recent = D.events.filter(e => L[e.kind]).sort((a, b) => b.ts - a.ts).slice(0, 12);
   const name = id => D.employees.find(e => e.id === id)?.name || id;
   const byShift = {};
