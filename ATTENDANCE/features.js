@@ -334,7 +334,7 @@ adDash = function (p, day, site) {
   const D = API.db, today = dayKey(Date.now()), rows = dayRows(today).filter(r => r.e.status === "Active" && (!site || r.e.office === site));
   // 18 Dec 2026: only check-in / check-out here; leaving and re-entering the office is on its own page (Office exit / re-entry)
   const L = { IN: ["Check-in", "ENTRY"], OUT: ["Check-out", "EXIT"] };
-  const recent = D.events.filter(e => L[e.kind]).sort((a, b) => b.ts - a.ts).slice(0, 12);
+  const recent = dayPunches(D.events.filter(e => L[e.kind])).sort((a, b) => b.ts - a.ts).slice(0, 12);
   const name = id => D.employees.find(e => e.id === id)?.name || id;
   const byShift = {};
   rows.forEach(r => { const k = r.shift === "OFF" ? "Week off" : r.shift?.name || "—"; const b = byShift[k] ||= { on: 0, late: 0, inside: 0, notIn: 0 };

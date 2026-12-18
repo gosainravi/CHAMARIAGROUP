@@ -98,7 +98,7 @@ function viewMyAttendance(month, sel) {
 function viewAccess(month) {
   const me = API.me(), today = dayKey(Date.now()); month ||= today.slice(0, 7);
   const L = { IN: ["Check-in", "ENTRY"], OUT: ["Check-out", "EXIT"] };   // left / re-entered office is for Admin only (10 Dec 2026)
-  const evs = API.db.events.filter(e => e.empId === me.id && L[e.kind] && e.day.startsWith(month)).sort((a, b) => b.ts - a.ts);
+  const evs = dayPunches(API.db.events.filter(e => e.empId === me.id && L[e.kind] && e.day.startsWith(month))).sort((a, b) => b.ts - a.ts);
   app.innerHTML = `<div class="narrow">${empNav("hist")}
     <div class="card"><div class="filters" style="margin:0"><div><label>Month</label><input type="month" id="mo" value="${month}" max="${today.slice(0, 7)}"></div></div></div>
     <div class="card" style="padding:6px 18px">${evs.map(e => { const [what, dir] = L[e.kind]; return `<div class="acc">

@@ -42,7 +42,7 @@ function viewUserDetail(id, tab) {
           <button class="btn red block" id="fadd" style="margin-top:10px">+ Add fingerprint</button></div>`);
   }
   if (tab === "hist") {
-    const ev = API.db.events.filter(x => x.empId === e.id && ["IN", "OUT"].includes(x.kind)).sort((a, b) => b.ts - a.ts).slice(0, 100);
+    const ev = dayPunches(API.db.events.filter(x => x.empId === e.id && ["IN", "OUT"].includes(x.kind))).sort((a, b) => b.ts - a.ts).slice(0, 100);
     body = `<div class="card">${ev.map(x => { const exit = x.kind === "OUT" || x.kind === "EXIT"; return `<div class="mc-row"><div class="nm"><b>${esc(x.source === "biometric" ? (x.device || "Biometric machine") : punchSrc(x, "GPS access"))}</b><small>${new Date(x.ts).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · ${tm(x.ts)}</small></div>
       <span style="text-align:right;font-weight:700;font-size:.8rem;color:${exit ? "#c62828" : "#16a34a"}">${exit ? "EXIT" : "ENTRY"}<br><span style="font-size:1.2rem">${x.source === "biometric" ? "☝" : "📍"}</span></span></div>`; }).join("") || '<p class="muted">No access yet.</p>'}</div>`;
   }

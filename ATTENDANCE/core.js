@@ -197,6 +197,19 @@ function summarise(events, untilTs) {
 /* ---------- Formatting ---------- */
 const pad = n => String(n).padStart(2, "0");
 const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+// 18 Dec 2026: history lists show one check-in and one check-out per person per day – the first check-in and the last check-out,
+// whether it came from the phone, biometric or an approved OD (same as First check-in / Last check-out in Daily attendance).
+function dayPunches(list) {
+  const g = {}, keep = new Set();
+  for (const e of list) if (e.kind === "IN" || e.kind === "OUT") (g[e.empId + "|" + e.day] ||= []).push(e);
+  for (const L of Object.values(g)) {
+    L.sort((a, b) => a.ts - b.ts);
+    const fi = L.find(e => e.kind === "IN"), lo = [...L].reverse().find(e => e.kind === "OUT");
+    if (fi) keep.add(fi);
+    if (lo && (!fi || lo.ts > fi.ts)) keep.add(lo);
+  }
+  return list.filter(e => keep.has(e));
+}
 // 18 Dec 2026: how a punch was made, for history lists – approved out duty and regularisation are not GPS punches
 const punchSrc = (e, gps = "GPS", bio = "Biometric") => e.od ? "OD" : e.reg ? "Regularised" : e.source === "biometric" ? (e.method || e.device || bio) : gps;
 // 18 Dec 2026: a time that comes from an approved out duty shows "(OD)" after it, wherever it is shown
@@ -327,9 +340,7 @@ const API = {
   },
   logout() { this.session = null; sessionStorage.removeItem(KEY + "-s"); },
 
-  // 18 Dec 2026: the phone's own check-in always wins – a check-in made from an approved OD counts only on a day with no phone check-in
-  events(empId, day) { const L = this.db.events.filter(e => e.empId === empId && e.day === day), own = L.some(e => e.kind === "IN" && !e.od);
-    return L.filter(e => !(own && e.od && e.kind === "IN")).sort((a, b) => a.ts - b.ts); },
+  events(empId, day) { return this.db.events.filter(e => e.empId === empId && e.day === day).sort((a, b) => a.ts - b.ts); },
   /* 10 Dec 2026: tracking, gap and "location off" records come only from the phone that made the open check-in.
      Another phone or a laptop signed in as the same user (no GPS, page hidden) must not write them. Old check-ins
      without the phone id keep the earlier behaviour. */

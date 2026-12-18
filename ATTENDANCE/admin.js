@@ -94,7 +94,7 @@ function adLogs(p, day = dayKey(Date.now()), q = "", kind = "") {
   // 18 Dec 2026: check-in / check-out only; leaving and re-entering the office is on its own page (Office exit / re-entry)
   const D = API.db, L = { IN: ["Check-in", "ENTRY"], OUT: ["Check-out", "EXIT"] };
   const name = id => D.employees.find(e => e.id === id)?.name || id;
-  const evs = D.events.filter(e => e.day === day && L[e.kind] && (!kind || L[e.kind][1] === kind) && (!q || (name(e.empId) + e.empId).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.ts - a.ts);
+  const evs = dayPunches(D.events.filter(e => e.day === day && L[e.kind])).filter(e => (!kind || L[e.kind][1] === kind) && (!q || (name(e.empId) + e.empId).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.ts - a.ts);
   const audit = D.audit.filter(a => dayKey(a.ts) === day).slice(-100).reverse();
   p.innerHTML = `<div class="card"><div class="filters" style="margin:0"><div><label>Date</label><input type="date" id="ld" value="${day}" max="${dayKey(Date.now())}"></div>
       <div><label>Employee</label><input id="lq" value="${esc(q)}" placeholder="Name or ID"></div>
