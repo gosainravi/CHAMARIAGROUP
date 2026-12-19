@@ -99,7 +99,9 @@ function viewOutDuty() {
 let OD_F = null;
 function adOutDuty(p) {
   const t = dayKey(Date.now());
-  OD_F ||= { from: t.slice(0, 8) + "01", to: t, emp: "", st: "", k: "" };
+  // 19 Dec 2026: on a phone it opens on Pending; the dates reach back to the oldest pending request so none is missed
+  if (!OD_F) { const pd = ods().filter(o => o.status === "Pending").map(o => o.day).sort(), ms = t.slice(0, 8) + "01";
+    OD_F = { from: pd[0] && pd[0] < ms ? pd[0] : ms, to: pd.length && pd[pd.length - 1] > t ? pd[pd.length - 1] : t, emp: "", st: matchMedia("(max-width:760px)").matches && pd.length ? "Pending" : "", k: "" }; }
   const emps = API.db.employees.slice().sort((a, b) => String(a.name).localeCompare(b.name)), nm = id => API.db.employees.find(e => e.id === id)?.name || id;
   const L = ods().filter(o => o.day >= OD_F.from && o.day <= OD_F.to && (!OD_F.emp || o.empId === OD_F.emp) && (!OD_F.st || o.status === OD_F.st) && (!OD_F.k || odType(o) === OD_F.k))
     .sort((a, b) => b.day.localeCompare(a.day) || a.fromT.localeCompare(b.fromT));
@@ -113,7 +115,14 @@ function adOutDuty(p) {
       <div style="flex:0"><button class="btn ghost" id="odcsv">⬇ Excel (CSV)</button></div></div>
     <p class="muted small">${L.filter(o => odType(o) === "OD").length} OD · ${L.filter(o => odType(o) === "STL").length} STL · ${L.filter(o => odType(o) === "FGTP").length} FGTP · ${L.length} record(s)${PEND.length ? ` · <b>${PEND.length} pending</b>` : ""}</p>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn sm" id="odsel" disabled>Approve selected (0)</button><button class="btn ghost sm" id="odall" ${PEND.length ? "" : "disabled"}>Approve all pending (${PEND.length})</button>${PEND.length ? "" : `<span class="muted small">Nothing pending – tick boxes appear on pending requests</span>`}</div>
-    ${L.length ? `<div class="scroll"><table class="tbl"><thead><tr><th style="width:34px">${PEND.length ? `<input type="checkbox" id="odck" title="Select all pending" style="width:auto">` : ""}</th><th>User name</th><th>Type</th><th>Date</th><th>Time from</th><th>Time to</th><th>Hours</th><th>Location</th><th>Purpose / reason</th><th>Status</th><th>Authorised by</th></tr></thead><tbody>
+    ${L.length ? `<div class="od-cards">${PEND.length ? `<label class="od-all"><input type="checkbox" id="odck2" style="width:auto"> Select all pending (${PEND.length})</label>` : ""}${L.map(o => `<div class="od-card">
+      <div class="row" style="gap:8px;align-items:flex-start;flex-wrap:nowrap">${o.status === "Pending" ? `<input type="checkbox" class="odc" data-id="${o.id}" style="width:22px;height:22px;margin-top:2px;flex:none">` : ""}
+        <div style="flex:1;min-width:0"><b>${esc(nm(o.empId))}</b> <span class="odk ${odType(o)}">${odType(o)}</span>
+          <div class="muted small">${fmtDay(o.day)} · ${o.fromT}–${o.toT} · ${hrs(o)}</div>
+          <div class="small" style="margin-top:4px">${o.location ? "📍 " + esc(o.location) + " · " : ""}${esc(o.purpose)}${o.remarks ? ` · <span class="muted">${esc(o.remarks)}</span>` : ""}${odAuth(o) ? `<div class="muted small">Authorised by ${esc(odAuth(o))}</div>` : ""}</div></div>
+        <div style="flex:none">${odPill(o.status)}</div></div>
+      ${o.status === "Pending" ? `<div class="row" style="gap:8px;margin-top:10px;flex-wrap:nowrap"><button class="btn sm" style="flex:1" data-oa="${o.id}">✓ Approve</button><button class="btn ghost sm" style="flex:1" data-or="${o.id}">✕ Reject</button></div>` : ""}</div>`).join("")}</div>
+    <div class="scroll od-wide"><table class="tbl"><thead><tr><th style="width:34px">${PEND.length ? `<input type="checkbox" id="odck" title="Select all pending" style="width:auto">` : ""}</th><th>User name</th><th>Type</th><th>Date</th><th>Time from</th><th>Time to</th><th>Hours</th><th>Location</th><th>Purpose / reason</th><th>Status</th><th>Authorised by</th></tr></thead><tbody>
     ${L.map(o => `<tr><td>${o.status === "Pending" ? `<input type="checkbox" class="odc" data-id="${o.id}" style="width:auto">` : ""}</td><td><b>${esc(nm(o.empId))}</b></td><td><span class="odk ${odType(o)}">${odType(o)}</span></td><td>${fmtDay(o.day)}</td><td>${o.fromT}</td><td>${o.toT}</td><td>${hrs(o)}</td><td>${esc(o.location || "—")}</td><td>${esc(o.purpose)}${o.remarks ? `<div class="muted small">Remarks: ${esc(o.remarks)}</div>` : ""}</td><td>${odPill(o.status)}${o.status === "Pending" ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:nowrap"><button class="btn sm" data-oa="${o.id}">Approve</button><button class="btn ghost sm" data-or="${o.id}">Reject</button></div>` : ""}</td>
       <td>${esc(odAuth(o) || "—")}</td>
 </tr>`).join("")}</tbody></table></div>`
@@ -127,10 +136,11 @@ function adOutDuty(p) {
   p.querySelectorAll("[data-oa]").forEach(b => b.onclick = () => act(b.dataset.oa, "Approved"));
   p.querySelectorAll("[data-or]").forEach(b => b.onclick = () => act(b.dataset.or, "Rejected"));
   // 18 Dec 2026: select and approve many at once; approving an OD also sets its out time, same as one by one
-  const picked = () => [...p.querySelectorAll(".odc:checked")].map(c => c.dataset.id);
-  const sync = () => { const n = picked().length, b = $("#odsel"); if (b) { b.disabled = !n; b.textContent = `Approve selected (${n})`; } const all = $("#odck"); if (all) all.checked = n && n === PEND.length; };
+  const picked = () => [...new Set([...p.querySelectorAll(".odc:checked")].map(c => c.dataset.id))];
+  const sync = () => { const n = picked().length, b = $("#odsel"); if (b) { b.disabled = !n; b.textContent = `Approve selected (${n})`; } [$("#odck"), $("#odck2")].forEach(all => { if (all) all.checked = n && n === PEND.length; }); };
   p.querySelectorAll(".odc").forEach(c => c.onchange = sync);
-  if ($("#odck")) $("#odck").onchange = e => { p.querySelectorAll(".odc").forEach(c => c.checked = e.target.checked); sync(); };
+  if ($("#odck")) $("#odck").onchange = e => { p.querySelectorAll(".od-wide .odc").forEach(c => c.checked = e.target.checked); sync(); };
+  if ($("#odck2")) $("#odck2").onchange = e => { p.querySelectorAll(".od-cards .odc").forEach(c => c.checked = e.target.checked); sync(); };
   const many = ids => { if (!ids.length) return; const n = ids.filter(id => odType(ods().find(o => o.id === id) || {}) === "OD").length, f = ids.filter(id => odType(ods().find(o => o.id === id) || {}) === "FGTP").length;
     if (!confirm(`Approve ${ids.length} request(s)?${n ? ` For ${n} out duty, the "time to" becomes that day's out time (if later than the check-out).` : ""}${f ? ` For ${f} forgot to punch, the times become check-in / check-out (FGTP).` : ""}`)) return;
     let ok = 0; const bad = []; for (const id of ids) { try { API.decideOutDuty(id, "Approved"); ok++; } catch (e) { bad.push(e.message); } }
@@ -157,6 +167,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .odseg span{display:block;text-align:center;padding:11px 6px;border:1.5px solid #e5e7eb;border-radius:12px;font-weight:700;cursor:pointer}
 .odseg input:checked+span{border-color:#E2382B;background:#fff1f0;color:#b91c1c}
 .odk{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;background:#dbeafe;color:#1d4ed8}.odk.STL{background:#fef3c7;color:#92400e}.odk.FGTP{background:#ede9fe;color:#5b21b6}
+.od-cards{display:none}.od-card{border:1px solid #e5e7eb;border-radius:14px;padding:12px;margin-bottom:10px;background:#fff}.od-all{display:flex;gap:8px;align-items:center;font-weight:600;margin:4px 2px 10px}
+@media (max-width:760px){.od-wide{display:none}.od-cards{display:block}#odsel,#odall{flex:1;min-height:44px}.od-card .btn{min-height:44px}}
 @media (max-width:760px){#odf .grid2{grid-template-columns:1fr 1fr;gap:10px}#odf .btn{width:100%;min-height:48px}
 .narrow .tabs{overflow-x:auto;white-space:nowrap;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}.narrow .tabs::-webkit-scrollbar{display:none}
 .acc .pill{flex:none}}</style>`);

@@ -19,10 +19,13 @@ const mcStatus = e => e.status && e.status !== "Active" ? ["Deactivated", "#dc26
 const mcAvatar = e => { const ph = API.db.events.filter(x => x.empId === e.id && x.photo).sort((a, b) => b.ts - a.ts)[0]?.photo; return ph ? `<img src="${ph}" alt="">` : esc((e.name || "?").split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase()); };
 const mcHead = (crumb, title) => `<div class="mc-crumb">${crumb} ›</div><h1 style="margin:0 0 12px">${title}</h1>`;
 let MC_ROLE = null;
+// 19 Dec 2026: pending OD / STL / FGTP count on the Admin console, so approvals are not missed on the phone
+const mcBadge = h => { if (h !== "#/admin/outduty") return ""; const n = (API.db.outduty || []).filter(o => o.status === "Pending").length;
+  return n ? `<span style="margin-left:auto;background:#E2382B;color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800">${n} pending</span>` : ""; };
 
 const MC_MENU = {
   admin: [["▦", "Dashboard", "#/admin/dash"], ["⟲", "Access history", "#/admin/logs"], ["👥", "User management", "#/admin/employees"], ["🗓", "Attendance management", "#/admin/today"],
-    ["✉", "Leave management", "#/admin/leaves"], ["✎", "Regularisation", "#/admin/regs"], ["📊", "Reports", "#/admin/reports"], ["🚗", "OD / STL / FGTP report", "#/admin/outduty"], ["📱", "Device management", "#/admin/biometric"]],
+    ["✉", "Leave management", "#/admin/leaves"], ["✎", "Regularisation", "#/admin/regs"], ["🚗", "OD / STL / FGTP approvals", "#/admin/outduty"], ["📊", "Reports", "#/admin/reports"], ["📱", "Device management", "#/admin/biometric"]],
   manager: [["▦", "Dashboard", "#/mc/dash"], ["⟲", "Access history", "#/mc/hist"], ["👥", "User management", "#/mc/users"], ["🗓", "Attendance management", "#/mc/att"], ["✉", "Leave management", "#/mc/leaves"]],
   user: [["📍", "Check in / Check out", "#/"], ["⟲", "Access history", "#/hist"], ["🗓", "My attendance", "#/att"], ["✉", "My leaves", "#/leaves"], ["🚗", "OD / STL / FGTP", "#/outduty"], ["🎉", "My holidays", "#/holidays"], ["👤", "My profile", "#/profile"]]
 };
@@ -33,7 +36,7 @@ function viewConsole() {
   app.innerHTML = `<div class="narrow"><h1 style="margin:4px 0 12px">My console</h1>
     <div class="card mc-prof"><div class="av">${mcAvatar(me)}</div><div><div class="mc-crumb">${esc(API.db.settings.company || "Chamaria Group")}</div><b style="font-size:18px">${esc(me.name)}</b><div class="muted small">${mcRoleLabel(me)}</div></div></div>
     <div class="card" style="padding:0">${roles.length > 1 ? `<nav class="mc-tabs">${roles.map(r => `<a href="javascript:void 0" data-r="${r}" class="${r === MC_ROLE ? "on" : ""}">${{ admin: "Admin", manager: "Manager", user: "User" }[r]}</a>`).join("")}</nav>` : ""}
-      <div class="mc-list" style="padding:0 12px">${MC_MENU[MC_ROLE].map(([i, l, h]) => `<a href="${h}"><span class="ic">${i}</span><span>${l}</span><span class="go">›</span></a>`).join("")}</div></div></div>`;
+      <div class="mc-list" style="padding:0 12px">${MC_MENU[MC_ROLE].map(([i, l, h]) => `<a href="${h}"><span class="ic">${i}</span><span>${l}</span>${mcBadge(h)}<span class="go">›</span></a>`).join("")}</div></div></div>`;
   app.querySelectorAll("[data-r]").forEach(a => a.onclick = () => { MC_ROLE = a.dataset.r; viewConsole(); });
 }
 
