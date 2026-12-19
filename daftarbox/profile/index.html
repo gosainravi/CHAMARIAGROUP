@@ -5,74 +5,99 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ravi Gosain — IT Career Journey</title>
 <style>
-:root{--bg:#0d1220;--card:#151c2e;--line:#26304a;--txt:#e8ecf5;--mut:#93a0bb;--a:#4fd1c5;--b:#7c8cff;--c:#f6ad55}
+:root{--bg:#05090f;--card:rgba(13,22,34,.82);--line:#1b2a3d;--txt:#d9e6f2;--mut:#7f93a8;--a:#22e3a3;--b:#38bdf8;--c:#fbbf24;--r:#f87171;
+ --mono:"Cascadia Code","JetBrains Mono",Consolas,monospace}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--txt);line-height:1.55}
-a{color:var(--a);text-decoration:none}
-.wrap{max-width:1100px;margin:0 auto;padding:40px 24px 60px}
-header{display:grid;grid-template-columns:150px 1fr;gap:28px;align-items:center;padding:32px;border-radius:20px;
- background:linear-gradient(135deg,#1b2440,#11182b);border:1px solid var(--line)}
-.avatar{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;font-size:54px;font-weight:700;
- background:conic-gradient(var(--a),var(--b),var(--c),var(--a));color:#0d1220}
-h1{font-size:40px;letter-spacing:.5px}
-.role{color:var(--a);font-size:18px;font-weight:600;margin:4px 0 10px}
-.tag{color:var(--mut);max-width:700px}
+body{font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--txt);line-height:1.55;
+ background-image:linear-gradient(rgba(56,189,248,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,.05) 1px,transparent 1px);background-size:32px 32px}
+#net{position:fixed;inset:0;z-index:-1;opacity:.55}
+a{color:var(--b);text-decoration:none}a:hover{color:var(--a)}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 24px 60px}
+.back{font-family:var(--mono);font-size:13px;margin-bottom:14px}
+/* terminal header */
+header{border:1px solid var(--line);border-radius:14px;background:var(--card);backdrop-filter:blur(6px);overflow:hidden;
+ box-shadow:0 0 0 1px rgba(34,227,163,.06),0 20px 60px rgba(0,0,0,.5)}
+.tbar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:#0a121d;font-family:var(--mono);font-size:12px;color:var(--mut)}
+.tbar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.tbar .st{margin-left:auto;color:var(--a)}
+.tbar .st::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--a);margin-right:6px;box-shadow:0 0 8px var(--a);animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.3}}
+.hbody{display:grid;grid-template-columns:160px 1fr;gap:28px;align-items:center;padding:28px 30px}
+.cmd{font-family:var(--mono);font-size:14px;color:var(--a);margin-bottom:6px}
+.cmd b{color:var(--b);font-weight:400}
+.cur{display:inline-block;width:9px;height:16px;background:var(--a);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+.avatar{width:160px;height:160px;border-radius:16px;display:grid;place-items:center;font:700 52px var(--mono);color:var(--a);
+ background:#07101a;border:2px solid var(--a);box-shadow:0 0 24px rgba(34,227,163,.25),inset 0 0 30px rgba(34,227,163,.08)}
+.avatar img{border-radius:12px!important}
+h1{font-size:42px;letter-spacing:1px;font-weight:800}
+.role{font-family:var(--mono);color:var(--b);font-size:15px;margin:4px 0 10px}
+.tag{color:var(--mut);max-width:720px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.chip{font-size:13px;padding:4px 12px;border-radius:20px;background:#212b45;border:1px solid var(--line)}
-.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin:22px 0}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;text-align:center}
-.stat b{display:block;font-size:30px;color:var(--a)}
-.stat span{color:var(--mut);font-size:13px}
-h2{font-size:22px;margin:34px 0 16px;display:flex;align-items:center;gap:10px}
-h2::before{content:"";width:6px;height:22px;border-radius:3px;background:var(--b)}
+.chip{font:12.5px var(--mono);padding:4px 10px;border-radius:6px;background:#0a1520;border:1px solid var(--line)}
+h2{font:600 19px var(--mono);margin:38px 0 14px;display:flex;align-items:center;gap:10px;color:var(--txt)}
+h2::before{content:"$";color:var(--a)}
+h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;backdrop-filter:blur(4px)}
+/* monitoring tiles */
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:22px 0}
+.stat{position:relative;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--a);border-radius:10px;padding:16px;overflow:hidden}
+.stat b{display:block;font:700 30px var(--mono);color:var(--a);text-shadow:0 0 14px rgba(34,227,163,.4)}
+.stat span{color:var(--mut);font:11.5px var(--mono);text-transform:uppercase;letter-spacing:.8px}
+.stat::after{content:"● UP";position:absolute;top:10px;right:10px;font:10px var(--mono);color:var(--a)}
+.span{display:flex;height:30px;border-radius:6px;overflow:hidden;border:1px solid var(--line);font:600 11.5px var(--mono)}
+.span div{display:grid;place-items:center;color:#05090f}
 .grid{display:grid;grid-template-columns:1.35fr 1fr;gap:22px}
-.span{display:flex;height:34px;border-radius:10px;overflow:hidden;border:1px solid var(--line);font-size:12px;font-weight:600}
-.span div{display:grid;place-items:center;color:#0d1220}
 .tl{position:relative;padding-left:28px}
-.tl::before{content:"";position:absolute;left:8px;top:4px;bottom:4px;width:2px;background:linear-gradient(var(--c),var(--b),var(--a))}
-.step{position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
-.step::before{content:"";position:absolute;left:-26px;top:18px;width:14px;height:14px;border-radius:50%;background:var(--bg);border:3px solid var(--a)}
-.yr{font-size:12px;color:var(--c);font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.tl::before{content:"";position:absolute;left:8px;top:4px;bottom:4px;width:2px;background:linear-gradient(var(--a),var(--b),var(--c))}
+.step{position:relative;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.step::before{content:"";position:absolute;left:-25px;top:18px;width:12px;height:12px;border-radius:3px;background:var(--a);box-shadow:0 0 10px var(--a)}
+.yr{font:12px var(--mono);color:var(--c);letter-spacing:.5px}
 .step h3{font-size:16px;margin:2px 0}
-.co{font-size:13px;color:var(--a);margin-bottom:6px}
+.co{font:12.5px var(--mono);color:var(--b);margin-bottom:6px}
 .step ul{color:var(--mut);font-size:13.5px;padding-left:18px}
+.step li::marker{content:"› ";color:var(--a)}
 .ladder{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.ladder span{font-size:11.5px;padding:3px 9px;border-radius:12px;background:#222b44}
+.ladder span{font:11px var(--mono);padding:3px 8px;border-radius:4px;background:#0a1520;border:1px solid var(--line)}
 .ladder span:not(:last-child)::after{content:" →";color:var(--c)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
 .sk{margin-bottom:12px}
-.sk div{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
-.bar{height:8px;border-radius:4px;background:#222b44;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--a),var(--b))}
+.sk div{display:flex;justify-content:space-between;font:13px var(--mono);margin-bottom:4px}
+.bar{height:6px;border-radius:2px;background:#0a1520;overflow:hidden}
+.bar i{display:block;height:100%;background:repeating-linear-gradient(90deg,var(--a) 0 6px,transparent 6px 8px);box-shadow:0 0 8px rgba(34,227,163,.5)}
 .tools{display:flex;flex-wrap:wrap;gap:6px}
-.tools span{font-size:12px;padding:3px 10px;border-radius:12px;border:1px solid var(--line);color:var(--mut)}
+.tools span{font:11.5px var(--mono);padding:3px 9px;border-radius:4px;border:1px solid var(--line);color:var(--txt);background:#0a1520}
+.tools span:hover{border-color:var(--a);color:var(--a)}
 .proj{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.p{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;transition:.2s}
-.p:hover{transform:translateY(-3px);border-color:var(--a)}
-.ic{font-size:26px}
+.p{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;transition:.2s;position:relative}
+.p:hover{transform:translateY(-3px);border-color:var(--a);box-shadow:0 0 20px rgba(34,227,163,.15)}
+.ic{font-size:24px}
 .p h3{font-size:15px;margin:6px 0 4px}
 .p p{color:var(--mut);font-size:13px}
-.certs{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
-.cert{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.cert .y{min-width:48px;height:48px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:13px;background:#222b44;color:var(--c)}
+.certs{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.cert{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.cert:hover{border-color:var(--b)}
+.cert .y{min-width:50px;height:50px;border-radius:8px;display:grid;place-items:center;font:700 12px var(--mono);background:#0a1520;color:var(--c);border:1px solid var(--line)}
 .cert b{font-size:14px;display:block}
-.cert small{color:var(--mut);font-size:12px}
-.edu{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.note{margin-top:30px;font-size:12px;color:var(--mut);text-align:center}
-@media(max-width:860px){header{grid-template-columns:1fr;text-align:center}.avatar{margin:auto}.chips{justify-content:center}
+.cert small{color:var(--mut);font:11.5px var(--mono)}
+.edu{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.note{margin-top:30px;font:12px var(--mono);color:var(--mut);text-align:center}
+@media(max-width:860px){.card[style*="grid-template-columns:1.2fr"]{grid-template-columns:1fr!important}.hbody{grid-template-columns:1fr;text-align:center}.avatar{margin:auto}.chips{justify-content:center}
  .stats{grid-template-columns:repeat(2,1fr)}.grid,.certs,.edu{grid-template-columns:1fr}.proj{grid-template-columns:1fr 1fr}}
-@media print{body{background:#fff;color:#111}.card,.step,.p,.stat,.cert,header{background:#fff;border-color:#ccc}}
+@media print{#net{display:none}body{background:#fff;color:#111}.card,.step,.p,.stat,.cert,header{background:#fff;border-color:#ccc}}
 </style>
 </head>
 <body>
+<canvas id="net" aria-hidden="true"></canvas>
 <div class="wrap">
-<p style="margin-bottom:14px"><a href="../index.html">← Core Tools</a></p>
+<p class="back"><a href="../index.html">cd ../core-tools</a></p>
 
 <header>
+<div class="tbar"><i style="background:#f87171"></i><i style="background:#fbbf24"></i><i style="background:#22e3a3"></i>&nbsp; ravi@infra-hq: ~/profile<span class="st">ONLINE · uptime 25+ yrs</span></div>
+<div class="hbody">
   <div class="avatar" style="position:relative;overflow:hidden;padding:4px">RG
     <img src="photo.jpg" alt="Ravi Gosain" onerror="this.remove()"
       style="position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);border-radius:50%;object-fit:cover;object-position:top"></div>
   <div>
+    <div class="cmd">ravi@infra-hq:~$ <b>whoami</b> <span class="cur"></span></div>
     <h1>Ravi Gosain</h1>
     <div class="role">IT Infrastructure Manager · Microsoft 365 · Network Security · Cloud</div>
     <p class="tag">25+ years running networks, servers, security, Microsoft 365, cloud and backup for multi-company groups —
@@ -84,6 +109,7 @@ h2::before{content:"";width:6px;height:22px;border-radius:3px;background:var(--b
       <span class="chip">🌍 Open to work · On-site · Hybrid · Remote</span><span class="chip">🕒 APAC / EU / US overlap</span>
     </div>
   </div>
+</div>
 </header>
 
 <h2>About Me</h2>
@@ -171,14 +197,43 @@ h2::before{content:"";width:6px;height:22px;border-radius:3px;background:var(--b
   </section>
 </div>
 
-<h2>Self-Developed Projects <small style="font-size:13px;color:var(--mut);font-weight:400">— designed from IT experience, built with AI (Claude)</small></h2>
+<h2>Featured Project — Evolve Pack, Chatta (Kosi, Mathura)</h2>
+<div class="card" style="display:grid;grid-template-columns:1.2fr 1fr;gap:22px;border-left:3px solid var(--c)">
+  <div>
+    <div class="yr">2025 – 2026 · Greenfield plant · Sole IT head</div>
+    <h3 style="font-size:20px;margin:4px 0 8px">Complete IT infrastructure for a new flexible-packaging plant</h3>
+    <p style="color:var(--mut);font-size:14px;margin-bottom:10px">Evaluated, designed and finalised the plant's entire IT from an empty site:
+      selected every vendor and item, built the BOQ and port matrix, and started execution on site.</p>
+    <div class="tools"><span>Fibre-optic backbone</span><span>L2 switches &amp; racks</span><span>CCTV</span><span>Wi-Fi</span>
+      <span>Access control &amp; attendance</span><span>Leased line + AirFiber backup</span><span>VPN to HO / ERP</span><span>BOQ &amp; port matrix</span></div>
+  </div>
+  <pre style="font:12px/1.5 var(--mono);color:var(--a);background:#07101a;border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto">
+ [ ISP-1 Leased ]   [ ISP-2 AirFiber ]
+          \           /
+         [ FIREWALL / SD-WAN ] ── VPN ── HO / ERP
+                  │
+           [ CORE SWITCH ]
+        ┌────────┼────────┐
+    [ OFC ]   [ OFC ]   [ OFC ]
+   Admin     Production  Stores
+   L2+Wi-Fi  L2+CCTV     L2+Access
+</pre>
+</div>
+
+<h2>Built with Claude Code <small style="font-size:12px;color:var(--mut);font-weight:400;flex:none">— designed from 25 years of IT experience, built and tested with AI</small></h2>
 <div class="proj">
-  <div class="p"><div class="ic">💻</div><h3>IT Asset Management Portal</h3><p>8 companies, 41 employees; ticketing, project equipment tracking and a discovery agent for hardware/software.</p></div>
-  <div class="p"><div class="ic">🏢</div><h3>Chamaria Group Business Portal</h3><p>Asset &amp; helpdesk, training tracker, HRMS, geo-tagged attendance and Evolve Pack enterprise dashboard.</p></div>
-  <div class="p"><div class="ic">🧰</div><h3>Core Tools Suite</h3><p>54 free browser tools — PDF, video, audio, Wi-Fi planning, security utilities, plus Hindi/English IT lessons.</p></div>
-  <div class="p"><div class="ic">🖥️</div><h3>Remote Desktop on AWS</h3><p>Remote desktop solution hosted on AWS so users can work remotely; trial successful.</p></div>
-  <div class="p"><div class="ic">🩺</div><h3>Automated IT Health Agent</h3><p>GitHub Actions checks for Acronis, Commvault, SonicWall, FortiGate and Trend Micro.</p></div>
-  <div class="p"><div class="ic">⏱️</div><h3>Attendance Machine Software</h3><p>Software for attendance machines on Supabase and Firebase.</p></div>
+  <div class="p"><div class="ic">🧰</div><h3>Core Tools Hub <span style="font:10px var(--mono);color:var(--c);border:1px solid var(--line);padding:1px 6px;border-radius:4px">54 tools</span></h3><p>54 free browser tools across 9 portals — files never leave the device.</p><p style="margin-top:8px;font:12px var(--mono)"><a href="../index.html" target="_blank" rel="noopener">open ↗</a></p></div>
+  <div class="p"><div class="ic">📄</div><h3>PDF Tools</h3><p>Merge, compress, sign, convert and edit PDFs — including scanned documents.</p><p style="margin-top:8px;font:12px var(--mono)"><a href="../pdf/index.html" target="_blank" rel="noopener">open ↗</a></p></div>
+  <div class="p"><div class="ic">🎬</div><h3>Video &amp; Audio Studio</h3><p>Trim, convert and GIF videos; multi-track, sample-accurate Audio Studio.</p><p style="margin-top:8px;font:12px var(--mono)"><a href="../audio/index.html" target="_blank" rel="noopener">open ↗</a></p></div>
+  <div class="p"><div class="ic">📶</div><h3>Wi-Fi Heat Mapping</h3><p>Predictive coverage maps from floor plans and CAD (DXF) with wall-loss modelling.</p><p style="margin-top:8px;font:12px var(--mono)"><a href="../wifi/index.html" target="_blank" rel="noopener">open ↗</a></p></div>
+  <div class="p"><div class="ic">💰</div><h3>IT Project Budget</h3><p>Plan and cost IT projects with BOQ-style budgets.</p><p style="margin-top:8px;font:12px var(--mono)"><a href="../budget/index.html" target="_blank" rel="noopener">open ↗</a></p></div>
+  <div class="p"><div class="ic">🛡️</div><h3>Security Audit</h3><p>Checklists and utilities to assess office IT security.</p><p style="margin-top:8px;font:12px var(--mono)"><a href="../security/index.html" target="_blank" rel="noopener">open ↗</a></p></div>
+  <div class="p"><div class="ic">🏗️</div><h3>IT Infra Planner <span style="font:10px var(--mono);color:var(--c);border:1px solid var(--line);padding:1px 6px;border-radius:4px">used for Chatta</span></h3><p>Full-stack BOQ &amp; port-matrix app: DXF floor plans, auto-placement of equipment from room names.</p></div>
+  <div class="p"><div class="ic">📍</div><h3>Geo Attendance <span style="font:10px var(--mono);color:var(--c);border:1px solid var(--line);padding:1px 6px;border-radius:4px">SaaS</span></h3><p>Geo-fenced attendance SaaS with face match, multi-company console and Android app.</p></div>
+  <div class="p"><div class="ic">🖥️</div><h3>Remote Desktop</h3><p>Windows remote control, end-to-end encrypted, relay hosted on AWS Mumbai.</p><p style="margin-top:8px;font:12px var(--mono)"><a href="../remote/index.html" target="_blank" rel="noopener">open ↗</a></p></div>
+  <div class="p"><div class="ic">💻</div><h3>IT Asset &amp; Helpdesk</h3><p>Assets for 8 companies, ticketing, project equipment and a discovery agent.</p><p style="margin-top:8px;font:12px var(--mono)"><a href="https://gosainravi.github.io/CHAMARIAGROUP/IT ASSET MGMT/index.html" target="_blank" rel="noopener">open ↗</a></p></div>
+  <div class="p"><div class="ic">👥</div><h3>HRMS</h3><p>HR modules with geo-tagged attendance for the group.</p><p style="margin-top:8px;font:12px var(--mono)"><a href="https://gosainravi.github.io/CHAMARIAGROUP/HRMS/index.html" target="_blank" rel="noopener">open ↗</a></p></div>
+  <div class="p"><div class="ic">🩺</div><h3>IT Health Agent</h3><p>GitHub Actions checks on Acronis, Commvault, SonicWall, FortiGate, Trend Micro.</p></div>
 </div>
 
 <h2>Certifications &amp; Training</h2>
@@ -205,5 +260,14 @@ h2::before{content:"";width:6px;height:22px;border-radius:3px;background:var(--b
 
 <p class="note">Languages: English, Hindi</p>
 </div>
+<script>
+(()=>{const c=document.getElementById('net'),x=c.getContext('2d');let W,H,n=[];
+function rs(){W=c.width=innerWidth;H=c.height=innerHeight;n=Array.from({length:Math.min(70,W/18|0)},()=>({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.3,vy:(Math.random()-.5)*.3}))}
+function f(){x.clearRect(0,0,W,H);for(const a of n){a.x+=a.vx;a.y+=a.vy;if(a.x<0||a.x>W)a.vx*=-1;if(a.y<0||a.y>H)a.vy*=-1}
+for(let i=0;i<n.length;i++)for(let j=i+1;j<n.length;j++){const a=n[i],b=n[j],d=Math.hypot(a.x-b.x,a.y-b.y);if(d<140){x.strokeStyle=`rgba(56,189,248,${.25*(1-d/140)})`;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}}
+x.fillStyle='#22e3a3';for(const a of n){x.fillRect(a.x-1.5,a.y-1.5,3,3)}
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches)requestAnimationFrame(f)}
+addEventListener('resize',rs);rs();f()})();
+</script>
 </body>
 </html>
