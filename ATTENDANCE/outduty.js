@@ -67,11 +67,37 @@ function fgtpToPunch(o) {
   API.db.events.sort((a, b) => a.ts - b.ts);
 }
 
+/* 19 Dec 2026: an Admin sees every user's pending OD / STL / FGTP on top of this page too, with Approve / Reject,
+   so approvals are found from the bottom-bar "OD / STL" button on the phone as well */
+function odAdminBlock(me) {
+  if (!isAdminRole(me.role)) return "";
+  const nm = id => API.db.employees.find(e => e.id === id)?.name || id, P = ods().filter(o => o.status === "Pending").sort((a, b) => a.day.localeCompare(b.day) || a.ts - b.ts);
+  const hrs = o => { const m = toMin(o.toT) - toMin(o.fromT); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; };
+  return `<div class="card" id="odadm"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Approvals – all users</h2><a href="#/admin/outduty" class="small">Full report ›</a></div>
+    <p class="muted small" style="margin:4px 0 10px">${P.length ? `${P.length} pending OD / STL / FGTP` : "Nothing pending right now."}</p>
+    ${P.length > 1 ? `<button class="btn sm" id="odaall" style="width:100%;min-height:44px;margin-bottom:10px">✓ Approve all pending (${P.length})</button>` : ""}
+    ${P.map(o => `<div class="od-card"><div class="row" style="gap:8px;align-items:flex-start;flex-wrap:nowrap"><div style="flex:1;min-width:0"><b>${esc(nm(o.empId))}</b> <span class="odk ${odType(o)}">${odType(o)}</span>
+        <div class="muted small">${fmtDay(o.day)} · ${o.fromT}–${o.toT} · ${hrs(o)}</div>
+        <div class="small" style="margin-top:4px">${o.location ? "📍 " + esc(o.location) + " · " : ""}${esc(o.purpose)}${o.remarks ? ` · <span class="muted">${esc(o.remarks)}</span>` : ""}${odAuth(o) ? `<div class="muted small">Authorised by ${esc(odAuth(o))}</div>` : ""}</div></div>
+        <div style="flex:none">${odPill(o.status)}</div></div>
+      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:nowrap"><button class="btn sm" style="flex:1;min-height:44px" data-aa="${o.id}">✓ Approve</button><button class="btn ghost sm" style="flex:1;min-height:44px" data-ar="${o.id}">✕ Reject</button></div></div>`).join("")}</div>`;
+}
+function odAdminBind(redraw) {
+  const nm = id => API.db.employees.find(e => e.id === id)?.name || id;
+  const ok = o => odType(o) === "OD" ? confirm(`Approve this out duty? ${o.toT} will be ${nm(o.empId)}'s out time on ${fmtDay(o.day)} (if later than the check-out).`)
+    : odType(o) === "FGTP" ? confirm(`Approve this forgot to punch? ${nm(o.empId)} on ${fmtDay(o.day)}: check-in ${o.fromT} (FGTP) and check-out ${o.toT} (FGTP).`) : confirm(`Approve this short leave of ${nm(o.empId)} on ${fmtDay(o.day)}?`);
+  app.querySelectorAll("[data-aa]").forEach(b => b.onclick = () => { const o = ods().find(x => x.id === b.dataset.aa); if (!o || !ok(o)) return; try { API.decideOutDuty(o.id, "Approved"); } catch (e) { return alert(e.message); } redraw(); });
+  app.querySelectorAll("[data-ar]").forEach(b => b.onclick = () => { if (!confirm("Reject this request?")) return; try { API.decideOutDuty(b.dataset.ar, "Rejected"); } catch (e) { return alert(e.message); } redraw(); });
+  const all = app.querySelector("#odaall"); if (all) all.onclick = () => { const P = ods().filter(o => o.status === "Pending");
+    if (!confirm(`Approve all ${P.length} pending request(s)? OD "time to" becomes the out time; FGTP times become check-in / check-out.`)) return;
+    let n = 0; const bad = []; for (const o of P) { try { API.decideOutDuty(o.id, "Approved"); n++; } catch (e) { bad.push(e.message); } } if (bad.length) alert(`${n} approved, ${bad.length} not: ${bad[0]}`); redraw(); };
+}
+
 /* ---------- user: report out duty ---------- */
 function viewOutDuty() {
   const me = API.me(), today = dayKey(Date.now());
   const mine = ods().filter(o => o.empId === me.id).sort((a, b) => b.day.localeCompare(a.day) || b.ts - a.ts).slice(0, 30);
-  app.innerHTML = `<div class="narrow">${empNav("outduty")}
+  app.innerHTML = `<div class="narrow">${empNav("outduty")}${odAdminBlock(me)}
     <div class="card"><h2>Out duty / Short leave / Forgot to punch</h2><p class="muted small">OD = official work outside the office · STL = short personal leave for a few hours · FGTP = forgot to punch: give your in and out time for that day.</p>
       <form id="odf"><label>Type</label><select name="kind" id="odkind"><option value="OD">🚗 Out duty (OD)</option><option value="STL">⏱ Short leave (STL)</option><option value="FGTP">📝 Forgot to punch (FGTP)</option></select>
       <label>Date</label><input type="date" name="day" id="odday" value="${today}" required>
@@ -93,6 +119,7 @@ function viewOutDuty() {
   $("#odkind").onchange = kSync; kSync();
   $("#odf").onsubmit = e => { e.preventDefault(); try { API.applyOutDuty(Object.fromEntries(new FormData(e.target))); viewOutDuty(); } catch (err) { $("#odm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
   app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { try { API.decideOutDuty(b.dataset.c, "Cancelled"); } catch (e) { return alert(e.message); } viewOutDuty(); });
+  odAdminBind(viewOutDuty);
 }
 
 /* ---------- admin: out duty report + authorise ---------- */
@@ -167,7 +194,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .odseg span{display:block;text-align:center;padding:11px 6px;border:1.5px solid #e5e7eb;border-radius:12px;font-weight:700;cursor:pointer}
 .odseg input:checked+span{border-color:#E2382B;background:#fff1f0;color:#b91c1c}
 .odk{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;background:#dbeafe;color:#1d4ed8}.odk.STL{background:#fef3c7;color:#92400e}.odk.FGTP{background:#ede9fe;color:#5b21b6}
-.od-cards{display:none}.od-card{border:1px solid #e5e7eb;border-radius:14px;padding:12px;margin-bottom:10px;background:#fff}.od-all{display:flex;gap:8px;align-items:center;font-weight:600;margin:4px 2px 10px}
+.od-cards{display:none}#odadm .od-card{margin-bottom:10px}.od-card{border:1px solid #e5e7eb;border-radius:14px;padding:12px;margin-bottom:10px;background:#fff}.od-all{display:flex;gap:8px;align-items:center;font-weight:600;margin:4px 2px 10px}
 @media (max-width:760px){.od-wide{display:none}.od-cards{display:block}#odsel,#odall{flex:1;min-height:44px}.od-card .btn{min-height:44px}}
 @media (max-width:760px){#odf .grid2{grid-template-columns:1fr 1fr;gap:10px}#odf .btn{width:100%;min-height:48px}
 .narrow .tabs{overflow-x:auto;white-space:nowrap;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}.narrow .tabs::-webkit-scrollbar{display:none}
