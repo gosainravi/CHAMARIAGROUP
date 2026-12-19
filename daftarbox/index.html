@@ -111,6 +111,7 @@ footer.site .legal{border-top:1px solid var(--line);padding:16px 20px}
     <a href="#org">For organisations</a>
     <a href="#daily">Daily office</a>
     <a href="#how">How it works</a>
+    <a href="profile/index.html">About the maker</a>
   </nav>
 </div></header>
 
@@ -282,7 +283,7 @@ for (const g of ["files", "org", "daily"]) {
 }
 $(".popular").insertAdjacentHTML("beforeend", TOOLS.filter(t => t.pop).map(t => `<a href="${t.url}">${esc(t.name.replace(" planner", ""))}</a>`).join(""));
 $("[data-count]").innerHTML = `<b>${TOOLS.filter(t => !t.soon).length} tools</b> across <b>${PORTALS.length} portals</b>, free to use`;
-$("[data-footer]").innerHTML = `<div><a class="mark" href="index.html"><span aria-hidden="true"></span>Core Tools</a><p>Online tools for work. Files you edit stay on your device.</p></div>` +
+$("[data-footer]").innerHTML = `<div><a class="mark" href="index.html"><span aria-hidden="true"></span>Core Tools</a><p>Online tools for work. Files you edit stay on your device.</p><p>Built by <a href="profile/index.html">Ravi Gosain</a></p></div>` +
   [["Files", ["pdf", "video", "audio"]], ["Plan", ["budget", "wifi"]], ["Protect", ["security", "remote"]], ["Manage", ["assets"]], ["Daily", ["office"]]].map(([h, ids]) =>
     `<div><h3>${h}</h3><ul>${ids.map(id => PORTALS.find(p => p.id === id)).map(p => `<li><a href="${p.url}"${p.ext?' target="_blank" rel="noopener"':''}>${esc(p.name)}</a></li>`).join("")}</ul></div>`).join("");
 
