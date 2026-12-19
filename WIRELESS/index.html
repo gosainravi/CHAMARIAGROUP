@@ -397,6 +397,72 @@ footer{margin-top:30px;color:var(--ink-soft);font-size:13px;text-align:center}
  </div>
 </section>
 
+<!-- 15 Lat Long -->
+<section class="panel" id="p-geo">
+ <div class="card">
+  <div class="ctrls" style="margin:0 0 10px">
+   <label>Latitude <input type="range" id="gLat" min="-90" max="90" step="0.01" value="26.91"> <b id="gLatT"></b></label>
+   <label>Longitude <input type="range" id="gLon" min="-180" max="180" step="0.01" value="75.79"> <b id="gLonT"></b></label>
+   <select id="gCity"><option value="">📍 Shahar chuno…</option><option value="26.9124,75.7873">Jaipur</option><option value="22.5726,88.3639">Kolkata</option><option value="28.6139,77.2090">New Delhi</option><option value="19.0760,72.8777">Mumbai</option><option value="13.0827,80.2707">Chennai</option><option value="51.4779,-0.0015">Greenwich (London)</option><option value="40.7128,-74.0060">New York</option><option value="-33.8688,151.2093">Sydney</option><option value="0,0">0°, 0° (Null Island)</option><option value="90,0">North Pole</option></select>
+   <label><input type="checkbox" id="gSpin" checked> 🌍 Ghoomao</label>
+   <button class="btn ghost" id="gMy">📡 Meri location</button>
+   <button class="btn ghost" id="gSay">🔊 Hindi mein suno</button>
+  </div>
+  <canvas id="cvGeo" width="1100" height="470"></canvas>
+ </div>
+ <div class="grid2" style="margin-top:12px">
+  <div class="card">
+   <h2>🧭 Converter: Decimal ↔ Degree° Minute′ Second″</h2>
+   <p>Decimal: <input id="cDec" value="26.9124" style="width:110px"> → <b id="cDms"></b></p>
+   <p>DMS: <input id="cD" value="26" style="width:50px">° <input id="cM" value="54" style="width:50px">′ <input id="cS" value="44.6" style="width:60px">″ <select id="cH"><option>N</option><option>S</option><option>E</option><option>W</option></select> → <b id="cDecOut"></b></p>
+   <div class="tip"><b>Formula:</b> Decimal = D + M/60 + S/3600. Ulta: D = poora hissa, M = (baaki × 60) ka poora hissa, S = (us ka baaki × 60).<br>Jaise 26.9124°: D = 26, 0.9124×60 = 54.744 → M = 54, 0.744×60 = 44.64 → S = 44.64″ → <b>26° 54′ 44.6″ N</b>.<br>South aur West ko decimal mein <b>minus (−)</b> likhte hain.</div>
+   <h2>📏 Do jagah ki doori (Haversine)</h2>
+   <p>A: <input id="dA" value="26.9124, 75.7873" style="width:150px"> B: <input id="dB" value="22.5726, 88.3639" style="width:150px"></p>
+   <p id="dOut"></p>
+   <p class="note">Haversine formula: earth ko gola maan kar sabse chhoti doori (great-circle, "seedhi hawai doori"). Sadak ki doori isse zyada hoti hai.</p>
+  </div>
+  <div class="card">
+   <h2>🌐 Latitude & Longitude kya hai?</h2>
+   <ul>
+    <li><b>Latitude (Akshansh)</b> — Equator se upar (North) ya neeche (South) kitne degree. Equator = 0°, North Pole = 90° N, South Pole = 90° S. Ye lines <b>aadi (horizontal), aapas mein parallel</b> — isliye "parallels" bhi kehte hain.</li>
+    <li><b>Longitude (Deshantar)</b> — Greenwich (London) ki <b>Prime Meridian (0°)</b> se East ya West kitne degree. 0° se 180° E aur 180° W. Ye lines <b>khadi (vertical)</b>, dono poles par mil jaati hain — "meridians".</li>
+    <li>Likhne ka tarika: <b>pehle Latitude, phir Longitude</b> — Jaipur = 26.9124° N, 75.7873° E = <code>26.9124, 75.7873</code>.</li>
+    <li>Degree ko 60 <b>minute (′)</b> mein, minute ko 60 <b>second (″)</b> mein baant-te hain — ghadi jaisa (isliye log "hrs/min" bol dete hain, par ye angle ke minute hain, samay ke nahi).</li>
+   </ul>
+   <h2>🌍 Earth ke numbers</h2>
+   <table class="kv">
+    <tr><td>Circumference (Equator par)</td><td><b>40,075 km</b></td></tr>
+    <tr><td>Circumference (Poles se hokar)</td><td>40,008 km (earth thodi chapti hai)</td></tr>
+    <tr><td>Radius</td><td>Equator 6,378 km · Pole 6,357 km · average 6,371 km</td></tr>
+    <tr><td>Ek chakkar (rotation)</td><td>24 ghante (solar day) · asli 23 ghante 56 min 4 sec (sidereal)</td></tr>
+    <tr><td>1 ghante mein ghoomti</td><td><b>15°</b> (360° ÷ 24)</td></tr>
+    <tr><td>1° ghoomne mein samay</td><td><b>4 minute</b></td></tr>
+    <tr><td>Rotation speed Equator par</td><td>40,075 ÷ 24 = <b>~1,670 km/ghanta</b> (~464 m/s)</td></tr>
+    <tr><td>1 din mein (Equator)</td><td><b>40,075 km</b></td></tr>
+    <tr><td>Jaipur (26.9°) par</td><td>1,670 × cos 26.9° ≈ <b>1,489 km/h</b>, din mein ~35,700 km</td></tr>
+    <tr><td>Sun ke charon taraf</td><td>~1,07,000 km/h, ek chakkar 365.25 din</td></tr>
+   </table>
+   <h2>📐 1 Degree = kitne km?</h2>
+   <table class="kv">
+    <tr><td>1° latitude</td><td><b>~111 km</b> (hamesha lagbhag same: 110.6 – 111.7)</td></tr>
+    <tr><td>1′ (minute) latitude</td><td>~1.852 km = <b>1 nautical mile</b></td></tr>
+    <tr><td>1″ (second) latitude</td><td>~30.9 metre</td></tr>
+    <tr><td>1° longitude</td><td><b>111.32 × cos(latitude) km</b> — Equator 111 km, Jaipur ~99 km, 60° par 55.8 km, Pole par 0</td></tr>
+    <tr><td>Decimal places</td><td>0.1° ≈ 11 km · 0.01° ≈ 1.1 km · 0.001° ≈ 111 m · 0.0001° ≈ 11 m · 0.00001° ≈ 1.1 m (GPS / attendance geo-fence ke liye 5 decimal)</td></tr>
+   </table>
+   <h2>🕒 Longitude aur samay (time zone)</h2>
+   <ul>
+    <li>15° longitude = 1 ghanta farak, 1° = 4 minute. East mein suraj pehle ugta hai.</li>
+    <li>India Standard Time <b>82.5° E</b> (Mirzapur ke paas) par → 82.5 ÷ 15 = <b>UTC + 5:30</b>.</li>
+    <li>Jaipur 75.79° E ka "local sun time" IST se (82.5 − 75.79) × 4 ≈ <b>27 minute peeche</b>; Kolkata ~24 min aage.</li>
+    <li>180° ke paas <b>International Date Line</b> — paar karte hi tareekh badalti hai.</li>
+   </ul>
+   <h2>🔑 Khaas lines</h2>
+   <p>Equator 0° · Tropic of Cancer (Kark rekha) 23.44° N — India ke beech se, Rajasthan/MP/Jharkhand/Bengal · Tropic of Capricorn 23.44° S · Arctic Circle 66.56° N · Antarctic Circle 66.56° S. India: 8°4′ N – 37°6′ N, 68°7′ E – 97°25′ E.</p>
+  </div>
+ </div>
+</section>
+
 <!-- 13 Journey -->
 <section class="panel" id="p-journey">
  <div class="card">
@@ -440,7 +506,7 @@ const $ = s => document.querySelector(s);
 if(/[?&]embed=1/.test(location.search)) document.querySelector("header .back").style.display="none";
 const TABS = [
  ["journey","🚀 Data ka Safar"],["wireless","Wireless Communication"],["em","EM Waves"],["sine","Sine Wave"],["freq","Frequency"],["osc","Oscillation"],
- ["spec","Spectrum"],["rad","Radiation Types"],["radio","Radio Waves"],["mod","Modulation (AM / FM / PM)"],["qam","QAM"],["ofdm","OFDM"],["mobile","📱 Mobile Data"],["fiber","💡 Fiber Optic"]
+ ["spec","Spectrum"],["rad","Radiation Types"],["radio","Radio Waves"],["mod","Modulation (AM / FM / PM)"],["qam","QAM"],["ofdm","OFDM"],["mobile","📱 Mobile Data"],["fiber","💡 Fiber Optic"],["geo","🌍 Lat / Long"]
 ];
 let active = "wireless";
 $("#tabs").innerHTML = TABS.map(([id,n]) => `<button role="tab" data-t="${id}" class="${id==="journey"?"star":""}">${n}</button>`).join("");
@@ -1196,7 +1262,52 @@ function drawFiber(t, dt) {
   if (sendT > n + travel + 4 && !FB.paused) FB.t = 0;
   $("#fbCap").textContent = cur < n ? `Abhi bit #${cur + 1} = ${FB.bits[cur]} → laser ${on ? "ON" : "OFF"}. Light glass mein ~2,00,000 km/s chalti hai.` : "Saare bits bhej diye — receiver decode kar raha hai.";
 }
-const DRAW={wireless:drawWireless,em:drawEM,sine:drawSine,freq:drawFreq,osc:drawOsc,spec:drawSpec,rad:drawRad,radio:drawRadio,mod:drawMod,qam:drawQAM,ofdm:drawOFDM,mobile:drawMobile,fiber:drawFiber,journey:drawJourney};
+/* ---------- Lat / Long ---------- */
+const GEO = { lat: 26.91, lon: 75.79, rot: 0 };
+const dms = (v, pos, neg) => { const h = v >= 0 ? pos : neg, a = Math.abs(v), D = Math.floor(a), mf = (a - D) * 60, M = Math.floor(mf), S = (mf - M) * 60; return `${D}° ${M}′ ${S.toFixed(1)}″ ${h}`; };
+function geoSync() { GEO.lat = +$("#gLat").value; GEO.lon = +$("#gLon").value; $("#gLatT").textContent = dms(GEO.lat, "N", "S"); $("#gLonT").textContent = dms(GEO.lon, "E", "W"); }
+$("#gLat").oninput = $("#gLon").oninput = geoSync;
+$("#gCity").onchange = e => { if (!e.target.value) return; const [a, b] = e.target.value.split(","); $("#gLat").value = a; $("#gLon").value = b; geoSync(); GEO.rot = -b * Math.PI / 180; };
+$("#gMy").onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => { $("#gLat").value = p.coords.latitude; $("#gLon").value = p.coords.longitude; geoSync(); GEO.rot = -p.coords.longitude * Math.PI / 180; }, () => alert("Location permission nahi mili")) : alert("Browser location support nahi karta");
+function cvt() { const v = parseFloat($("#cDec").value); $("#cDms").textContent = isNaN(v) ? "—" : `${dms(v, "N/E", "S/W")}`;
+  let d = (+$("#cD").value || 0) + (+$("#cM").value || 0) / 60 + (+$("#cS").value || 0) / 3600; if (/[SW]/.test($("#cH").value)) d = -d; $("#cDecOut").textContent = d.toFixed(6) + "°";
+  const P = s => s.split(",").map(Number), [a1, o1] = P($("#dA").value), [a2, o2] = P($("#dB").value), r = Math.PI / 180, h = Math.sin((a2 - a1) * r / 2) ** 2 + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin((o2 - o1) * r / 2) ** 2, km = 2 * 6371 * Math.asin(Math.sqrt(h));
+  $("#dOut").innerHTML = isNaN(km) ? "—" : `Doori: <b>${km.toFixed(1)} km</b> (${(km / 1.852).toFixed(0)} nautical mile) · Longitude farak ${Math.abs(o2 - o1).toFixed(2)}° = local sun time mein <b>${(Math.abs(o2 - o1) * 4).toFixed(0)} minute</b> ka farak`; }
+["#cDec", "#cD", "#cM", "#cS", "#cH", "#dA", "#dB"].forEach(x => $(x).oninput = cvt);
+$("#gSay").onclick = () => { if (speechSynthesis.speaking) return speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance("अक्षांश यानी लैटिट्यूड बताता है कि कोई जगह भूमध्य रेखा से उत्तर या दक्षिण में कितने डिग्री पर है। शून्य से नब्बे डिग्री तक। देशांतर यानी लॉन्गिट्यूड ग्रीनविच की शून्य रेखा से पूर्व या पश्चिम में कितने डिग्री, शून्य से एक सौ अस्सी तक। एक डिग्री में साठ मिनट और एक मिनट में साठ सेकंड होते हैं। पृथ्वी की परिधि लगभग चालीस हज़ार पचहत्तर किलोमीटर है। एक डिग्री अक्षांश लगभग एक सौ ग्यारह किलोमीटर होता है। पृथ्वी एक घंटे में पंद्रह डिग्री घूमती है, भूमध्य रेखा पर लगभग सोलह सौ सत्तर किलोमीटर प्रति घंटा। पंद्रह डिग्री देशांतर का मतलब एक घंटे का समय अंतर। भारत का समय साढ़े बयासी डिग्री पूर्व से लिया जाता है, इसलिए यह यू टी सी से साढ़े पाँच घंटे आगे है।"); u.lang = "hi-IN"; const v = speechSynthesis.getVoices().find(v => /hi/i.test(v.lang)); if (v) u.voice = v; speechSynthesis.speak(u); };
+function drawGeo(t, dt) {
+  const c = $("#cvGeo"), g = c.getContext("2d"), W = c.width, H = c.height, cx = 250, cy = 240, R = 200, r = Math.PI / 180, tilt = 0.35;
+  if (!$("#gLatT").textContent) { geoSync(); cvt(); GEO.rot = -GEO.lon * r; }
+  if ($("#gSpin").checked) GEO.rot -= (dt || .016) * 0.25;
+  g.fillStyle = "#0b0d14"; g.fillRect(0, 0, W, H);
+  const proj = (la, lo) => { const x0 = Math.cos(la * r) * Math.sin(lo * r + GEO.rot), y0 = Math.sin(la * r), z0 = Math.cos(la * r) * Math.cos(lo * r + GEO.rot);
+    const y = y0 * Math.cos(tilt) - z0 * Math.sin(tilt), z = y0 * Math.sin(tilt) + z0 * Math.cos(tilt); return { x: cx + x0 * R, y: cy - y * R, v: z > 0 }; };
+  const og = g.createRadialGradient(cx - 60, cy - 60, 20, cx, cy, R); og.addColorStop(0, "#2e7bc4"); og.addColorStop(1, "#0b2c55"); g.fillStyle = og; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+  const curve = (pts, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); let pen = false; pts.forEach(p => { if (p.v) { pen ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); pen = true; } else pen = false; }); g.stroke(); };
+  for (let la = -75; la <= 75; la += 15) curve([...Array(73)].map((_, i) => proj(la, i * 5 - 180)), la === 0 ? "#FFC93C" : "rgba(255,255,255,.22)", la === 0 ? 2.5 : 1);
+  [23.44, -23.44].forEach(la => curve([...Array(73)].map((_, i) => proj(la, i * 5 - 180)), "rgba(255,140,80,.6)", 1.2));
+  for (let lo = -180; lo < 180; lo += 15) curve([...Array(37)].map((_, i) => proj(i * 5 - 90, lo)), lo === 0 ? "#2ECC71" : "rgba(255,255,255,.22)", lo === 0 ? 2.5 : 1);
+  // rough India outline dots
+  [[8,77],[12,75],[16,73.5],[20,72.8],[22,69],[24,68.5],[28,70],[32,74],[35,77],[30,80],[27,88],[26,92],[24,93],[22,89],[19,85],[15,80],[10,79.8]].reduce((a, b, i, arr) => { const p = proj(...b), q = proj(...arr[(i + 1) % arr.length]); if (p.v && q.v) { g.strokeStyle = "#8fd18f"; g.lineWidth = 2; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.stroke(); } return a; }, 0);
+  // selected lat/lon lines + pin
+  curve([...Array(73)].map((_, i) => proj(GEO.lat, i * 5 - 180)), "#FF2233", 2); curve([...Array(37)].map((_, i) => proj(i * 5 - 90, GEO.lon)), "#4dc3ff", 2);
+  const P = proj(GEO.lat, GEO.lon), E = proj(0, GEO.lon);
+  if (P.v) { g.fillStyle = "#FF2233"; g.beginPath(); g.arc(P.x, P.y, 7, 0, 7); g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke(); }
+  if (P.v && E.v) { g.strokeStyle = "#FF2233"; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(P.x, P.y); g.lineTo(E.x, E.y); g.stroke(); g.setLineDash([]); }
+  g.fillStyle = "#fff"; g.font = "bold 13px system-ui"; g.fillText("N", cx - 4, cy - R - 8); g.fillStyle = "#FFC93C"; g.fillText("Equator 0°", cx + R + 6, cy + 6); g.fillStyle = "#2ECC71"; g.fillText("Prime Meridian 0° (hara)", 20, 24); g.fillStyle = "rgba(255,140,80,.9)"; g.fillText("Kark / Makar rekha 23.44°", 20, 44);
+  g.fillStyle = "#FF2233"; g.fillText("— aapka Latitude", 20, H - 30); g.fillStyle = "#4dc3ff"; g.fillText("— aapka Longitude", 160, H - 30);
+  // right panel: info
+  const x = 520, la = GEO.lat, lo = GEO.lon, kmLon = 111.32 * Math.cos(la * r), spd = 1670 * Math.cos(la * r), tz = lo / 15, sun = 12 * 60 - (lo - 82.5) * 4;
+  const rows = [["📍 Decimal", `${la.toFixed(5)}, ${lo.toFixed(5)}`], ["🧭 DMS", `${dms(la, "N", "S")}, ${dms(lo, "E", "W")}`], ["Equator se doori", `${Math.abs(la * 111.2).toFixed(0)} km ${la >= 0 ? "North" : "South"}`],
+    ["Greenwich meridian se (is latitude par)", `${Math.abs(lo * kmLon).toFixed(0)} km ${lo >= 0 ? "East" : "West"}`], ["1° latitude yahan", "~111 km"], ["1° longitude yahan", `${kmLon.toFixed(1)} km`],
+    ["Rotation speed yahan", `${spd.toFixed(0)} km/h · ${(spd / 3.6).toFixed(0)} m/s`], ["1 din mein yahan ki zameen ghoomti", `${(spd * 24).toLocaleString("en-IN", { maximumFractionDigits: 0 })} km`],
+    ["Is latitude ka gol chakkar", `${(40075 * Math.cos(la * r)).toLocaleString("en-IN", { maximumFractionDigits: 0 })} km`], ["Solar time zone (lon ÷ 15)", `UTC ${tz >= 0 ? "+" : "−"}${Math.floor(Math.abs(tz))}h ${Math.round((Math.abs(tz) % 1) * 60)}m`],
+    ["Yahan dopahar (sun sabse upar) IST mein", `~${Math.floor(sun / 60)}:${String(Math.round(sun % 60)).padStart(2, "0")} (equation of time chhod kar)`]];
+  g.font = "bold 18px system-ui"; g.fillStyle = "#fff"; g.fillText("Is point ki poori jaankari", x, 40);
+  rows.forEach(([k, v], i) => { const y = 78 + i * 34; g.fillStyle = i % 2 ? "rgba(255,255,255,.03)" : "rgba(255,255,255,.07)"; g.fillRect(x - 8, y - 22, W - x - 10, 32); g.font = "13px system-ui"; g.fillStyle = "#9aa0ad"; g.fillText(k, x, y - 2); g.font = "bold 14px system-ui"; g.fillStyle = "#FFC93C"; g.fillText(v, x + 280, y - 2); });
+  g.font = "12px system-ui"; g.fillStyle = "#83838F"; g.fillText("Globe 23.4° jhuka hua nahi dikhaya — sirf aasaani se dekhne ke liye 20° tilt.", x, H - 12);
+}
+const DRAW={wireless:drawWireless,em:drawEM,sine:drawSine,freq:drawFreq,osc:drawOsc,spec:drawSpec,rad:drawRad,radio:drawRadio,mod:drawMod,qam:drawQAM,ofdm:drawOFDM,mobile:drawMobile,fiber:drawFiber,geo:drawGeo,journey:drawJourney};
 function loop(ms){ const t=ms/1000, dt=Math.min(0.1,t-lastT); lastT=t; try{ DRAW[active](t,dt); }catch(e){ console.error(e); } requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 </script>
