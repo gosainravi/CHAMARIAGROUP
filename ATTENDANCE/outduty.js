@@ -4,19 +4,21 @@
 "use strict";
 
 const ods = () => (API.db.outduty ||= []);
-const OD_TYPES = { OD: "Out duty", STL: "Short leave" }, odType = o => o.kind === "STL" ? "STL" : "OD";
+// 19 Dec 2026: FGTP = forgot to punch – the user gives the day's in and out time; Admin approves and they become the check-in / check-out
+const OD_TYPES = { OD: "Out duty", STL: "Short leave", FGTP: "Forgot to punch" }, odType = o => o.kind === "STL" || o.kind === "FGTP" ? o.kind : "OD";
 const odPill = s => `<span class="pill ${s === "Cancelled" ? "grey" : s === "Rejected" ? "bad" : s === "Pending" ? "warn" : "ok"}">${s}</span>`;
 const odAuth = o => o.authBy || (o.status === "Approved" ? o.byName : "") || "";
 
-API.applyOutDuty = function ({ kind, day, fromT, toT, location, purpose, authBy }) {
-  kind = kind === "STL" ? "STL" : "OD";
+API.applyOutDuty = function ({ kind, day, fromT, toT, location, purpose, authBy, remarks }) {
+  kind = kind === "STL" || kind === "FGTP" ? kind : "OD";
+  if (kind === "FGTP") return applyFgtp({ day, fromT, toT, purpose, remarks });
   const me = API.me(); if (!me) throw new Error("Sign in first.");
   if (!day) throw new Error("Choose the date.");
   if (!fromT || !toT || toT <= fromT) throw new Error("Give a valid time from and time to.");
   if (kind === "OD" && !String(location || "").trim()) throw new Error("Write the location.");
   if (!String(purpose || "").trim()) throw new Error(kind === "OD" ? "Write the purpose." : "Write the reason.");
   if (!String(authBy || "").trim()) throw new Error("Write the name of the person who authorised it.");
-  if (ods().some(o => o.empId === me.id && o.day === day && !["Rejected", "Cancelled"].includes(o.status) && !(toT <= o.fromT || fromT >= o.toT)))
+  if (ods().some(o => o.empId === me.id && o.day === day && odType(o) !== "FGTP" && !["Rejected", "Cancelled"].includes(o.status) && !(toT <= o.fromT || fromT >= o.toT)))
     throw new Error("You already have an OD / short leave for this time.");
   ods().push({ id: uid(), empId: me.id, kind, day, fromT, toT, location: String(location || "").trim().slice(0, 200), purpose: String(purpose).trim().slice(0, 300), authBy: String(authBy).trim().slice(0, 80), status: "Pending", ts: Date.now() });
   LocalServer.notify("OUTDUTY", me.id, `${me.name} applied ${OD_TYPES[kind]} on ${day} ${fromT}–${toT}`); LocalServer.save();
@@ -27,6 +29,7 @@ API.decideOutDuty = function (id, status) {
   else API.requireAdmin();
   o.status = status; o.by = me.id; o.byName = me.name; o.at = Date.now();
   if (status === "Approved" && odType(o) === "OD") odToPunch(o);
+  if (status === "Approved" && odType(o) === "FGTP") fgtpToPunch(o);
   LocalServer.audit(me.id, "outduty-" + status, o.empId + " " + o.day); LocalServer.save();
 };
 /* 18 Dec 2026: approved OD → its "time to" becomes the day's out time (only when later than the check-out, or no check-out);
@@ -41,23 +44,52 @@ function odToPunch(o) {
   API.db.events.sort((a, b) => a.ts - b.ts);
 }
 
+/* 19 Dec 2026: forgot to punch – date, time from (in), time to (out), reason, remarks; any past date or today, not the future */
+function applyFgtp({ day, fromT, toT, purpose, remarks }) {
+  const me = API.me(); if (!me) throw new Error("Sign in first.");
+  if (!day) throw new Error("Choose the date.");
+  if (day > dayKey(Date.now())) throw new Error("Forgot to punch can only be for today or an earlier date.");
+  if (!fromT || !toT || toT <= fromT) throw new Error("Give a valid time from (check-in) and time to (check-out).");
+  if (!String(purpose || "").trim()) throw new Error("Write the reason of forgot to punch.");
+  if (ods().some(o => o.empId === me.id && o.day === day && odType(o) === "FGTP" && !["Rejected", "Cancelled"].includes(o.status)))
+    throw new Error("You already have a forgot to punch request for this date.");
+  ods().push({ id: uid(), empId: me.id, kind: "FGTP", day, fromT, toT, location: "", purpose: String(purpose).trim().slice(0, 300), remarks: String(remarks || "").trim().slice(0, 300), authBy: "", status: "Pending", ts: Date.now() });
+  LocalServer.notify("OUTDUTY", me.id, `${me.name} applied Forgot to punch on ${day} ${fromT}–${toT}`); LocalServer.save();
+}
+/* approved FGTP → "time from" is a check-in and "time to" a check-out, marked FGTP. Attendance still uses the day's
+   first check-in and last check-out, so each is added only when it is earlier / later than what the day already has. */
+function fgtpToPunch(o) {
+  const e = API.db.employees.find(x => x.id === o.empId), at = t => { const [h, m] = t.split(":").map(Number); const d = new Date(o.day + "T00:00"); d.setHours(h, m, 0, 0); return d.getTime(); };
+  const evs = API.db.events.filter(x => x.empId === o.empId && x.day === o.day), ins = evs.filter(x => x.kind === "IN").map(x => x.ts), outs = evs.filter(x => x.kind === "OUT").map(x => x.ts);
+  const add = (k, t) => API.db.events.push({ id: "FG-" + o.id + "-" + k, empId: o.empId, day: o.day, kind: k, type: k, ts: at(t), source: "fgtp", fgtp: true, office: e?.office || "", note: "Forgot to punch: " + String(o.purpose || "").slice(0, 120) });
+  if (!ins.length || at(o.fromT) < Math.min(...ins)) add("IN", o.fromT);
+  if (!outs.length || at(o.toT) > Math.max(...outs)) add("OUT", o.toT);
+  API.db.events.sort((a, b) => a.ts - b.ts);
+}
+
 /* ---------- user: report out duty ---------- */
 function viewOutDuty() {
   const me = API.me(), today = dayKey(Date.now());
   const mine = ods().filter(o => o.empId === me.id).sort((a, b) => b.day.localeCompare(a.day) || b.ts - a.ts).slice(0, 30);
   app.innerHTML = `<div class="narrow">${empNav("outduty")}
-    <div class="card"><h2>Out duty / Short leave</h2><p class="muted small">OD = official work outside the office · STL = short personal leave for a few hours.</p>
-      <form id="odf"><label>Type</label><select name="kind" id="odkind"><option value="OD">🚗 Out duty (OD)</option><option value="STL">⏱ Short leave (STL)</option></select>
-      <label>Date</label><input type="date" name="day" value="${today}" required>
+    <div class="card"><h2>Out duty / Short leave / Forgot to punch</h2><p class="muted small">OD = official work outside the office · STL = short personal leave for a few hours · FGTP = forgot to punch: give your in and out time for that day.</p>
+      <form id="odf"><label>Type</label><select name="kind" id="odkind"><option value="OD">🚗 Out duty (OD)</option><option value="STL">⏱ Short leave (STL)</option><option value="FGTP">📝 Forgot to punch (FGTP)</option></select>
+      <label>Date</label><input type="date" name="day" id="odday" value="${today}" required>
       <div class="grid2"><div><label>Time from</label><input type="time" name="fromT" required></div><div><label>Time to</label><input type="time" name="toT" required></div></div>
       <div id="odloc"><label>Location</label><input name="location" maxlength="200" placeholder="Client / site / place"></div>
       <label id="odpl">Purpose</label><input name="purpose" maxlength="300" placeholder="Meeting, delivery, site visit…" required>
-      <label>Authorised by</label><input name="authBy" maxlength="80" placeholder="Name of the person who allowed it" required>
+      <div id="odrem" hidden><label>Remarks</label><input name="remarks" maxlength="300" placeholder="Anything else Admin should know (optional)"></div>
+      <div id="odau"><label>Authorised by</label><input name="authBy" id="odauth" maxlength="80" placeholder="Name of the person who allowed it" required></div>
       <div id="odm"></div><button class="btn red" style="margin-top:12px">Submit</button></form></div>
     <div class="card"><h2>My OD / short leave</h2>${mine.map(o => `<div class="acc"><div style="flex:1"><b><span class="odk ${odType(o)}">${odType(o)}</span> ${fmtDay(o.day)} · ${o.fromT}–${o.toT}</b>
-      <div class="muted small">${o.location ? "📍 " + esc(o.location) + " · " : ""}${esc(o.purpose)}${odAuth(o) ? ` · authorised by ${esc(odAuth(o))}` : ""}</div></div>
+      <div class="muted small">${o.location ? "📍 " + esc(o.location) + " · " : ""}${esc(o.purpose)}${o.remarks ? " · " + esc(o.remarks) : ""}${odAuth(o) ? ` · authorised by ${esc(odAuth(o))}` : ""}</div></div>
       ${odPill(o.status)}${o.status === "Pending" ? ` <button class="btn ghost sm" data-c="${o.id}">Cancel</button>` : ""}</div>`).join("") || `<p class="muted">Nothing reported yet.</p>`}</div></div>`;
-  const kSync = () => { const st = $("#odf").kind.value === "STL"; $("#odloc").hidden = st; $("#odpl").textContent = st ? "Reason" : "Purpose"; };
+  const kSync = () => { const k = $("#odf").kind.value, fg = k === "FGTP";
+    $("#odloc").hidden = k !== "OD"; $("#odrem").hidden = !fg; $("#odau").hidden = fg; $("#odauth").required = !fg;
+    $("#odpl").textContent = fg ? "Reason of forgot to punch" : k === "STL" ? "Reason" : "Purpose";
+    $("#odf").purpose.placeholder = fg ? "e.g. phone battery dead, location was off…" : k === "STL" ? "Personal work…" : "Meeting, delivery, site visit…";
+    $("#odf").fromT.title = fg ? "Check-in time" : ""; $("#odf").toT.title = fg ? "Check-out time" : "";
+    if (fg) $("#odday").max = today; else $("#odday").removeAttribute("max"); };
   $("#odkind").onchange = kSync; kSync();
   $("#odf").onsubmit = e => { e.preventDefault(); try { API.applyOutDuty(Object.fromEntries(new FormData(e.target))); viewOutDuty(); } catch (err) { $("#odm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
   app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { try { API.decideOutDuty(b.dataset.c, "Cancelled"); } catch (e) { return alert(e.message); } viewOutDuty(); });
@@ -73,23 +105,24 @@ function adOutDuty(p) {
     .sort((a, b) => b.day.localeCompare(a.day) || a.fromT.localeCompare(b.fromT));
   const PEND = L.filter(o => o.status === "Pending");
   const hrs = o => { const m = toMin(o.toT) - toMin(o.fromT); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; };
-  p.innerHTML = `<div class="card"><h2 style="margin-top:0">OD / Short leave report</h2>
+  p.innerHTML = `<div class="card"><h2 style="margin-top:0">OD / Short leave / Forgot to punch report</h2>
     <div class="filters"><div><label>From</label><input type="date" id="odfr" value="${OD_F.from}"></div><div><label>To</label><input type="date" id="odto" value="${OD_F.to}"></div>
       <div><label>User</label><select id="odem"><option value="">All users</option>${emps.map(e => `<option value="${esc(e.id)}" ${e.id === OD_F.emp ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select></div>
-      <div><label>Type</label><select id="odk"><option value="">OD + STL</option><option value="OD" ${OD_F.k === "OD" ? "selected" : ""}>Out duty (OD)</option><option value="STL" ${OD_F.k === "STL" ? "selected" : ""}>Short leave (STL)</option></select></div>
+      <div><label>Type</label><select id="odk"><option value="">All types</option><option value="OD" ${OD_F.k === "OD" ? "selected" : ""}>Out duty (OD)</option><option value="STL" ${OD_F.k === "STL" ? "selected" : ""}>Short leave (STL)</option><option value="FGTP" ${OD_F.k === "FGTP" ? "selected" : ""}>Forgot to punch (FGTP)</option></select></div>
       <div><label>Status</label><select id="odst">${["", "Pending", "Approved", "Rejected", "Cancelled"].map(s => `<option value="${s}" ${s === OD_F.st ? "selected" : ""}>${s || "All"}</option>`).join("")}</select></div>
       <div style="flex:0"><button class="btn ghost" id="odcsv">⬇ Excel (CSV)</button></div></div>
-    <p class="muted small">${L.filter(o => odType(o) === "OD").length} OD · ${L.filter(o => odType(o) === "STL").length} STL · ${L.length} record(s)${PEND.length ? ` · <b>${PEND.length} pending</b>` : ""}</p>
+    <p class="muted small">${L.filter(o => odType(o) === "OD").length} OD · ${L.filter(o => odType(o) === "STL").length} STL · ${L.filter(o => odType(o) === "FGTP").length} FGTP · ${L.length} record(s)${PEND.length ? ` · <b>${PEND.length} pending</b>` : ""}</p>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn sm" id="odsel" disabled>Approve selected (0)</button><button class="btn ghost sm" id="odall" ${PEND.length ? "" : "disabled"}>Approve all pending (${PEND.length})</button>${PEND.length ? "" : `<span class="muted small">Nothing pending – tick boxes appear on pending requests</span>`}</div>
     ${L.length ? `<div class="scroll"><table class="tbl"><thead><tr><th style="width:34px">${PEND.length ? `<input type="checkbox" id="odck" title="Select all pending" style="width:auto">` : ""}</th><th>User name</th><th>Type</th><th>Date</th><th>Time from</th><th>Time to</th><th>Hours</th><th>Location</th><th>Purpose / reason</th><th>Status</th><th>Authorised by</th></tr></thead><tbody>
-    ${L.map(o => `<tr><td>${o.status === "Pending" ? `<input type="checkbox" class="odc" data-id="${o.id}" style="width:auto">` : ""}</td><td><b>${esc(nm(o.empId))}</b></td><td><span class="odk ${odType(o)}">${odType(o)}</span></td><td>${fmtDay(o.day)}</td><td>${o.fromT}</td><td>${o.toT}</td><td>${hrs(o)}</td><td>${esc(o.location || "—")}</td><td>${esc(o.purpose)}</td><td>${odPill(o.status)}${o.status === "Pending" ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:nowrap"><button class="btn sm" data-oa="${o.id}">Approve</button><button class="btn ghost sm" data-or="${o.id}">Reject</button></div>` : ""}</td>
+    ${L.map(o => `<tr><td>${o.status === "Pending" ? `<input type="checkbox" class="odc" data-id="${o.id}" style="width:auto">` : ""}</td><td><b>${esc(nm(o.empId))}</b></td><td><span class="odk ${odType(o)}">${odType(o)}</span></td><td>${fmtDay(o.day)}</td><td>${o.fromT}</td><td>${o.toT}</td><td>${hrs(o)}</td><td>${esc(o.location || "—")}</td><td>${esc(o.purpose)}${o.remarks ? `<div class="muted small">Remarks: ${esc(o.remarks)}</div>` : ""}</td><td>${odPill(o.status)}${o.status === "Pending" ? `<div class="row" style="gap:6px;margin-top:6px;flex-wrap:nowrap"><button class="btn sm" data-oa="${o.id}">Approve</button><button class="btn ghost sm" data-or="${o.id}">Reject</button></div>` : ""}</td>
       <td>${esc(odAuth(o) || "—")}</td>
 </tr>`).join("")}</tbody></table></div>`
-    : `<p class="muted" style="text-align:center;padding:24px">No out duty in this period.</p>`}</div>`;
+    : `<p class="muted" style="text-align:center;padding:24px">No OD / short leave / forgot to punch in this period.</p>`}</div>`;
   const re = () => { OD_F = { from: $("#odfr").value, to: $("#odto").value, emp: $("#odem").value, st: $("#odst").value, k: $("#odk").value }; adOutDuty(p); };
   ["#odfr", "#odto", "#odem", "#odst", "#odk"].forEach(s => $(s).onchange = re);
   const act = (id, st) => { const o = ods().find(x => x.id === id);
     if (st === "Approved" && o && odType(o) === "OD" && !confirm(`Approve this out duty? ${o.toT} will be ${nm(o.empId)}'s out time on ${fmtDay(o.day)} (if later than the check-out).`)) return;
+    if (st === "Approved" && o && odType(o) === "FGTP" && !confirm(`Approve this forgot to punch? ${nm(o.empId)} on ${fmtDay(o.day)}: check-in ${o.fromT} (FGTP) and check-out ${o.toT} (FGTP). Attendance still shows the day's first check-in and last check-out.`)) return;
     try { API.decideOutDuty(id, st); } catch (e) { return alert(e.message); } adOutDuty(p); };
   p.querySelectorAll("[data-oa]").forEach(b => b.onclick = () => act(b.dataset.oa, "Approved"));
   p.querySelectorAll("[data-or]").forEach(b => b.onclick = () => act(b.dataset.or, "Rejected"));
@@ -98,32 +131,32 @@ function adOutDuty(p) {
   const sync = () => { const n = picked().length, b = $("#odsel"); if (b) { b.disabled = !n; b.textContent = `Approve selected (${n})`; } const all = $("#odck"); if (all) all.checked = n && n === PEND.length; };
   p.querySelectorAll(".odc").forEach(c => c.onchange = sync);
   if ($("#odck")) $("#odck").onchange = e => { p.querySelectorAll(".odc").forEach(c => c.checked = e.target.checked); sync(); };
-  const many = ids => { if (!ids.length) return; const n = ids.filter(id => odType(ods().find(o => o.id === id) || {}) === "OD").length;
-    if (!confirm(`Approve ${ids.length} request(s)?${n ? ` For ${n} out duty, the "time to" becomes that day's out time (if later than the check-out).` : ""}`)) return;
+  const many = ids => { if (!ids.length) return; const n = ids.filter(id => odType(ods().find(o => o.id === id) || {}) === "OD").length, f = ids.filter(id => odType(ods().find(o => o.id === id) || {}) === "FGTP").length;
+    if (!confirm(`Approve ${ids.length} request(s)?${n ? ` For ${n} out duty, the "time to" becomes that day's out time (if later than the check-out).` : ""}${f ? ` For ${f} forgot to punch, the times become check-in / check-out (FGTP).` : ""}`)) return;
     let ok = 0; const bad = []; for (const id of ids) { try { API.decideOutDuty(id, "Approved"); ok++; } catch (e) { bad.push(e.message); } }
     if (bad.length) alert(`${ok} approved, ${bad.length} not: ${bad[0]}`); adOutDuty(p); };
   if ($("#odsel")) $("#odsel").onclick = () => many(picked());
   if ($("#odall")) $("#odall").onclick = () => many(PEND.map(o => o.id));
   $("#odcsv").onclick = () => {
     const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = [["User name", "Type", "Date", "Time from", "Time to", "Hours", "Location", "Purpose / reason", "Status", "Authorised by"]]
-      .concat(L.map(o => [nm(o.empId), OD_TYPES[odType(o)], o.day, o.fromT, o.toT, hrs(o), o.location, o.purpose, o.status, odAuth(o)]));
+    const rows = [["User name", "Type", "Date", "Time from", "Time to", "Hours", "Location", "Purpose / reason", "Remarks", "Status", "Authorised by"]]
+      .concat(L.map(o => [nm(o.empId), OD_TYPES[odType(o)], o.day, o.fromT, o.toT, hrs(o), o.location, o.purpose, o.remarks || "", o.status, odAuth(o)]));
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
-    a.download = `od-stl-${OD_F.from}-to-${OD_F.to}.csv`; a.click();
+    a.download = `od-stl-fgtp-${OD_F.from}-to-${OD_F.to}.csv`; a.click();
   };
 }
 
 /* ---------- wiring ---------- */
-if (!EMP_TABS.some(t => t[0] === "outduty")) EMP_TABS.splice(EMP_TABS.findIndex(t => t[0] === "leaves") + 1, 0, ["outduty", "OD / STL"]);
-{ const att = NAV.find(n => Array.isArray(n[2]) && n[2].some(x => x[0] === "reports")); if (att && !att[2].some(x => x[0] === "outduty")) att[2].splice(att[2].findIndex(x => x[0] === "reports") + 1, 0, ["outduty", "OD / Short leave"]); }
-Object.assign(TITLES, { outduty: "OD / Short leave report" });
+if (!EMP_TABS.some(t => t[0] === "outduty")) EMP_TABS.splice(EMP_TABS.findIndex(t => t[0] === "leaves") + 1, 0, ["outduty", "OD / STL / FGTP"]);
+{ const att = NAV.find(n => Array.isArray(n[2]) && n[2].some(x => x[0] === "reports")); if (att && !att[2].some(x => x[0] === "outduty")) att[2].splice(att[2].findIndex(x => x[0] === "reports") + 1, 0, ["outduty", "OD / STL / FGTP"]); }
+Object.assign(TITLES, { outduty: "OD / STL / FGTP report" });
 Object.assign(ADMIN_PAGES, { outduty: adOutDuty });
 document.head.insertAdjacentHTML("beforeend", `<style>
 #odf input,#odf select{font-size:16px;min-height:44px}
 .odseg{display:flex;gap:8px;margin-bottom:6px}.odseg label{flex:1;margin:0}.odseg input{position:absolute;opacity:0;pointer-events:none}
 .odseg span{display:block;text-align:center;padding:11px 6px;border:1.5px solid #e5e7eb;border-radius:12px;font-weight:700;cursor:pointer}
 .odseg input:checked+span{border-color:#E2382B;background:#fff1f0;color:#b91c1c}
-.odk{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;background:#dbeafe;color:#1d4ed8}.odk.STL{background:#fef3c7;color:#92400e}
+.odk{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;background:#dbeafe;color:#1d4ed8}.odk.STL{background:#fef3c7;color:#92400e}.odk.FGTP{background:#ede9fe;color:#5b21b6}
 @media (max-width:760px){#odf .grid2{grid-template-columns:1fr 1fr;gap:10px}#odf .btn{width:100%;min-height:48px}
 .narrow .tabs{overflow-x:auto;white-space:nowrap;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}.narrow .tabs::-webkit-scrollbar{display:none}
 .acc .pill{flex:none}}</style>`);

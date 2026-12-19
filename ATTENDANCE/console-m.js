@@ -22,9 +22,9 @@ let MC_ROLE = null;
 
 const MC_MENU = {
   admin: [["▦", "Dashboard", "#/admin/dash"], ["⟲", "Access history", "#/admin/logs"], ["👥", "User management", "#/admin/employees"], ["🗓", "Attendance management", "#/admin/today"],
-    ["✉", "Leave management", "#/admin/leaves"], ["✎", "Regularisation", "#/admin/regs"], ["📊", "Reports", "#/admin/reports"], ["🚗", "OD / STL report", "#/admin/outduty"], ["📱", "Device management", "#/admin/biometric"]],
+    ["✉", "Leave management", "#/admin/leaves"], ["✎", "Regularisation", "#/admin/regs"], ["📊", "Reports", "#/admin/reports"], ["🚗", "OD / STL / FGTP report", "#/admin/outduty"], ["📱", "Device management", "#/admin/biometric"]],
   manager: [["▦", "Dashboard", "#/mc/dash"], ["⟲", "Access history", "#/mc/hist"], ["👥", "User management", "#/mc/users"], ["🗓", "Attendance management", "#/mc/att"], ["✉", "Leave management", "#/mc/leaves"]],
-  user: [["📍", "Check in / Check out", "#/"], ["⟲", "Access history", "#/hist"], ["🗓", "My attendance", "#/att"], ["✉", "My leaves", "#/leaves"], ["🚗", "OD / STL", "#/outduty"], ["🎉", "My holidays", "#/holidays"], ["👤", "My profile", "#/profile"]]
+  user: [["📍", "Check in / Check out", "#/"], ["⟲", "Access history", "#/hist"], ["🗓", "My attendance", "#/att"], ["✉", "My leaves", "#/leaves"], ["🚗", "OD / STL / FGTP", "#/outduty"], ["🎉", "My holidays", "#/holidays"], ["👤", "My profile", "#/profile"]]
 };
 
 function viewConsole() {

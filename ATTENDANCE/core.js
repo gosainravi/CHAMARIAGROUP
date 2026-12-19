@@ -211,12 +211,13 @@ function dayPunches(list) {
   return list.filter(e => keep.has(e));
 }
 // 18 Dec 2026: how a punch was made, for history lists – approved out duty and regularisation are not GPS punches
-const punchSrc = (e, gps = "GPS", bio = "Biometric") => e.od ? "OD" : e.reg ? "Regularised" : e.source === "biometric" ? (e.method || e.device || bio) : gps;
+const punchSrc = (e, gps = "GPS", bio = "Biometric") => e.od ? "OD" : e.fgtp ? "FGTP" : e.reg ? "Regularised" : e.source === "biometric" ? (e.method || e.device || bio) : gps;
 // 18 Dec 2026: a time that comes from an approved out duty shows "(OD)" after it, wherever it is shown
-const _odTs = { a: null, n: -1, set: new Set() };
+// 19 Dec 2026: a time from an approved forgot-to-punch request shows "(FGTP)" the same way
+const _odTs = { a: null, n: -1, map: new Map() };
 const odTag = ts => { const ev = typeof API !== "undefined" && API.db?.events; if (!ev || !ts) return "";
-  if (_odTs.a !== ev || _odTs.n !== ev.length) { _odTs.a = ev; _odTs.n = ev.length; _odTs.set = new Set(ev.filter(e => e.od).map(e => e.ts)); }
-  return _odTs.set.has(ts) ? " (OD)" : ""; };
+  if (_odTs.a !== ev || _odTs.n !== ev.length) { _odTs.a = ev; _odTs.n = ev.length; _odTs.map = new Map(ev.filter(e => e.od || e.fgtp).map(e => [e.ts, e.od ? " (OD)" : " (FGTP)"])); }
+  return _odTs.map.get(ts) || ""; };
 const tm = ts => ts ? new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: !(typeof API !== "undefined" && API.db?.settings?.time24) }) + odTag(ts) : "—";
 const dur = ms => { if (!ms || ms < 0) return "0m"; const m = Math.round(ms / 60000); return (m >= 60 ? Math.floor(m / 60) + "h " : "") + (m % 60) + "m"; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
