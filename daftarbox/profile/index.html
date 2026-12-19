@@ -83,6 +83,24 @@ h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--li
 @media(max-width:860px){.card[style*="1fr 1.3fr"]{grid-template-columns:1fr!important}.card[style*="grid-template-columns:1.2fr"]{grid-template-columns:1fr!important}.hbody{grid-template-columns:1fr;text-align:center}.avatar{margin:auto}.chips{justify-content:center}
  .stats{grid-template-columns:repeat(2,1fr)}.grid,.certs,.edu{grid-template-columns:1fr}.proj{grid-template-columns:1fr 1fr}}
 @media print{#net{display:none}body{background:#fff;color:#111}.card,.step,.p,.stat,.cert,header{background:#fff;border-color:#ccc}}
+.demo{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:0 0 40px rgba(56,189,248,.08)}
+.dtabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.dtabs button{font:12.5px var(--mono);color:var(--txt);background:#0a1520;border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:.15s}
+.dtabs button:hover{border-color:var(--b)}
+.dtabs button.on{background:var(--a);color:#05090f;border-color:var(--a);box-shadow:0 0 14px rgba(34,227,163,.4)}
+.browser{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.bbar{display:flex;align-items:center;gap:7px;padding:8px 12px;background:#0a121d;border-bottom:1px solid var(--line);font:12px var(--mono)}
+.bbar i{width:10px;height:10px;border-radius:50%}
+.bbar .url{flex:1;margin-left:8px;padding:4px 10px;border-radius:6px;background:#05090f;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.browser iframe{display:block;width:100%;height:620px;border:0;background:#fff}
+.dnote{font:12px var(--mono);color:var(--mut);margin-top:10px;text-align:center}
+h1{background:linear-gradient(90deg,#fff,var(--a) 60%,var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+header{position:relative}
+header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,var(--a),var(--b),transparent);animation:scan 4s linear infinite;background-size:200% 100%}
+@keyframes scan{to{background-position:-200% 0}}
+.stat{transition:.2s}.stat:hover{transform:translateY(-3px);box-shadow:0 0 22px rgba(34,227,163,.18)}
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .6s,transform .6s}.reveal.in{opacity:1;transform:none}
+@media(max-width:860px){.browser iframe{height:480px}}
 </style>
 </head>
 <body>
@@ -128,6 +146,24 @@ h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--li
     <span>🌏 APAC / EU / US time-zone overlap</span><span>📝 Full-time or contract</span><span>✈️ Travel to plants &amp; sites</span>
     <span>🚀 Greenfield setups &amp; migrations</span>
   </div>
+</div>
+
+<h2>Live Tools — try them right here</h2>
+<div class="demo">
+  <div class="dtabs" role="tablist">
+    <button class="on" data-u="../wifi/index.html" data-t="Wi-Fi Heat Mapping">📶 Wi-Fi Heat Map</button>
+    <button data-u="../pdf/index.html" data-t="PDF Tools">📄 PDF Tools</button>
+    <button data-u="../budget/index.html" data-t="IT Project Budget">💰 IT Budget</button>
+    <button data-u="../security/index.html" data-t="Security Audit">🛡️ Security Audit</button>
+    <button data-u="../index.html" data-t="Core Tools Hub">🧰 All 54 tools</button>
+  </div>
+  <div class="browser">
+    <div class="bbar"><i style="background:#f87171"></i><i style="background:#fbbf24"></i><i style="background:#22e3a3"></i>
+      <span class="url" id="durl">gosainravi.github.io/CHAMARIAGROUP/daftarbox/wifi/</span>
+      <a id="dopen" href="../wifi/index.html" target="_blank" rel="noopener">Open full screen ↗</a></div>
+    <iframe id="dframe" src="../wifi/index.html" title="Wi-Fi Heat Mapping — live" loading="lazy"></iframe>
+  </div>
+  <p class="dnote">Fully working tools, not screenshots — designed by me, built with Claude Code. Your files stay on your device.</p>
 </div>
 
 <div class="stats">
@@ -287,6 +323,15 @@ for(let i=0;i<n.length;i++)for(let j=i+1;j<n.length;j++){const a=n[i],b=n[j],d=M
 x.fillStyle='#22e3a3';for(const a of n){x.fillRect(a.x-1.5,a.y-1.5,3,3)}
 if(!matchMedia('(prefers-reduced-motion: reduce)').matches)requestAnimationFrame(f)}
 addEventListener('resize',rs);rs();f()})();
+</script>
+<script>
+document.querySelectorAll('.dtabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.dtabs button').forEach(x=>x.classList.toggle('on',x===b));
+  const f=document.getElementById('dframe');f.src=b.dataset.u;f.title=b.dataset.t+' — live';
+  document.getElementById('dopen').href=b.dataset.u;
+  document.getElementById('durl').textContent='gosainravi.github.io/CHAMARIAGROUP/daftarbox/'+b.dataset.u.replace('../','').replace('index.html','');});
+if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.08});
+ document.querySelectorAll('.step,.p,.cert,.stat,.card').forEach(el=>{el.classList.add('reveal');io.observe(el)});}
 </script>
 </body>
 </html>
