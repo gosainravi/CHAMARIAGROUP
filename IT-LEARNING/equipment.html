@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IT Equipment Guide — IT Learning | Chamaria Group</title>
+<link rel="stylesheet" href="learn.css">
+<style>
+.wrap{max-width:1200px;margin:0 auto;padding:14px}
+h1{font-size:22px;margin:4px 0 10px}
+.pane{display:none;margin-top:14px;animation:fade .3s}.pane.on{display:block}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+.card h2{margin-top:0}.card h3{margin:14px 0 6px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left;vertical-align:top}
+th{color:var(--ink);background:var(--surface-2)}
+.pill{display:inline-block;border-radius:20px;padding:2px 9px;font-size:12px;font-weight:600;margin:1px}
+.wires{display:flex;gap:6px;justify-content:center;margin:12px 0}
+.wire{width:34px;height:150px;border-radius:6px;position:relative;border:1px solid rgba(255,255,255,.2)}
+.wire span{position:absolute;bottom:-22px;left:0;right:0;text-align:center;font-size:12px;color:var(--ink-mid)}
+.wire b{position:absolute;top:6px;left:0;right:0;text-align:center;font-size:13px;color:#000;text-shadow:0 0 3px #fff}
+.seg button{background:var(--surface-2);border:1px solid var(--line);color:var(--ink);padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.seg button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.steps li{margin:6px 0}
+svg text{font-family:system-ui,Segoe UI,sans-serif}
+.ok{color:var(--ok)}.bad{color:#FF6B78}.warn{color:var(--y)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🧰 IT Equipment Guide — Cables, Connectors, Server Room, Switches, Wi-Fi</h1>
+<nav class="tabs" id="tabs" role="tablist"></nav>
+
+<!-- ============ CABLES ============ -->
+<section class="pane" id="p-cables">
+ <div class="card">
+  <h2>Cables ke type aur kahan use karein</h2>
+  <table>
+   <tr><th>Cable</th><th>Signal</th><th>Max speed</th><th>Max doori</th><th>Jacket colour (aam)</th><th>Kahan use</th></tr>
+   <tr><td><b>Single-mode fiber (OS2)</b><br><span class="note">core 9 µm / cladding 125 µm</span></td><td>Laser light 1310 / 1550 nm</td><td>10G / 40G / 100G / 400G</td><td><b>10 km – 80 km+</b></td><td><span class="pill" style="background:#ffd400;color:#000">Peela</span></td><td>ISP link, building se building, campus backbone, CCTV door ke pole</td></tr>
+   <tr><td><b>Multi-mode fiber OM3 / OM4</b><br><span class="note">core 50 µm</span></td><td>VCSEL/LED 850 nm</td><td>10G (OM3 300 m, OM4 400 m), 40/100G ~100–150 m</td><td>300 – 550 m</td><td><span class="pill" style="background:#18c6c6;color:#000">Aqua</span> OM4 kabhi <span class="pill" style="background:#b04ec7">Violet</span></td><td>Data center, server room, ek building ke floors (riser)</td></tr>
+   <tr><td><b>Multi-mode OM1 / OM2</b> (purana)</td><td>LED</td><td>1G</td><td>275 – 550 m</td><td><span class="pill" style="background:#f39a2b;color:#000">Orange</span></td><td>Purani installation — naye kaam mein mat lo</td></tr>
+   <tr><td><b>Cat5e</b> UTP</td><td>Bijli (copper)</td><td>1 Gbps</td><td>100 m</td><td>Blue / grey</td><td>Purana; sirf chhote kaam</td></tr>
+   <tr><td><b>Cat6</b> UTP 23 AWG, 250 MHz</td><td>Copper</td><td>1 Gbps (10G sirf ~37–55 m)</td><td><b>100 m</b> (90 m permanent link + 10 m patch)</td><td>Blue / grey / white</td><td>Office desk point, CCTV, AP, IP phone — sabse common</td></tr>
+   <tr><td><b>"Cat6E"</b></td><td>Copper</td><td>—</td><td>—</td><td>—</td><td><span class="warn">⚠ Cat6E koi official standard nahi hai</span> — marketing naam. Asal mein ya to Cat6 hai ya Cat6A. Box par <b>TIA-568 Cat6A / ISO Class EA</b> dekho.</td></tr>
+   <tr><td><b>Cat6A</b> F/UTP ya U/UTP 500 MHz</td><td>Copper</td><td><b>10 Gbps poore 100 m</b></td><td>100 m</td><td>Blue / green / white, mota (~7–8 mm)</td><td>Wi-Fi 6/6E/7 AP (2.5G/5G/10G uplink), server, PoE++ (60–90 W), naya building</td></tr>
+   <tr><td><b>Cat7 / Cat8</b></td><td>Copper (shielded)</td><td>10G / 25–40G</td><td>100 m / sirf 30 m</td><td>—</td><td>Cat8 = data center mein rack ke andar; office ke liye zaroorat nahi</td></tr>
+  </table>
+ </div>
+ <div class="g2" style="margin-top:14px">
+  <div class="card">
+   <h3>UTP vs FTP vs STP</h3>
+   <p><b>U/UTP</b> — koi shield nahi, sasta, office ke liye theek.<br><b>F/UTP (FTP)</b> — poore cable par foil; factory, lift motor, bijli ki line ke paas.<br><b>S/FTP</b> — har pair par foil + braid; heavy EMI. Shielded cable ke saath <b>shielded jack + earthing</b> zaroori, warna shield antenna ban jaati hai.</p>
+   <h3>Solid vs Stranded</h3>
+   <p><b>Solid</b> (ek mota taar) — deewar / tray mein permanent run, I/O aur patch panel par punch.<br><b>Stranded</b> (kai patle taar) — patch cord, mudne wala, RJ45 crimp.</p>
+   <h3>Jacket</h3>
+   <p><b>PVC</b> — normal. <b>LSZH</b> — aag mein kam dhuaan/zehreeli gas; server room, office ceiling ke liye behtar. <b>Outdoor / armoured</b> — UV-proof, gel-filled, chuhon se bachav; bahar ya zameen mein.</p>
+  </div>
+  <div class="card">
+   <h3>Fiber connectors</h3>
+   <table>
+    <tr><td><b>LC</b></td><td>Chhota, duplex — SFP module, switch. Sabse common.</td></tr>
+    <tr><td><b>SC</b></td><td>Chaukor, push-pull — ODF, ISP, FTTH.</td></tr>
+    <tr><td><b>ST</b></td><td>Gol twist-lock — purana.</td></tr>
+    <tr><td><b>MPO/MTP</b></td><td>12/24 fiber ek saath — 40/100G data center.</td></tr>
+    <tr><td><b>UPC</b> (blue) vs <b>APC</b> (green, 8° angle)</td><td>APC ko UPC mein kabhi mat lagao — dono kharab. FTTH / GPON = APC green.</td></tr>
+   </table>
+   <h3>Fiber ka saath ka saaman</h3>
+   <p><b>SFP module</b> (1G) / SFP+ (10G) — SM ya MM, wavelength dono taraf same. <b>Media converter</b> — fiber ↔ RJ45. <b>LIU / ODF</b> — rack mein fiber termination box. <b>Splicing</b> — fusion splicer se jodna (loss ~0.05 dB). <b>OTDR</b> se test.</p>
+   <p class="tip">Fiber cable ko kabhi bahut tight mat modo — bend radius cable ke diameter ka kam se kam 10–20 guna. Aankh se fiber end mat dekho — laser invisible hai.</p>
+  </div>
+ </div>
+</section>
+
+<!-- ============ CONNECTORS ============ -->
+<section class="pane" id="p-conn">
+ <div class="g2">
+  <div class="card">
+   <h2>RJ45 connector (8P8C)</h2>
+   <svg viewBox="0 0 340 200" width="100%"><rect x="40" y="40" width="260" height="120" rx="10" fill="rgba(200,230,255,.15)" stroke="#9fd4ff"/>
+    <rect x="120" y="10" width="100" height="34" rx="4" fill="rgba(200,230,255,.25)" stroke="#9fd4ff"/><text x="170" y="31" fill="#cfe" font-size="11" text-anchor="middle">clip (neeche)</text>
+    <g id="rjPins"></g><text x="170" y="185" fill="#aaa" font-size="12" text-anchor="middle">Pin 1 ← clip neeche, gold pins upar, aap ki taraf →  Pin 8</text></svg>
+   <table>
+    <tr><td><b>Cat6 RJ45</b></td><td>Taar mote (23 AWG) — Cat6 wala RJ45 lo, ander <b>load bar / insert</b> hota hai jo taar line mein rakhta hai.</td></tr>
+    <tr><td><b>Pass-through (EZ)</b></td><td>Taar aage se nikal jaate hain, colour check aasaan; crimp ke baad tool ka blade extra kaat deta hai. Beginners ke liye best (pass-through crimper chahiye).</td></tr>
+    <tr><td><b>Shielded (STP) RJ45</b></td><td>Metal body — FTP cable ke saath, drain wire metal se judta hai.</td></tr>
+    <tr><td><b>Cat6A RJ45</b></td><td>Bada, 22–23 AWG — field termination mushkil; behtar hai Cat6A <b>keystone jack</b> + factory patch cord.</td></tr>
+    <tr><td><b>Boot / cover</b></td><td>Clip tootne se bachata hai; colour se VLAN/use pehchano.</td></tr>
+   </table>
+  </div>
+  <div class="card">
+   <h2>I/O (Information Outlet / Keystone jack)</h2>
+   <p>Deewar ke face-plate par lagne wala socket. Peeche taar <b>punch-down (IDC)</b> se lagte hain — crimp nahi. Upar label par T568A / T568B colour chhapa hota hai.</p>
+   <table>
+    <tr><th>Type</th><th>Kya hai</th></tr>
+    <tr><td><b>Punch-down keystone</b></td><td>110 punch tool se har taar dabana. Pakka aur sasta.</td></tr>
+    <tr><td><b>Tool-less keystone</b></td><td>Taar slots mein rakh kar cap band — punch tool ki zaroorat nahi. Jaldi, consistent.</td></tr>
+    <tr><td><b>Face-plate</b></td><td>1 / 2 / 4 port, 86×86 mm (Indian modular) ya 3×3 / 6 module box.</td></tr>
+    <tr><td><b>Patch panel</b></td><td>Rack mein 24/48 port I/O ki line — server room side.</td></tr>
+   </table>
+   <h3>CommScope I/O (SYSTIMAX / NetConnect)</h3>
+   <p>CommScope enterprise structured cabling ka bada brand hai. Unke Cat6 / Cat6A <b>modular jack</b> aur <b>face-plate</b> office mein bahut lagte hain. Khaas baatein:</p>
+   <ul>
+    <li>Jack par <b>T568A / T568B colour label</b> — jo standard poori site par chuna, wahi follow karo.</li>
+    <li>Cat6A jack shielded aur unshielded dono — cable ke type se match karo.</li>
+    <li>Termination: jacket utaro, pair ki twist jack ke paas tak rakho (½ inch se zyada mat kholo), taar colour slot mein rakho, IDC tool/cap se dabao, extra kaato.</li>
+    <li>Same brand ka <b>cable + jack + patch panel + patch cord</b> lagane par brand ki <b>system warranty (aksar 20–25 saal)</b> milti hai — certified installer aur Fluke test report ke saath.</li>
+   </ul>
+   <h3>Kuch aur aam brands</h3>
+   <p>D-Link, Schneider (AMP/Actassi), Panduit, Legrand, Molex, Belden, R&M, Siemon — kaam sab ka same standard (TIA-568) par hota hai; quality + warranty dekh kar chuno.</p>
+  </div>
+ </div>
+</section>
+
+<!-- ============ COLOUR / CRIMP ============ -->
+<section class="pane" id="p-color">
+ <div class="g2">
+  <div class="card">
+   <h2>Cat6 colour coding (crimping)</h2>
+   <span class="seg" id="std"><button data-s="B" class="on">T568B (India mein common)</button><button data-s="A">T568A</button></span>
+   <div class="wires" id="wires"></div>
+   <div style="height:20px"></div>
+   <table id="pinTab"></table>
+   <p class="tip"><b>Yaad rakhne ka tareeka (B):</b> "Orange pehle — O-W, O, G-W, Blue, B-W, Green, Br-W, Brown". A mein sirf Orange aur Green ki jagah badal jaati hai.</p>
+   <h3>Straight vs Crossover</h3>
+   <p><b>Straight</b> = dono taraf B-B (ya A-A) — PC ↔ switch, switch ↔ patch panel. <b>Crossover</b> = ek taraf A, doosri B — pehle switch ↔ switch ke liye; ab aaj ke switch <b>Auto-MDIX</b> hain, crossover ki zaroorat nahi.</p>
+   <p><b>1G/10G</b> mein chaaron pair (8 taar) use hote hain. 100 Mbps mein sirf 1,2,3,6. PoE bhi pairs par hi chalti hai — isliye saare 8 sahi lagao.</p>
+  </div>
+  <div class="card">
+   <h2>RJ45 crimp kaise karein — step by step</h2>
+   <ol class="steps">
+    <li><b>Saaman:</b> Cat6 cable, Cat6 RJ45 (load bar wala ya pass-through), crimping tool, stripper, boot, LAN tester.</li>
+    <li>Pehle <b>boot</b> cable mein daal do (baad mein bhoolte hain!).</li>
+    <li>Stripper se ~3–4 cm jacket utaro — andar ke taar na kate. Plastic <b>spline (cross filler)</b> ko kaat do; rip-cord / dhaga bhi.</li>
+    <li>Pairs kholo, taar seedhe karo, <b>T568B order</b> mein line lagao (upar table).</li>
+    <li>Load bar mein taar daalo, phir taar ko <b>~13 mm (½ inch)</b> par seedha kaat do (pass-through mein kaatna nahi).</li>
+    <li>RJ45 mein daalo — <b>clip neeche, pin 1 left</b>. Har taar connector ke bilkul aage tak pahunche (aage se dekh kar copper dikhe), jacket connector ke andar strain-relief tak jaaye.</li>
+    <li>Tool mein rakh kar <b>poora dabao</b> jab tak ratchet chhode. Pass-through mein extra taar khud katenge.</li>
+    <li>Boot aage khiskao. <b>LAN tester</b> se 1–8 light ek-ek karke dono taraf same order mein jalni chahiye. Office mein ho to <b>Fluke certification</b>.</li>
+   </ol>
+   <h3>Aam galtiyan</h3>
+   <ul>
+    <li class="bad">Pair ki twist bahut zyada khol di → crosstalk, speed 100 Mbps par atak jaati hai.</li>
+    <li class="bad">Jacket connector ke bahar → taar hil kar toot-te hain.</li>
+    <li class="bad">Ek taraf A, doosri B galti se → kuch device chalenge, 1G nahi.</li>
+    <li class="bad">Cat5e RJ45 par Cat6 cable zabardasti → loose contact.</li>
+    <li class="ok">Permanent deewar wale run par RJ45 seedha mat lagao — I/O / patch panel par punch karo, phir factory patch cord.</li>
+   </ul>
+  </div>
+ </div>
+</section>
+
+<!-- ============ SERVER ROOM ============ -->
+<section class="pane" id="p-room">
+ <div class="g2">
+  <div class="card">
+   <h2>Server room / rack cable laying</h2>
+   <svg viewBox="0 0 380 330" width="100%">
+    <rect x="80" y="10" width="220" height="310" rx="6" fill="#16161b" stroke="#555"/>
+    <g font-size="11" fill="#ddd">
+     <rect x="90" y="22" width="200" height="22" fill="#2a3b2a"/><text x="96" y="37">ISP / Router / Firewall 1U</text>
+     <rect x="90" y="50" width="200" height="22" fill="#203448"/><text x="96" y="65">Fiber LIU / ODF 1U</text>
+     <rect x="90" y="78" width="200" height="22" fill="#333"/><text x="96" y="93">Patch Panel 24 (A01–A24)</text>
+     <rect x="90" y="104" width="200" height="14" fill="#262626"/><text x="96" y="115" font-size="9">Horizontal cable manager</text>
+     <rect x="90" y="122" width="200" height="22" fill="#3a1f24"/><text x="96" y="137">Switch-1 24 port PoE</text>
+     <rect x="90" y="150" width="200" height="22" fill="#333"/><text x="96" y="165">Patch Panel 24 (A25–A48)</text>
+     <rect x="90" y="176" width="200" height="14" fill="#262626"/><text x="96" y="187" font-size="9">Horizontal cable manager</text>
+     <rect x="90" y="194" width="200" height="22" fill="#3a1f24"/><text x="96" y="209">Switch-2 24 port</text>
+     <rect x="90" y="226" width="200" height="40" fill="#2b2b38"/><text x="96" y="250">Server / NVR (2U)</text>
+     <rect x="90" y="276" width="200" height="34" fill="#3b3320"/><text x="96" y="297">UPS / PDU (neeche, bhaari)</text>
+    </g>
+    <rect x="60" y="10" width="16" height="310" fill="#1d3b52"/><text x="20" y="170" fill="#9fd4ff" font-size="10" transform="rotate(-90 40 170)">Vertical manager — data</text>
+    <rect x="304" y="10" width="16" height="310" fill="#4a2020"/><text x="350" y="170" fill="#ff9a9a" font-size="10" transform="rotate(90 340 170)">Power — alag side</text>
+    <path d="M200 0 V10" stroke="#FFC93C" stroke-width="5"/><text x="210" y="8" fill="#FFC93C" font-size="10">Ladder tray upar se</text>
+   </svg>
+   <ol class="steps">
+    <li><b>Planning:</b> har point ki drawing + port matrix (Point ID → patch panel port → switch port → VLAN).</li>
+    <li><b>Patch panel aur switch ko baari-baari</b> (panel, manager, switch) — chhote 0.5 m / 1 ft patch cord lagenge, jaal nahi banega.</li>
+    <li><b>Data aur power alag</b> — data cable ek side (left), power doosri side (right). Bijli ki line se kam se kam 30 cm door ya cross karna ho to 90° par.</li>
+    <li><b>Ladder / cable tray</b> upar se, ya raised floor mein — cable zameen par nahi.</li>
+    <li><b>Velcro (hook-loop) strap</b> use karo, plastic cable-tie zor se kasne par Cat6 ki geometry bigad jaati hai.</li>
+    <li><b>Bend radius:</b> Cat6 ka kam se kam 4× diameter (~25 mm), fiber 10–20×.</li>
+    <li><b>Service loop:</b> rack ke peeche 1–2 m extra cable ka gol loop — baad mein re-termination ke liye.</li>
+    <li>100 m limit: 90 m permanent link + 10 m patch cords total.</li>
+    <li><b>Earthing:</b> rack aur shielded panel ko earth bus bar se jodo. AC + hot/cold aisle, UPS, fire extinguisher (CO₂ / clean agent — paani nahi).</li>
+    <li>Test & document: har link Fluke / LAN tester se, report file mein; unused ports switch par disable.</li>
+   </ol>
+  </div>
+  <div class="card">
+   <h2>Labeling & Ferruling</h2>
+   <p><b>Labeling (TIA-606):</b> har cable ke <b>dono siron</b> par same ID, jacket se ~5–10 cm par; patch panel port, face-plate, rack, switch port par bhi.</p>
+   <table>
+    <tr><th>Jagah</th><th>Example label</th></tr>
+    <tr><td>Face-plate / desk point</td><td><code>F1-A-012</code> (Floor 1, Rack A, Port 12)</td></tr>
+    <tr><td>Cable (dono sire)</td><td><code>F1-A-012</code></td></tr>
+    <tr><td>Patch panel port</td><td><code>A-PP1-12</code></td></tr>
+    <tr><td>Switch port / patch cord</td><td><code>SW1-Gi0/12 ↔ A-PP1-12</code></td></tr>
+    <tr><td>Fiber</td><td><code>BLDG1-LIU1-P03 → BLDG2-LIU1-P03</code></td></tr>
+   </table>
+   <p>Printed <b>self-laminating wrap label</b> (Brother/Dymo type printer) ya <b>ferrule</b> use karo — haath se marker likha mitt jaata hai.</p>
+   <h3>Ferruling kya hai?</h3>
+   <p>Cable par chadhne wale chhote plastic <b>number/letter ke chhalle (ferrule / marker sleeve)</b> — "A","0","1","2" jaise rings line se pirokar ID banti hai. Mitate nahi, gir-te nahi. Bijli ke panel (electrical ferrule — taar ke sire par crimp hone wali metal ferrule bhi hoti hai) aur LAN dono mein use.</p>
+   <h3>Colour coding (sujhav)</h3>
+   <p>
+    <span class="pill" style="background:#2f7de1">Blue</span> data/users ·
+    <span class="pill" style="background:#e8d43a;color:#000">Yellow</span> CCTV ·
+    <span class="pill" style="background:#e33">Red</span> firewall/WAN ·
+    <span class="pill" style="background:#2c2">Green</span> uplink/trunk ·
+    <span class="pill" style="background:#999">Grey</span> phone ·
+    <span class="pill" style="background:#f80">Orange</span> Wi-Fi AP ·
+    <span class="pill" style="background:#a0f">Purple</span> server/mgmt</p>
+   <p class="note">Ye koi international rule nahi — company apna standard bana kar sab jagah same follow kare, wahi asli faayda hai.</p>
+   <h3>Documentation</h3>
+   <p>Port matrix Excel/portal mein rakho (IT Asset portal mein office network section), photo before/after, Fluke report, as-built drawing.</p>
+  </div>
+ </div>
+</section>
+
+<!-- ============ SWITCHES ============ -->
+<section class="pane" id="p-switch">
+ <div class="g2">
+  <div class="card">
+   <h2>Switch ke type</h2>
+   <table>
+    <tr><th>Type</th><th>Kya hai</th><th>Kahan</th></tr>
+    <tr><td><b>Unmanaged</b></td><td>Plug &amp; play, koi setting nahi</td><td>Ghar, 2–3 PC</td></tr>
+    <tr><td><b>Smart / Web-managed</b></td><td>Basic VLAN, QoS, web page se</td><td>Chhota office</td></tr>
+    <tr><td><b>Managed L2</b></td><td>VLAN, trunk, STP, LACP, port security, SNMP, CLI</td><td>Office access switch</td></tr>
+    <tr><td><b>L3 / Core</b></td><td>Inter-VLAN routing, OSPF, DHCP relay</td><td>Core / distribution</td></tr>
+    <tr><td><b>PoE / PoE+ / PoE++</b></td><td>Cable se hi bijli: 802.3af 15.4 W, at 30 W, bt 60/90 W. <b>PoE budget</b> (total W) dekho</td><td>CCTV, AP, IP phone</td></tr>
+   </table>
+   <h2>🏭 Industrial switch</h2>
+   <p>Factory, plant, bahar ke pole, substation — jahan dhool, garmi, vibration, bijli ka noise ho.</p>
+   <table>
+    <tr><td>Temperature</td><td><b>−40°C se +75°C</b> (normal office switch 0–40°C)</td></tr>
+    <tr><td>Body</td><td>Metal, <b>fanless</b>, IP30 – IP67 (paani/dhool proof)</td></tr>
+    <tr><td>Mounting</td><td><b>DIN-rail</b> (panel ke andar) ya wall</td></tr>
+    <tr><td>Power</td><td>12–57 V DC, <b>dual redundant input</b>; relay alarm output</td></tr>
+    <tr><td>Ports</td><td>RJ45 + SFP fiber (lambi doori), M12 connector (vibration)</td></tr>
+    <tr><td>Ring redundancy</td><td>ERPS / G.8032 — ring toote to &lt;50 ms mein raasta badle</td></tr>
+    <tr><td>Protocol</td><td>Modbus TCP, PROFINET, EtherNet/IP (PLC, SCADA)</td></tr>
+    <tr><td>Certificates</td><td>IEC 61850-3 (substation), EN 50155 (railway), surge / EMC</td></tr>
+   </table>
+   <p class="note">Brands: Moxa, Hirschmann (Belden), Siemens SCALANCE, Cisco IE, Phoenix Contact, D-Link/TP-Link industrial.</p>
+  </div>
+  <div class="card">
+   <h2>Switch kharidte waqt checklist</h2>
+   <ul>
+    <li>Ports kitne + 20–30% future spare.</li>
+    <li>Uplink: 1G SFP / <b>10G SFP+</b> (core se fiber).</li>
+    <li>PoE budget = devices ki total watt + 20%. (Jaise 16 camera × 7 W = 112 W → 150–190 W switch).</li>
+    <li>Managed: VLAN, LACP, STP, IGMP snooping (CCTV multicast), port security, SNMP, syslog.</li>
+    <li>Switching capacity (non-blocking) — 24×1G + 4×10G = 128 Gbps.</li>
+    <li>Rack-mount 19", redundant power (core ke liye), warranty / lifetime.</li>
+    <li>Industrial jagah par: temperature range, DIN-rail, DC power, IP rating.</li>
+   </ul>
+   <h3>Topology</h3>
+   <p><b>Core</b> (L3, server room) → fiber → <b>Access</b> switch har floor/ section → users. Factory mein access switch <b>ring</b> mein, taki ek cable kate to production na ruke.</p>
+  </div>
+ </div>
+</section>
+
+<!-- ============ WIFI ============ -->
+<section class="pane" id="p-ap">
+ <div class="g2">
+  <div class="card">
+   <h2>Wireless Access Point (AP) ke type</h2>
+   <table>
+    <tr><th>Type</th><th>Kahan</th></tr>
+    <tr><td><b>Ceiling mount (indoor)</b></td><td>Office, conference room — sabse common, upar se round coverage</td></tr>
+    <tr><td><b>Wall-plate / in-wall</b></td><td>Hotel room, hostel — deewar ke I/O jaisa, saath mein LAN port</td></tr>
+    <tr><td><b>Outdoor (IP67)</b></td><td>Campus, parking, factory yard — omni ya sector antenna</td></tr>
+    <tr><td><b>High-density</b></td><td>Auditorium, canteen, training hall — zyada users</td></tr>
+    <tr><td><b>Industrial AP</b></td><td>Warehouse, plant — −40 to 70°C, vibration, roaming for AGV/forklift</td></tr>
+    <tr><td><b>Point-to-Point / PtMP bridge</b></td><td>Do building ko bina cable jodna (5 GHz / 60 GHz), km tak</td></tr>
+    <tr><td><b>Mesh AP</b></td><td>Jahan cable nahi pahunch sakta — AP wireless se aage signal deta (speed aadhi)</td></tr>
+   </table>
+   <h3>Management</h3>
+   <p><b>Standalone</b> — har AP alag setting (2–3 AP tak). <b>Controller-based</b> — ek controller se saare AP, seamless roaming. <b>Cloud-managed</b> — internet portal se (Omada, UniFi, Aruba Instant On, Meraki).</p>
+  </div>
+  <div class="card">
+   <h2>Wi-Fi standards</h2>
+   <table>
+    <tr><th>Naam</th><th>Band</th><th>Max (theory)</th><th>Note</th></tr>
+    <tr><td>Wi-Fi 4 (802.11n)</td><td>2.4/5 GHz</td><td>600 Mbps</td><td>Purana</td></tr>
+    <tr><td>Wi-Fi 5 (ac)</td><td>5 GHz</td><td>~1.7–3.5 Gbps</td><td>Abhi bhi common</td></tr>
+    <tr><td><b>Wi-Fi 6 (ax)</b></td><td>2.4/5 GHz</td><td>9.6 Gbps</td><td>OFDMA, zyada users — naya office ke liye minimum</td></tr>
+    <tr><td>Wi-Fi 6E</td><td>+6 GHz</td><td>9.6 Gbps</td><td>India mein 6 GHz abhi allowed nahi tha / limited — check karo</td></tr>
+    <tr><td>Wi-Fi 7 (be)</td><td>2.4/5/6</td><td>~46 Gbps</td><td>2.5G/10G uplink + Cat6A chahiye</td></tr>
+   </table>
+   <h3>Planning ke rules</h3>
+   <ul>
+    <li>Office mein ~<b>25–30 active users / AP</b>, ya har 1,500–2,500 sq ft par ek (deewar par nirbhar).</li>
+    <li>AP ko <b>PoE</b> switch se (802.3at Wi-Fi 6, bt Wi-Fi 7). Cable Cat6 (1G) / Cat6A (2.5G+).</li>
+    <li>2.4 GHz channel sirf <b>1, 6, 11</b>; 5 GHz mein 20/40 MHz width office ke liye.</li>
+    <li>Power full mat rakho — kam power + zyada AP = behtar roaming.</li>
+    <li>SSID kam rakho (3–4): Staff (WPA2/WPA3-Enterprise), Guest (alag VLAN + portal), IoT.</li>
+    <li>Site survey / heatmap pehle — Wireless page ke tools aur Wi-Fi planner se.</li>
+   </ul>
+  </div>
+ </div>
+</section>
+</div>
+
+<script>
+const TABS = [["cables", "🔌 Cables"], ["conn", "🧷 Connectors & I/O"], ["color", "🌈 Colour code & Crimping"], ["room", "🗄️ Server room, Labeling"], ["switch", "🏭 Switches"], ["ap", "📶 Wi-Fi Access Points"]];
+const nav = document.getElementById("tabs");
+function show(id) { document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "p-" + id)); nav.querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === id)); history.replaceState(null, "", "#" + id); }
+TABS.forEach(([id, n]) => { const b = document.createElement("button"); b.textContent = n; b.dataset.t = id; b.onclick = () => show(id); nav.appendChild(b); });
+show(TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : "cables");
+
+const COL = { "O-W": ["#fff", "#f7931e"], O: ["#f7931e"], "G-W": ["#fff", "#2db34a"], G: ["#2db34a"], "B-W": ["#fff", "#2f7de1"], B: ["#2f7de1"], "Br-W": ["#fff", "#8b5a2b"], Br: ["#8b5a2b"] };
+const NAME = { "O-W": "Orange-White", O: "Orange", "G-W": "Green-White", G: "Green", "B-W": "Blue-White", B: "Blue", "Br-W": "Brown-White", Br: "Brown" };
+const STD = { B: ["O-W", "O", "G-W", "B", "B-W", "G", "Br-W", "Br"], A: ["G-W", "G", "O-W", "B", "B-W", "O", "Br-W", "Br"] };
+const USE = ["TX+ (bhejna)", "TX−", "RX+ (lena)", "PoE / 1G pair", "PoE / 1G pair", "RX−", "PoE / 1G pair", "PoE / 1G pair"];
+const bg = k => COL[k].length > 1 ? `repeating-linear-gradient(180deg,${COL[k][1]} 0 14px,#fff 14px 24px)` : COL[k][0];
+function std(s) {
+  document.querySelectorAll("#std button").forEach(b => b.classList.toggle("on", b.dataset.s === s));
+  document.getElementById("wires").innerHTML = STD[s].map((k, i) => `<div class="wire" style="background:${bg(k)}"><b>${i + 1}</b><span>${k}</span></div>`).join("");
+  document.getElementById("pinTab").innerHTML = "<tr><th>Pin</th><th>Taar</th><th>Kaam</th></tr>" + STD[s].map((k, i) => `<tr><td>${i + 1}</td><td><span class="pill" style="background:${bg(k)};color:#000">${NAME[k]}</span></td><td>${USE[i]}</td></tr>`).join("");
+  document.getElementById("rjPins").innerHTML = STD[s].map((k, i) => { const x = 70 + i * 28; return `<rect x="${x}" y="60" width="18" height="80" rx="3" fill="${COL[k].at(-1)}" stroke="#fff" stroke-width="${COL[k].length > 1 ? 3 : 0.5}" stroke-dasharray="${COL[k].length > 1 ? '6 6' : ''}"/><text x="${x + 9}" y="155" fill="#fff" font-size="12" text-anchor="middle">${i + 1}</text>`; }).join("");
+}
+document.querySelectorAll("#std button").forEach(b => b.onclick = () => std(b.dataset.s)); std("B");
+</script>
+</body>
+</html>
