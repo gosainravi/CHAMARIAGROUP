@@ -31,11 +31,11 @@ function adUserGroups(p) {
       ${G.filter(g => (g.company || "—") === c).map(g => `<tr><td><b>${esc(g.name)}</b></td><td>${(g.members || []).length} <small class="muted">${(g.members || []).slice(0, 4).map(empName).map(esc).join(", ")}${(g.members || []).length > 4 ? "…" : ""}</small></td>
         <td>${esc(lateRules().filter(r => (r.groups || []).includes(g.id)).map(r => r.name).join(", ") || "—")}</td><td>${g.auto ? `<span class="pill grey">Automatic</span>` : `<button class="btn ghost sm" data-g="${esc(g.id)}">Edit</button>`}</td></tr>`).join("")}</tbody></table>`).join("")
       : `<p class="muted" style="text-align:center;padding:24px">No user groups yet.</p>`}</div>`;
-  $("#ugadd").onclick = () => ugForm({ name: "", company: API.db.settings.company || "Chamaria Group", members: [] }, true);
+  $("#ugadd").onclick = () => ugForm({ name: "", company: coName(), members: [] }, true);
   p.querySelectorAll("[data-g]").forEach(b => b.onclick = () => ugForm(JSON.parse(JSON.stringify(G.find(g => g.id === b.dataset.g))), false));
 }
 function ugForm(g, isNew) {
-  const companies = [...new Set([API.db.settings.company || "Chamaria Group", ...userGroups().map(x => x.company).filter(Boolean)])];
+  const companies = [...new Set([coName(), ...userGroups().map(x => x.company).filter(Boolean)])];
   const m = modal(`<h2>${isNew ? "Create" : "Edit"} user group</h2><form id="ugf">
     <div class="grid2"><div><label>Company</label><input name="company" list="ugc" value="${esc(g.company || "")}" required placeholder="e.g. Evolvepack"><datalist id="ugc">${companies.map(c => `<option value="${esc(c)}">`).join("")}</datalist></div>
     <div><label>Group name</label><input name="name" value="${esc(g.name)}" required placeholder="e.g. Plant staff"></div></div>

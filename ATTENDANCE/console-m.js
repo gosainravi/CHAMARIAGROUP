@@ -34,7 +34,7 @@ function viewConsole() {
   const me = API.me(), roles = mcRoles(me);
   if (!roles.includes(MC_ROLE)) MC_ROLE = roles[0];
   app.innerHTML = `<div class="narrow"><h1 style="margin:4px 0 12px">My console</h1>
-    <div class="card mc-prof"><div class="av">${mcAvatar(me)}</div><div><div class="mc-crumb">${esc(API.db.settings.company || "Chamaria Group")}</div><b style="font-size:18px">${esc(me.name)}</b><div class="muted small">${mcRoleLabel(me)}</div></div></div>
+    <div class="card mc-prof"><div class="av">${mcAvatar(me)}</div><div><div class="mc-crumb">${esc(coName())}</div><b style="font-size:18px">${esc(me.name)}</b><div class="muted small">${mcRoleLabel(me)}</div></div></div>
     <div class="card" style="padding:0">${roles.length > 1 ? `<nav class="mc-tabs">${roles.map(r => `<a href="javascript:void 0" data-r="${r}" class="${r === MC_ROLE ? "on" : ""}">${{ admin: "Admin", manager: "Manager", user: "User" }[r]}</a>`).join("")}</nav>` : ""}
       <div class="mc-list" style="padding:0 12px">${MC_MENU[MC_ROLE].map(([i, l, h]) => `<a href="${h}"><span class="ic">${i}</span><span>${l}</span>${mcBadge(h)}<span class="go">›</span></a>`).join("")}</div></div></div>`;
   app.querySelectorAll("[data-r]").forEach(a => a.onclick = () => { MC_ROLE = a.dataset.r; viewConsole(); });

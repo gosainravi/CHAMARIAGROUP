@@ -211,6 +211,13 @@ function dayPunches(list) {
   return list.filter(e => keep.has(e));
 }
 // 18 Dec 2026: how a punch was made, for history lists – approved out duty and regularisation are not GPS punches
+/* each customer company sees its own name (20 Dec 2026): Admin's "Company name" setting > the name Geo Attendance gave
+   the company > Chamaria Group (customer #1, data root "main") */
+const isMainCo = () => !API.company || API.company() === "main";
+// the old Settings form came pre-filled with "Chamaria Group", so another customer may have saved that name by mistake
+const coOwnSet = () => { const v = (API.db?.settings?.company || "").trim(); return v && (isMainCo() || !/^chamaria\s*group$/i.test(v)) ? v : ""; };
+const coName = () => coOwnSet() || (API.db?.company?.name || "").trim() || (isMainCo() ? "Chamaria Group" : String(API.company() || "").toUpperCase());
+const coInitials = () => coName().split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w)).slice(0, 2).map(w => w.replace(/[^A-Za-z0-9]/g, "")[0] || "").join("").toUpperCase() || "GA";
 const punchSrc = (e, gps = "GPS", bio = "Biometric") => e.od ? "OD" : e.fgtp ? "FGTP" : e.reg ? "Regularised" : e.source === "biometric" ? (e.method || e.device || bio) : gps;
 // 18 Dec 2026: a time that comes from an approved out duty shows "(OD)" after it, wherever it is shown
 // 19 Dec 2026: a time from an approved forgot-to-punch request shows "(FGTP)" the same way

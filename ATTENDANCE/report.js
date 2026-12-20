@@ -127,7 +127,7 @@ function detailedReport(from, to, emps) {
   const emailOf = id => API.db.employees.find(x => x.id === id)?.email || "";
   const now = new Date(), B = v => ({ v, s: 3 }), C = v => ({ v, s: 2 });
   const rows = [
-    { cells: [{ v: "Company:" }, B(API.db.settings.company || "Chamaria Group"), B(""), B("")] },
+    { cells: [{ v: "Company:" }, B(coName()), B(""), B("")] },
     { cells: [{ v: "Report Type:" }, B(type), B(""), B("")] },
     { cells: [{ v: "Generated For:" }, B(`${rptDate(from)} - ${rptDate(to)}`), B(""), B("")] },
     { cells: [{ v: "Generated On:" }, B(`${rptDate(dayKey(now))} at ${rptTime(now)} Hrs`), B(""), B("")] },

@@ -378,7 +378,7 @@ function adSettings(p) {
   const S = API.db.settings, OWN = !!API.session?.owner;   // retention: only the Geo Attendance owner may change it
   const sec = (t, body) => `<div class="card"><h2>${t}</h2>${body}</div>`;
   p.innerHTML = `<div class="setgrid">
-    ${sec("General & date format", `<label>Company name</label><input id="cn" value="${esc(S.company || "Chamaria Group")}"><label>Date format</label><select id="df">${["DD-MM-YYYY", "MM/DD/YYYY", "YYYY-MM-DD"].map(f => `<option ${f === S.dateFmt ? "selected" : ""}>${f}</option>`).join("")}</select>`)}
+    ${sec("General & date format", `<label>Company name</label><input id="cn" value="${esc(coName())}"><label>Date format</label><select id="df">${["DD-MM-YYYY", "MM/DD/YYYY", "YYYY-MM-DD"].map(f => `<option ${f === S.dateFmt ? "selected" : ""}>${f}</option>`).join("")}</select>`)}
     ${sec("Attendance settings", `<div class="grid2"><div><label>Late after (grace, minutes)</label><input type="number" id="gi" min="0" value="${S.graceIn}"></div><div><label>Early exit before (minutes)</label><input type="number" id="go" min="0" value="${S.graceOut}"></div></div>
       <label>Late grace in reports</label><select id="gm">
         <option value="off" ${(S.graceMode || "off") === "off" ? "selected" : ""}>Off – no grace (10:01 = 1 min late)</option>

@@ -53,7 +53,7 @@ function dailyWaText(day = dayKey(Date.now())) {
   const pres = rows.filter(r => r.s.firstIn), abs = rows.filter(r => !r.s.firstIn);
   const leave = abs.filter(r => API.dayStatus(r.e, day) === "Leave"), notIn = abs.filter(r => API.dayStatus(r.e, day) !== "Leave");
   const bySite = list => { const g = {}; list.forEach(r => { const k = API.db.offices.find(o => o.id === r.e.office)?.name || "Other"; (g[k] ||= []).push(r); }); return g; };
-  let t = `*Chamaria Group – Attendance ${fmtDay(day)}*\nTotal ${rows.length} · ✅ Present ${pres.length} · ❌ Not in ${notIn.length}${leave.length ? ` · 🌴 Leave ${leave.length}` : ""}\n`;
+  let t = `*${coName()} – Attendance ${fmtDay(day)}*\nTotal ${rows.length} · ✅ Present ${pres.length} · ❌ Not in ${notIn.length}${leave.length ? ` · 🌴 Leave ${leave.length}` : ""}\n`;
   for (const [site, list] of Object.entries(bySite(pres))) t += `\n*✅ Present – ${site} (${list.length})*\n` + list.sort((a, b) => a.s.firstIn - b.s.firstIn).map((r, i) => `${i + 1}. ${r.e.name} – ${tm(r.s.firstIn)}${r.s.lastOut ? " to " + tm(r.s.lastOut) : ""}`).join("\n") + "\n";
   if (notIn.length) t += `\n*❌ Not checked in (${notIn.length})*\n` + notIn.map((r, i) => `${i + 1}. ${r.e.name}`).join("\n") + "\n";
   if (leave.length) t += `\n*🌴 On leave (${leave.length})*\n` + leave.map((r, i) => `${i + 1}. ${r.e.name}`).join("\n") + "\n";

@@ -198,7 +198,7 @@ function bindUserForm(p, e, isNew) {
     try {
       API.saveEmployee(d, isNew);
       if (isNew) {
-        const msg = `Welcome to Chamaria Group attendance, ${d.name}. Open ${location.origin + location.pathname} and sign in with your mobile number ${d.mobile}.`;
+        const msg = `Welcome to ${coName()} attendance, ${d.name}. Open ${location.origin + location.pathname} and sign in with your mobile number ${d.mobile}.`;
         if ($("#wem", p)?.checked && d.email) open(`mailto:${d.email}?subject=${encodeURIComponent("Chamaria Group attendance")}&body=${encodeURIComponent(msg)}`);
         location.hash = `#/admin/user/${encodeURIComponent(d.id)}/permissions`;
       } else { location.hash = "#/admin/employees"; }   // back to All users after saving

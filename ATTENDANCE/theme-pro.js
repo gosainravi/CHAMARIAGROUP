@@ -66,7 +66,7 @@ viewConsole = function () {
   const pendO = (API.db.outduty || []).filter(x => x.status === "Pending").length + (typeof odLeavePend === "function" && API.me() ? odLeavePend(API.me()).length : 0);   // OD / STL / FGTP (19 Dec) + leave (20 Dec 2026) waiting for Admin
   const cnt = l => l === "Leave management" && pendL ? pendL : l === "Regularisation" && pendR ? pendR : l === "OD / STL / FGTP / Leave approvals" && pendO ? pendO : 0;
   app.innerHTML = `<div class="narrow"><div class="cx-hero"><div style="display:flex;gap:14px;align-items:center"><div class="av">${mcAvatar(me)}</div>
-      <div><small>${greet},</small><div style="font-size:1.35rem;font-weight:800;line-height:1.2">${esc(me.name)}</div><small>${esc(API.db.settings.company || "Chamaria Group")} · ${mcRoleLabel(me)}</small></div></div>
+      <div><small>${greet},</small><div style="font-size:1.35rem;font-weight:800;line-height:1.2">${esc(me.name)}</div><small>${esc(coName())} · ${mcRoleLabel(me)}</small></div></div>
       <span class="cx-chip">${chip}</span></div>
     ${roles.length > 1 ? `<div class="cx-seg">${roles.map(x => `<a href="javascript:void 0" data-r="${x}" class="${x === MC_ROLE ? "on" : ""}">${{ admin: "Admin", manager: "Team", user: "Me" }[x]}</a>`).join("")}</div>` : ""}
     <div class="cx-grid">${MC_MENU[MC_ROLE].map(([i, l, h], k) => { const [bg, fg] = CX_TINT[k % CX_TINT.length].split(":"), c = cnt(l);

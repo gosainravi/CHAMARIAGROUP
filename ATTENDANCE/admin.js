@@ -31,9 +31,10 @@ viewAdmin = function (tab) {
   const me = API.me(), unread = API.db.notes.filter(n => !n.read).length;
   const link = (k, label, icon) => `<a href="#/admin/${k}" class="${k === tab ? "on" : ""}">${icon ? ic(ICONS[icon]) : "<span class='sub'></span>"}<span>${label}</span>${k === "alerts" && unread ? `<em>${unread}</em>` : ""}</a>`;
   document.body.classList.add("admin-mode");
+  document.title = "Geo Attendance – " + coName();   // each company sees its own name (20 Dec 2026)
   app.innerHTML = `<div class="adm">
     <aside class="side">
-      <div class="brand"><div class="logo">CG</div><div><b>CHAMARIA</b> GROUP<small>Geo Attendance</small></div></div>
+      <div class="brand"><div class="logo">${esc(coInitials())}</div><div>${(w => `<b>${esc(w[0] || "")}</b> ${esc(w.slice(1).join(" "))}`)(coName().toUpperCase().split(/\s+/))}<small>Geo Attendance</small></div></div>
       <nav>${NAV.map(n => Array.isArray(n[2]) ? `<details ${n[2].some(x => x[0] === tab) ? "open" : ""}><summary>${ic(ICONS[n[1]])}<span>${n[0]}</span></summary>${n[2].map(([k, l]) => link(k, l)).join("")}</details>` : link(...n)).join("")}</nav>
       <div class="me">${ic(ICONS.user)}<div><b>${esc(me.name)}</b><small>${esc(roleName(me.role))}</small></div></div>
     </aside>
