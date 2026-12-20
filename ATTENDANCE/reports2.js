@@ -67,7 +67,7 @@ ADMIN_PAGES.reports = adReports;
 function leaveMail(l, emp) {
   const mgr = API.db.employees.find(x => x.id === emp.manager), to = mgr?.email || "";
   const lt = API.db.leaveTypes.find(x => x.code === l.type)?.name || l.type;
-  const body = `Dear ${mgr?.name || "Sir/Madam"},\n\nLeave application\n\nName: ${emp.name}\nEmployee ID: ${emp.id}\nDepartment: ${emp.dept || "-"}\nLeave type: ${lt}\nFrom: ${fmtDay(l.from)}\nTo: ${fmtDay(l.to)}\nNumber of days: ${l.days}${l.half ? " (" + lvHalfName(l.half) + ")" : ""}\nReason: ${l.reason || "-"}\n\nKindly approve it in CG Attendance: ${location.origin + location.pathname}#/admin/leaves\n\nRegards,\n${emp.name}`;
+  const body = `Dear ${mgr?.name || "Sir/Madam"},\n\nLeave application\n\nName: ${emp.name}\nEmployee ID: ${emp.id}\nDepartment: ${emp.dept || "-"}\nLeave type: ${lt}\nFrom: ${fmtDay(l.from)}\nTo: ${fmtDay(l.to)}\nNumber of days: ${l.days}${l.half ? " (" + lvHalfName(l.half) + ")" : ""}\nReason: ${l.reason || "-"}${l.cover ? "\nDuty taken care by: " + l.cover : ""}${l.contact ? "\nMobile during leave: " + l.contact : ""}\n\nKindly approve it in CG Attendance: ${location.origin + location.pathname}#/admin/leaves\n\nRegards,\n${emp.name}`;
   return { to, subject: `Leave application – ${emp.name} – ${fmtDay(l.from)}${l.to !== l.from ? " to " + fmtDay(l.to) : ""}`, body };
 }
 function openLeaveMail(l, emp) {

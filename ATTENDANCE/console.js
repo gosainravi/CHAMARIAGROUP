@@ -19,8 +19,14 @@ const daysBetween = (a, b) => { const out = []; for (let d = new Date(a + "T12:0
 Object.assign(API, {
   quota(emp, t) { const v = emp[t + "Q"]; return v === "" || v == null ? LEAVE_TYPES.find(x => x[0] === t)[2] : +v; },
   leaveUsed(empId, t, cyc) { return API.db.leaves.filter(l => l.empId === empId && l.type === t && lvActive(l) && l.from >= cyc.from && l.from <= cyc.to).reduce((s, l) => s + l.days, 0); },
-  applyLeave({ type, from, to, reason, half }) {
+  applyLeave({ type, from, to, reason, half, cover, contact }) {
     const me = API.me(); if (!me) throw new Error("Sign in first.");
+    // 20 Dec 2026: purpose, who looks after the duty, and a mobile number that stays on during the leave
+    reason = String(reason || "").trim(); cover = String(cover || "").trim().slice(0, 80);
+    const mob = String(contact || "").replace(/\D/g, "").slice(-10);
+    if (!reason) throw new Error("Write the purpose of the leave.");
+    if (!cover) throw new Error("Write who will take care of your duty during the leave.");
+    if (!/^[6-9]\d{9}$/.test(mob)) throw new Error("Give a valid 10-digit mobile number that will stay on during the leave.");
     half = half === "1" || half === "2" ? half : "";
     if (half) to = from;
     if (!from || !to || to < from) throw new Error("Choose a valid from and to date.");
@@ -34,7 +40,7 @@ Object.assign(API, {
     const cyc = cycleOf(from), left = API.quota(me, type) - API.leaveUsed(me.id, type, cyc);
     if (days > left) throw new Error(`Only ${left} day(s) of this leave left.`);
     if (API.db.leaves.some(l => l.empId === me.id && lvActive(l) && !(to < l.from || from > l.to))) throw new Error("You already have leave on these dates.");
-    API.db.leaves.push({ id: uid(), empId: me.id, type, from, to, days, ...(half ? { half } : {}), reason: String(reason || "").slice(0, 300) + (sp.note || ""), status: "Pending", ts: Date.now(), mgr: me.manager || "" });
+    API.db.leaves.push({ id: uid(), empId: me.id, type, from, to, days, ...(half ? { half } : {}), reason: String(reason || "").slice(0, 300) + (sp.note || ""), cover, contact: mob, status: "Pending", ts: Date.now(), mgr: me.manager || "" });
     LocalServer.notify("LEAVE", me.id, `${me.name} applied for ${days} day(s) ${type} from ${from}${half ? " (" + lvHalfName(half) + ")" : ""}`); LocalServer.save();
   },
   setLeave(id, status) {
@@ -87,7 +93,7 @@ function viewMyAttendance(month, sel) {
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Report</h2><span class="pill" style="background:${ST_COL[st] || "#9AA0A6"}22;color:${ST_COL[st] || "#62646C"}">● ${st}</span></div>
       <div class="row muted small" style="justify-content:space-between;margin:6px 0 12px"><span>${new Date(sel + "T12:00").toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" })}</span><span>${office ? `General shift [${office.start} – ${office.end}]` : ""}</span></div>
       ${API.holiday(sel) ? `<div class="note" style="margin-bottom:10px">Holiday: ${esc(API.holiday(sel).name)}</div>` : ""}
-      <div class="grid2"><div class="kv"><span>First check-in</span><b>${tm(s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${tm(s.lastOut)}</b></div>
+      <div class="grid2"><div class="kv"><span>First check-in</span><b>${ioTm(me.id, sel, s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${ioTm(me.id, sel, s.lastOut)}</b></div>
         <div class="kv"><span>Total (in → out)</span><b>${dur(s.span)}</b></div><div class="kv"><span>Out of office (for information)</span><b>${dur(s.outside)}</b></div></div>
       <h3 style="margin-top:14px">Activity</h3>${timeline(shift.evs, true)}</div></div>`;
   $("#pm").onclick = () => viewMyAttendance(mv(-1)); $("#nm").onclick = () => viewMyAttendance(mv(1));
@@ -119,8 +125,10 @@ function viewLeaves() {
       <div><label>Leave type</label><select name="type">${LEAVE_TYPES.map(([t, n]) => `<option value="${t}">${n}</option>`).join("")}</select></div><div><label>Day</label><select name="half" id="lfhalf"><option value="">Full day</option><option value="1">Half day – first half</option><option value="2">Half day – second half</option></select></div>
       <div><label id="lffl">From</label><input type="date" name="from" id="lffrom" min="${(d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date())}" required></div><div id="lftow"><label>To</label><input type="date" name="to" id="lfto2" min="${(d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date())}" required></div></div>
       <p class="muted small" style="margin:6px 0 0" id="lfnote">Apply before the leave day. Week off between leave days is counted as leave.</p>
-      <label>Reason</label><input name="reason" maxlength="300"><div id="lm"></div><button class="btn red" style="margin-top:12px">Apply</button></form></div>
-    <div class="card"><h2>Applied leaves</h2>${mine.map(l => `<div class="acc"><div style="flex:1"><b>${LEAVE_TYPES.find(x => x[0] === l.type)[1]} · ${l.days} day(s)${l.half ? " · " + lvHalfName(l.half) : ""}</b><div class="muted small">${l.from}${l.to !== l.from ? " to " + l.to : ""}${l.reason ? " · " + esc(l.reason) : ""}</div></div>
+      <label>Purpose</label><input name="reason" maxlength="300" required>
+      <label>In absence, who will take care of the duty</label><input name="cover" maxlength="80" placeholder="Name of colleague" required>
+      <label>Mobile number active during leave</label><input name="contact" type="tel" inputmode="numeric" maxlength="13" value="${esc(me.mobile || "")}" required><div id="lm"></div><button class="btn red" style="margin-top:12px">Apply</button></form></div>
+    <div class="card"><h2>Applied leaves</h2>${mine.map(l => `<div class="acc"><div style="flex:1"><b>${LEAVE_TYPES.find(x => x[0] === l.type)[1]} · ${l.days} day(s)${l.half ? " · " + lvHalfName(l.half) : ""}</b><div class="muted small">${l.from}${l.to !== l.from ? " to " + l.to : ""}${l.reason ? " · " + esc(l.reason) : ""}${lvExtra(l) ? " · " + esc(lvExtra(l)) : ""}</div></div>
       <span class="pill ${lvStatus(l) === "Approved" ? "ok" : lvStatus(l) === "Pending" ? "warn" : "grey"}">${lvStatus(l)}</span>${wdWorkedDay(l) ? ` <span class="pill warn">Removal asked for ${wdWorkedDay(l)}</span>` : wdDaysOf(l) ? ` <span class="pill warn">Withdrawal asked: ${wdDaysOf(l).join(", ")}</span>` : l.wdReq ? ` <span class="pill warn">Withdrawal asked</span>` : lvActive(l) ? (leaveFutureDays(l).length ? ` <button class="btn ghost sm" data-c="${l.id}">Withdraw</button>` : "") + workedLeaveDays(l).map(d => ` <button class="btn ghost sm" data-wk="${l.id}" data-d="${d}">Worked on ${d} · remove leave</button>`).join("") : ""}${l.removed ? `<div class="muted small">Removed (worked): ${l.removed.join(", ")}</div>` : ""}</div>`).join("") || `<p class="muted">No leave applied.</p>`}</div></div>`;
   // half day: one date only, 0.5 day; second half can also be applied today before the middle of the shift
   $("#lfhalf").onchange = () => { const h = $("#lfhalf").value, f = $("#lffrom"), t = $("#lfto2"), tmr = (d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date());
@@ -168,6 +176,11 @@ function viewProfile() {
 /* ---------- Leave flow (10 Dec 2026) ----------
    A leave counts as soon as it is applied (Pending or Approved); approval by Admin or the reporting manager is optional.
    Withdrawal: the employee asks before the leave starts; Admin or the reporting manager allows it, then the leave is removed. */
+// leave: who looks after the duty + mobile during leave (20 Dec 2026)
+const lvExtra = l => [l.cover ? "Duty: " + l.cover : "", l.contact ? "Mobile: " + l.contact : ""].filter(Boolean).join(" · ");
+// approved leave (incl. auto-approved) shows "Leave applied" in check-in / check-out when there is no punch (20 Dec 2026)
+function leaveIO(empId, day) { const l = API.leaveOn(empId, day); return l && lvStatus(l) === "Approved" && !API.holiday(day) ? (l.half ? "Half leave applied" : "Leave applied") : ""; }
+const ioTm = (empId, day, ts) => ts ? tm(ts) : leaveIO(empId, day) || tm(ts);
 function lvActive(l) { return l.status === "Approved" || l.status === "Pending"; }
 /* auto approval (10 Dec 2026, standard method): a leave still Pending one day before the leave day is approved
    by itself. The change is saved the next time Admin (any leave) or the reporting manager (team leave) opens the app;
@@ -328,7 +341,7 @@ TABS.splice(4, 0, ["leaves", "Leaves"], ["holidays", "Holidays"]);
 function adLeaves(p) {
   const L = [...API.db.leaves].sort((a, b) => (a.status === "Pending" ? 0 : 1) - (b.status === "Pending" ? 0 : 1) || b.ts - a.ts);
   p.innerHTML = `<div class="scroll"><table class="tbl"><thead><tr><th>Employee</th><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Status</th><th></th></tr></thead><tbody>
-    ${L.map(l => { const e = API.db.employees.find(x => x.id === l.empId); return `<tr><td>${esc(e?.name || l.empId)}</td><td>${l.type}</td><td>${l.from}</td><td>${l.to}</td><td>${l.days}</td><td>${esc(l.reason)}</td><td><span class="pill ${l.status === "Approved" ? "ok" : l.status === "Pending" ? "warn" : "grey"}">${l.status}</span></td>
+    ${L.map(l => { const e = API.db.employees.find(x => x.id === l.empId); return `<tr><td>${esc(e?.name || l.empId)}</td><td>${l.type}</td><td>${l.from}</td><td>${l.to}</td><td>${l.days}</td><td>${esc(l.reason)}${lvExtra(l) ? `<div class="muted small">${esc(lvExtra(l))}</div>` : ""}</td><td><span class="pill ${l.status === "Approved" ? "ok" : l.status === "Pending" ? "warn" : "grey"}">${l.status}</span></td>
       <td>${l.status === "Pending" ? `<button class="btn sm" data-a="Approved" data-id="${l.id}">Approve</button> <button class="btn ghost sm" data-a="Rejected" data-id="${l.id}">Reject</button> ` : ""}${wdButtons(l)}</td></tr>`; }).join("") || "<tr><td colspan=8 class=muted>No leave requests.</td></tr>"}</tbody></table></div>
     <p class="muted small">Yearly quotas default to Sick 6 · Casual 9 · Earned 21. Change them per employee in Employees → Edit.</p>`;
   p.querySelector("tbody").onclick = e => { const b = e.target.closest("[data-a]"); if (b) { API.setLeave(b.dataset.id, b.dataset.a); route(); } wdClick(e, route); };

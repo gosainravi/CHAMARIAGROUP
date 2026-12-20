@@ -115,6 +115,8 @@ function detailedDay(e, d) {
   else if (st === "Leave" && half) { out.status = d === today ? "L" : half === "1" ? "L:A" : "A:L"; out.L = 0.5; out.A = d === today ? 0 : 0.5; }   // half-day leave, other half not worked
   else if (st === "Leave") { out.status = "L"; out.L = 1; if (r?.s.firstIn) { out.inT = rptTime(r.s.firstIn); out.outT = rptTime(r.s.lastOut); out.workedOnLeave = true; } }   // punched on a leave day: stays L until Admin removes the day
   else if (st === "Absent") { out.status = "A"; out.A = 1; }
+  // approved leave, no punch: "Leave applied" in the in / out time (20 Dec 2026)
+  if (st === "Leave" && !r?.s.firstIn) { const w = leaveIO(e.id, d); if (w) { out.inT = w; out.outT = w; } }
   return out;
 }
 

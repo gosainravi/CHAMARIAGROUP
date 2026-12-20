@@ -69,18 +69,30 @@ function fgtpToPunch(o) {
 
 /* 19 Dec 2026: an Admin sees every user's pending OD / STL / FGTP on top of this page too, with Approve / Reject,
    so approvals are found from the bottom-bar "OD / STL" button on the phone as well */
+// pending leave this person may approve: Admin / HR – everyone; reporting senior – own team (20 Dec 2026)
+function odLeavePend(me) {
+  const adm = isAdminRole(me.role), mgrOf = id => API.db.employees.find(e => e.id === id)?.manager;
+  return (API.db.leaves || []).filter(l => l.status === "Pending" && !leaveAutoDue(l) && (adm || (l.empId !== me.id && (l.mgr === me.id || mgrOf(l.empId) === me.id))))
+    .sort((a, b) => a.from.localeCompare(b.from) || a.ts - b.ts);
+}
 function odAdminBlock(me) {
-  if (!isAdminRole(me.role)) return "";
-  const nm = id => API.db.employees.find(e => e.id === id)?.name || id, P = ods().filter(o => o.status === "Pending").sort((a, b) => a.day.localeCompare(b.day) || a.ts - b.ts);
-  const hrs = o => { const m = toMin(o.toT) - toMin(o.fromT); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; };
-  return `<div class="card" id="odadm"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Approvals – all users</h2><a href="#/admin/outduty" class="small">Full report ›</a></div>
-    <p class="muted small" style="margin:4px 0 10px">${P.length ? `${P.length} pending OD / STL / FGTP` : "Nothing pending right now."}</p>
-    ${P.length > 1 ? `<button class="btn sm" id="odaall" style="width:100%;min-height:44px;margin-bottom:10px">✓ Approve all pending (${P.length})</button>` : ""}
+  const adm = isAdminRole(me.role), LV = odLeavePend(me);
+  if (!adm && !LV.length) return "";
+  const nm = id => API.db.employees.find(e => e.id === id)?.name || id, P = adm ? ods().filter(o => o.status === "Pending").sort((a, b) => a.day.localeCompare(b.day) || a.ts - b.ts) : [];
+  const hrs = o => { const m = toMin(o.toT) - toMin(o.fromT); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; }, n = P.length + LV.length;
+  const left = l => { const e = API.db.employees.find(x => x.id === l.empId); return e ? API.quota(e, l.type) - API.leaveUsed(e.id, l.type, cycleOf(l.from)) : null; };
+  const btns = (a, r, id) => `<div class="row" style="gap:8px;margin-top:10px;flex-wrap:nowrap"><button class="btn sm" style="flex:1;min-height:44px" ${a}="${id}">✓ Approve</button><button class="btn ghost sm" style="flex:1;min-height:44px" ${r}="${id}">✕ Reject</button></div>`;
+  return `<div class="card" id="odadm"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${adm ? "Approvals – all users" : "Approvals – my team"}</h2>${adm ? `<a href="#/admin/outduty" class="small">Full report ›</a>` : ""}</div>
+    <p class="muted small" style="margin:4px 0 10px">${n ? `${n} pending${P.length ? ` · ${P.length} OD / STL / FGTP` : ""}${LV.length ? ` · ${LV.length} leave` : ""}` : "Nothing pending right now."}</p>
+    ${n > 1 ? `<button class="btn sm" id="odaall" style="width:100%;min-height:44px;margin-bottom:10px">✓ Approve all pending (${n})</button>` : ""}
     ${P.map(o => `<div class="od-card"><div class="row" style="gap:8px;align-items:flex-start;flex-wrap:nowrap"><div style="flex:1;min-width:0"><b>${esc(nm(o.empId))}</b> <span class="odk ${odType(o)}">${odType(o)}</span>
         <div class="muted small">${fmtDay(o.day)} · ${o.fromT}–${o.toT} · ${hrs(o)}</div>
         <div class="small" style="margin-top:4px">${o.location ? "📍 " + esc(o.location) + " · " : ""}${esc(o.purpose)}${o.remarks ? ` · <span class="muted">${esc(o.remarks)}</span>` : ""}${odAuth(o) ? `<div class="muted small">Authorised by ${esc(odAuth(o))}</div>` : ""}</div></div>
-        <div style="flex:none">${odPill(o.status)}</div></div>
-      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:nowrap"><button class="btn sm" style="flex:1;min-height:44px" data-aa="${o.id}">✓ Approve</button><button class="btn ghost sm" style="flex:1;min-height:44px" data-ar="${o.id}">✕ Reject</button></div></div>`).join("")}</div>`;
+        <div style="flex:none">${odPill(o.status)}</div></div>${btns("data-aa", "data-ar", o.id)}</div>`).join("")}
+    ${LV.map(l => { const lf = left(l); return `<div class="od-card"><div class="row" style="gap:8px;align-items:flex-start;flex-wrap:nowrap"><div style="flex:1;min-width:0"><b>${esc(nm(l.empId))}</b> <span class="odk LV">Leave</span>
+        <div class="muted small">${esc(lvName(l.type))} · ${fmtDay(l.from)}${l.to !== l.from ? " to " + fmtDay(l.to) : ""} · <b>${l.days} day(s)</b>${l.half ? " · " + lvHalfName(l.half) : ""}</div>
+        <div class="small" style="margin-top:4px">${esc(l.reason || "")}${lvExtra(l) ? `<div class="muted small">${esc(lvExtra(l))}</div>` : ""}${lf != null ? `<div class="muted small">${esc(l.type)} in hand (incl. this): ${lf}</div>` : ""}</div></div>
+        <div style="flex:none"><span class="pill warn">Pending</span></div></div>${btns("data-la", "data-lr", l.id)}</div>`; }).join("")}</div>`;
 }
 function odAdminBind(redraw) {
   const nm = id => API.db.employees.find(e => e.id === id)?.name || id;
@@ -88,9 +100,63 @@ function odAdminBind(redraw) {
     : odType(o) === "FGTP" ? confirm(`Approve this forgot to punch? ${nm(o.empId)} on ${fmtDay(o.day)}: check-in ${o.fromT} (FGTP) and check-out ${o.toT} (FGTP).`) : confirm(`Approve this short leave of ${nm(o.empId)} on ${fmtDay(o.day)}?`);
   app.querySelectorAll("[data-aa]").forEach(b => b.onclick = () => { const o = ods().find(x => x.id === b.dataset.aa); if (!o || !ok(o)) return; try { API.decideOutDuty(o.id, "Approved"); } catch (e) { return alert(e.message); } redraw(); });
   app.querySelectorAll("[data-ar]").forEach(b => b.onclick = () => { if (!confirm("Reject this request?")) return; try { API.decideOutDuty(b.dataset.ar, "Rejected"); } catch (e) { return alert(e.message); } redraw(); });
-  const all = app.querySelector("#odaall"); if (all) all.onclick = () => { const P = ods().filter(o => o.status === "Pending");
-    if (!confirm(`Approve all ${P.length} pending request(s)? OD "time to" becomes the out time; FGTP times become check-in / check-out.`)) return;
-    let n = 0; const bad = []; for (const o of P) { try { API.decideOutDuty(o.id, "Approved"); n++; } catch (e) { bad.push(e.message); } } if (bad.length) alert(`${n} approved, ${bad.length} not: ${bad[0]}`); redraw(); };
+  app.querySelectorAll("[data-la]").forEach(b => b.onclick = () => { const l = API.db.leaves.find(x => x.id === b.dataset.la); if (!l) return;
+    if (!confirm(`Approve ${l.days} day(s) ${lvName(l.type)} of ${nm(l.empId)} (${fmtDay(l.from)}${l.to !== l.from ? " to " + fmtDay(l.to) : ""})? Attendance will show "Leave applied" on these days.`)) return;
+    try { API.setLeave(l.id, "Approved"); } catch (e) { return alert(e.message); } redraw(); });
+  app.querySelectorAll("[data-lr]").forEach(b => b.onclick = () => { if (!confirm("Reject this leave?")) return; try { API.setLeave(b.dataset.lr, "Rejected"); } catch (e) { return alert(e.message); } redraw(); });
+  const all = app.querySelector("#odaall"); if (all) all.onclick = () => { const me = API.me(), P = isAdminRole(me.role) ? ods().filter(o => o.status === "Pending") : [], LV = odLeavePend(me);
+    if (!confirm(`Approve all ${P.length + LV.length} pending request(s)? OD "time to" becomes the out time; FGTP times become check-in / check-out; leave shows as "Leave applied" in attendance.`)) return;
+    let n = 0; const bad = []; for (const o of P) { try { API.decideOutDuty(o.id, "Approved"); n++; } catch (e) { bad.push(e.message); } }
+    for (const l of LV) { try { API.setLeave(l.id, "Approved"); n++; } catch (e) { bad.push(e.message); } }
+    if (bad.length) alert(`${n} approved, ${bad.length} not: ${bad[0]}`); redraw(); };
+}
+
+/* ---------- user: leave in the OD / STL / FGTP window (20 Dec 2026) ---------- */
+let OD_KIND = "OD";
+const lvName = t => LEAVE_TYPES.find(x => x[0] === t)?.[1] || t;
+function lvBox(me) {
+  const cyc = cycleOf(dayKey(Date.now())), tmr = (d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date());
+  const B = LEAVE_TYPES.map(([t, name]) => { const q = API.quota(me, t), u = API.leaveUsed(me.id, t, cyc); return { t, name, q, u, left: q - u }; });
+  const sum = k => B.reduce((s, b) => s + (+b[k] || 0), 0);
+  const mine = API.db.leaves.filter(l => l.empId === me.id).sort((a, b) => b.ts - a.ts).slice(0, 10);
+  return `<div id="lvbox" hidden>
+    <div class="lvbal"><div class="row" style="justify-content:space-between;align-items:center"><b>My leave balance</b><span class="muted small">Cycle ${cyc.label}</span></div>
+      <table class="tbl"><thead><tr><th>Leave type</th><th>Total</th><th>Taken</th><th>In hand</th></tr></thead><tbody>
+      ${B.map(b => `<tr><td>${esc(b.name)} <span class="muted small">(${esc(b.t)})</span></td><td>${b.q}</td><td>${b.u}</td><td><b>${b.left}</b></td></tr>`).join("")}
+      <tr class="lvtot"><td><b>All leave</b></td><td><b>${sum("q")}</b></td><td><b>${sum("u")}</b></td><td><b>${sum("left")}</b></td></tr></tbody></table>
+      <p class="muted small" style="margin:4px 0 0">Taken includes leave waiting for approval.</p></div>
+    <form id="lvf"><div class="grid2"><div><label>Leave type</label><select name="type" id="lvtype">${B.map(b => `<option value="${b.t}">${esc(b.name)} – ${b.left} in hand</option>`).join("")}</select></div>
+      <div><label>Day</label><select name="half" id="lvhalf"><option value="">Full day</option><option value="1">Half day – first half</option><option value="2">Half day – second half</option></select></div></div>
+      <div class="grid2"><div><label id="lvfl">From date</label><input type="date" name="from" id="lvfrom" min="${tmr}" required></div><div id="lvtow"><label>To date</label><input type="date" name="to" id="lvto" min="${tmr}" required></div></div>
+      <div class="lvdays" id="lvdays">Total days: –</div>
+      <label>Purpose</label><input name="reason" maxlength="300" placeholder="Reason for the leave" required>
+      <label>In absence, who will take care of the duty</label><input name="cover" maxlength="80" placeholder="Name of colleague" required>
+      <label>Mobile number active during leave</label><input name="contact" type="tel" inputmode="numeric" maxlength="13" value="${esc(me.mobile || "")}" placeholder="10-digit mobile" required>
+      <p class="muted small" style="margin:6px 0 0">Apply before the leave day. Week off between leave days is counted as leave. Admin or your reporting senior approves it.</p>
+      <div id="lvm"></div><button class="btn red" style="margin-top:12px">Submit leave application</button></form>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-top:18px"><h3 style="margin:0">My leave applications</h3><a href="#/leaves" class="small">Withdraw / all ›</a></div>
+    ${mine.map(l => `<div class="acc"><div style="flex:1"><b><span class="odk LV">${esc(l.type)}</span> ${fmtDay(l.from)}${l.to !== l.from ? " to " + fmtDay(l.to) : ""} · ${l.days} day(s)${l.half ? " · " + lvHalfName(l.half) : ""}</b>
+      <div class="muted small">${esc(l.reason || "")}${lvExtra(l) ? " · " + esc(lvExtra(l)) : ""}</div></div>
+      <span class="pill ${lvStatus(l) === "Approved" ? "ok" : lvStatus(l) === "Pending" ? "warn" : "grey"}">${lvStatus(l)}</span></div>`).join("") || `<p class="muted">No leave applied.</p>`}</div>`;
+}
+function lvBind(me) {
+  const f = $("#lvf"); if (!f) return;
+  const calc = () => {
+    const h = f.half.value, from = f.from.value, to = h ? from : f.to.value, out = $("#lvdays");
+    $("#lvtow").hidden = !!h; f.to.required = !h; $("#lvfl").textContent = h ? "Date" : "From date";
+    f.from.min = h === "2" ? dayKey(Date.now()) : (d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date());
+    if (from && f.to.value && f.to.value < from) f.to.value = from;
+    if (from) f.to.min = from;
+    if (!from || !to) { out.innerHTML = "Total days: –"; return; }
+    try {
+      const sp = h ? { days: halfLeaveDay(me, from).days, note: "" } : leaveSpan(me, from, to);
+      const left = API.quota(me, f.type.value) - API.leaveUsed(me.id, f.type.value, cycleOf(sp.from || from));
+      out.innerHTML = `Total days: <b>${sp.days}</b>${sp.note ? ` <span class="muted small">(week off between counted)</span>` : ""} · <span style="color:${sp.days > left ? "#c62828" : "inherit"}">in hand ${left}${sp.days > left ? " – not enough" : ""}</span>`;
+    } catch (e) { out.innerHTML = `<span style="color:#c62828">${esc(e.message)}</span>`; }
+  };
+  ["change", "input"].forEach(ev => [f.type, f.half, f.from, f.to].forEach(x => x.addEventListener(ev, calc)));
+  calc();
+  f.onsubmit = e => { e.preventDefault(); try { API.applyLeave(Object.fromEntries(new FormData(f))); OD_KIND = "LV"; viewOutDuty(); } catch (err) { $("#lvm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
 }
 
 /* ---------- user: report out duty ---------- */
@@ -98,26 +164,28 @@ function viewOutDuty() {
   const me = API.me(), today = dayKey(Date.now());
   const mine = ods().filter(o => o.empId === me.id).sort((a, b) => b.day.localeCompare(a.day) || b.ts - a.ts).slice(0, 30);
   app.innerHTML = `<div class="narrow">${empNav("outduty")}${odAdminBlock(me)}
-    <div class="card"><h2>Out duty / Short leave / Forgot to punch</h2><p class="muted small">OD = official work outside the office · STL = short personal leave for a few hours · FGTP = forgot to punch: give your in and out time for that day.</p>
-      <form id="odf"><label>Type</label><select name="kind" id="odkind"><option value="OD">🚗 Out duty (OD)</option><option value="STL">⏱ Short leave (STL)</option><option value="FGTP">📝 Forgot to punch (FGTP)</option></select>
-      <label>Date</label><input type="date" name="day" id="odday" value="${today}" required>
+    <div class="card"><h2>Out duty / Short leave / Forgot to punch / Leave application</h2><p class="muted small">OD = official work outside the office · STL = short personal leave for a few hours · FGTP = forgot to punch: give your in and out time for that day · Leave application = SL / CL / EL for full or half days.</p>
+      <form id="odf"><label>Type</label><select name="kind" id="odkind"><option value="OD">🚗 Out duty (OD)</option><option value="STL">⏱ Short leave (STL)</option><option value="FGTP">📝 Forgot to punch (FGTP)</option><option value="LV">🌴 Leave application</option></select>
+      <div id="odfields"><label>Date</label><input type="date" name="day" id="odday" value="${today}" required>
       <div class="grid2"><div><label>Time from</label><input type="time" name="fromT" required></div><div><label>Time to</label><input type="time" name="toT" required></div></div>
       <div id="odloc"><label>Location</label><input name="location" maxlength="200" placeholder="Client / site / place"></div>
       <label id="odpl">Purpose</label><input name="purpose" maxlength="300" placeholder="Meeting, delivery, site visit…" required>
       <div id="odrem" hidden><label>Remarks</label><input name="remarks" maxlength="300" placeholder="Anything else Admin should know (optional)"></div>
       <div id="odau"><label>Authorised by</label><input name="authBy" id="odauth" maxlength="80" placeholder="Name of the person who allowed it" required></div>
-      <div id="odm"></div><button class="btn red" style="margin-top:12px">Submit</button></form></div>
+      <div id="odm"></div><button class="btn red" style="margin-top:12px">Submit</button></div></form>${lvBox(me)}</div>
     <div class="card"><h2>My OD / short leave</h2>${mine.map(o => `<div class="acc"><div style="flex:1"><b><span class="odk ${odType(o)}">${odType(o)}</span> ${fmtDay(o.day)} · ${o.fromT}–${o.toT}</b>
       <div class="muted small">${o.location ? "📍 " + esc(o.location) + " · " : ""}${esc(o.purpose)}${o.remarks ? " · " + esc(o.remarks) : ""}${odAuth(o) ? ` · authorised by ${esc(odAuth(o))}` : ""}</div></div>
       ${odPill(o.status)}${o.status === "Pending" ? ` <button class="btn ghost sm" data-c="${o.id}">Cancel</button>` : ""}</div>`).join("") || `<p class="muted">Nothing reported yet.</p>`}</div></div>`;
-  const kSync = () => { const k = $("#odf").kind.value, fg = k === "FGTP";
+  const kSync = () => { const k = $("#odf").kind.value, fg = k === "FGTP", lv = k === "LV"; OD_KIND = k;
+    $("#odfields").hidden = lv; $("#lvbox").hidden = !lv; $("#odf").querySelectorAll("#odfields [required], #odfields [data-req]").forEach(x => { if (lv) { if (x.required) { x.dataset.req = 1; x.required = false; } } else if (x.dataset.req) { x.required = true; delete x.dataset.req; } });
+    if (lv) return;
     $("#odloc").hidden = k !== "OD"; $("#odrem").hidden = !fg; $("#odau").hidden = fg; $("#odauth").required = !fg;
     $("#odpl").textContent = fg ? "Reason of forgot to punch" : k === "STL" ? "Reason" : "Purpose";
     $("#odf").purpose.placeholder = fg ? "e.g. phone battery dead, location was off…" : k === "STL" ? "Personal work…" : "Meeting, delivery, site visit…";
     $("#odf").fromT.title = fg ? "Check-in time" : ""; $("#odf").toT.title = fg ? "Check-out time" : "";
     if (fg) $("#odday").max = today; else $("#odday").removeAttribute("max"); };
-  $("#odkind").onchange = kSync; kSync();
-  $("#odf").onsubmit = e => { e.preventDefault(); try { API.applyOutDuty(Object.fromEntries(new FormData(e.target))); viewOutDuty(); } catch (err) { $("#odm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
+  $("#odkind").value = OD_KIND; $("#odkind").onchange = kSync; kSync(); lvBind(me);
+  $("#odf").onsubmit = e => { e.preventDefault(); if ($("#odf").kind.value === "LV") return; try { API.applyOutDuty(Object.fromEntries(new FormData(e.target))); viewOutDuty(); } catch (err) { $("#odm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
   app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { try { API.decideOutDuty(b.dataset.c, "Cancelled"); } catch (e) { return alert(e.message); } viewOutDuty(); });
   odAdminBind(viewOutDuty);
 }
@@ -193,8 +261,10 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .odseg{display:flex;gap:8px;margin-bottom:6px}.odseg label{flex:1;margin:0}.odseg input{position:absolute;opacity:0;pointer-events:none}
 .odseg span{display:block;text-align:center;padding:11px 6px;border:1.5px solid #e5e7eb;border-radius:12px;font-weight:700;cursor:pointer}
 .odseg input:checked+span{border-color:#E2382B;background:#fff1f0;color:#b91c1c}
-.odk{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;background:#dbeafe;color:#1d4ed8}.odk.STL{background:#fef3c7;color:#92400e}.odk.FGTP{background:#ede9fe;color:#5b21b6}
+.odk{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;background:#dbeafe;color:#1d4ed8}.odk.STL{background:#fef3c7;color:#92400e}.odk.LV{background:#dcfce7;color:#166534}.lvbal{border:1px solid #e5e7eb;border-radius:12px;padding:10px 12px;margin:14px 0 6px;background:#f9fafb}.lvbal .tbl td,.lvbal .tbl th{padding:6px 8px}.lvtot td{border-top:2px solid #e5e7eb}.lvdays{margin-top:10px;padding:8px 12px;border-radius:10px;background:#eef2ff;font-size:.95rem}.odk.FGTP{background:#ede9fe;color:#5b21b6}
 .od-cards{display:none}#odadm .od-card{margin-bottom:10px}.od-card{border:1px solid #e5e7eb;border-radius:14px;padding:12px;margin-bottom:10px;background:#fff}.od-all{display:flex;gap:8px;align-items:center;font-weight:600;margin:4px 2px 10px}
+.lvbal .tbl{width:100%;font-size:13px}.lvbal .tbl th{font-size:11px}#lvf input[type=date]{min-width:0;width:100%}
+@media (max-width:520px){#lvf .grid2{grid-template-columns:1fr}.lvbal .tbl td,.lvbal .tbl th{padding:5px 4px}}
 @media (max-width:760px){.od-wide{display:none}.od-cards{display:block}#odsel,#odall{flex:1;min-height:44px}.od-card .btn{min-height:44px}}
 @media (max-width:760px){#odf .grid2{grid-template-columns:1fr 1fr;gap:10px}#odf .btn{width:100%;min-height:48px}
 .narrow .tabs{overflow-x:auto;white-space:nowrap;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}.narrow .tabs::-webkit-scrollbar{display:none}
