@@ -122,7 +122,7 @@ function lvBox(me) {
   return `<div id="lvbox" hidden>
     <div class="lvbal"><div class="row" style="justify-content:space-between;align-items:center"><b>My leave balance</b><span class="muted small">Cycle ${cyc.label}</span></div>
       <table class="tbl"><thead><tr><th>Leave type</th><th>Total</th><th>Taken</th><th>In hand</th></tr></thead><tbody>
-      ${B.map(b => `<tr><td>${esc(b.name)} <span class="muted small">(${esc(b.t)})</span></td><td>${b.q}</td><td>${b.u}</td><td><b>${b.left}</b></td></tr>`).join("")}
+      ${B.map(b => `<tr><td>${esc(b.name)} <span class="muted small">(${esc(b.t)})</span>${lvSplitTxt(me, b.t) ? `<div class="muted small" style="color:#166534">${lvSplitTxt(me, b.t)}</div>` : ""}</td><td>${b.q}</td><td>${b.u}</td><td><b>${b.left}</b></td></tr>`).join("")}
       <tr class="lvtot"><td><b>All leave</b></td><td><b>${sum("q")}</b></td><td><b>${sum("u")}</b></td><td><b>${sum("left")}</b></td></tr></tbody></table>
       <p class="muted small" style="margin:4px 0 0">Taken includes leave waiting for approval.</p></div>
     <form id="lvf"><div class="grid2"><div><label>Leave type</label><select name="type" id="lvtype">${B.map(b => `<option value="${b.t}">${esc(b.name)} – ${b.left} in hand</option>`).join("")}</select></div>

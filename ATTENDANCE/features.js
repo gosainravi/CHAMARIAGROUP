@@ -212,7 +212,7 @@ function adLeavePolicy(p) {
     ${D.leaveTypes.map((t, i) => `<tr><td>${esc(t.name)}</td><td>${esc(t.code)}</td><td>${t.quota}</td><td>${t.carry ? "Yes" : "No"}</td><td>${t.carry ? t.maxCarry : "—"}</td><td>${+t.mustTake ? t.mustTake + " day" + (t.mustTake > 1 ? "s" : "") : "—"}</td><td>${t.useWithin ? t.useWithin + (t.useWithin > 1 ? " years" : " year") : "N/A"}</td><td><button class="btn ghost sm" data-t="${i}">Edit</button></td></tr>`).join("")}
     ${D.ot.active && D.ot.type === "leave" ? `<tr><td>Comp-off (overtime)</td><td>CO</td><td colspan="5" class="muted">Earned from overtime (${D.ot.hoursPerLeave} h = 1 day)</td><td></td></tr>` : ""}</tbody></table>
     <p class="muted small">Leave cycle: April to March. Per-employee quotas can be changed in User management → Edit.</p></div>
-  <div class="card"><h2>End-of-cycle process</h2><p>Carry forward unused leave from <b>${prev.label}</b> into <b>${cyc.label}</b> for leave types with carry forward on.</p>
+  <div class="card"><h2>End-of-cycle process</h2><p>Carry forward unused leave from <b>${prev.label}</b> into <b>${cyc.label}</b> for leave types with carry forward on. Compulsory days not taken lapse (not carried).</p>
     <button class="btn" id="eoc">Run end-of-cycle for ${prev.label}</button><div id="em"></div></div>
   <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Leave report ${cyc.label}</h2><button class="btn ghost sm" id="lcsv">CSV</button></div>
     <div class="scroll" style="margin-top:10px"><table class="tbl"><thead><tr><th>Employee</th><th>Department</th>${LEAVE_TYPES.map(t => `<th>${t[0]} used / left</th>`).join("")}<th>Pending</th></tr></thead><tbody>
@@ -225,7 +225,9 @@ function adLeavePolicy(p) {
     D.employees.forEach(e => D.leaveTypes.filter(t => t.carry).forEach(t => {
       const left = Math.max(0, (e[t.code + "Q"] === "" || e[t.code + "Q"] == null ? +t.quota : +e[t.code + "Q"]) + (+(e.carry?.[t.code + ":" + prev.from]) || 0) - API.leaveUsed(e.id, t.code, prev)
         - (typeof leaveDeducted === "function" ? leaveDeducted(e, t.code, prev.from) : 0));   // days Admin removed (encashed) are not carried
-      e.carry ||= {}; e.carry[t.code + ":" + cyc.from] = Math.min(left, +t.maxCarry || 0); n++;
+      // compulsory days not taken in that cycle lapse – never carried (20 Dec 2026)
+      const must = +t.mustTake && +t.mustTake < +t.quota ? Math.max(0, +t.mustTake - API.leaveUsed(e.id, t.code, prev)) : 0;
+      e.carry ||= {}; e.carry[t.code + ":" + cyc.from] = Math.min(Math.max(0, left - must), +t.maxCarry || 0); n++;
     }));
     LocalServer.audit(API.me().id, "leave-eoc", prev.label); LocalServer.save(); $("#em").innerHTML = `<div class="okm">Carried forward ${n} balances into ${cyc.label}.</div>`;
   };
@@ -237,7 +239,7 @@ function leaveTypeForm(t, idx) {
     <div><label>Days per cycle</label><input type="number" name="quota" min="0" value="${t.quota}"></div><div><label>Max days carried forward</label><input type="number" name="maxCarry" min="0" value="${t.maxCarry}"></div></div>
     <label class="opt"><input type="checkbox" name="carry" ${t.carry ? "checked" : ""}> <span>Carry unused days forward at end of cycle</span></label>
     <div class="grid2"><div><label>Compulsory days to take</label><input type="number" name="mustTake" min="0" step="0.5" value="${+t.mustTake || 0}"></div><div><label>Use within (compulsory)</label><select name="useWithin">${[["", "Not applicable"], ["1", "1 year"], ["2", "2 years"], ["3", "3 years"]].map(([v, l]) => `<option value="${v}" ${String(t.useWithin || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
-    <p class="muted small" style="margin-top:4px">Compulsory days = how many of the days per cycle must be taken. Recorded with the leave type only – the portal does not lapse or remove any leave because of it.</p>
+    <p class="muted small" style="margin-top:4px">Compulsory days = how many of the days per cycle must be taken (e.g. Earned leave 21 = 14 encashable + 7 compulsory). Leave taken counts toward them first; compulsory days not taken lapse at the end of the cycle – not carried forward and not encashable.</p>
     <div class="row" style="margin-top:14px"><button class="btn red">Save</button><button type="button" class="btn ghost" data-close>Cancel</button></div></form>`);
   $("#tf", m).onsubmit = e => {
     e.preventDefault(); API.requireAdmin(); const d = Object.fromEntries(new FormData(e.target));

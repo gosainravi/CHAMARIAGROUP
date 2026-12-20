@@ -121,7 +121,7 @@ function viewLeaves() {
   const me = API.me(), cyc = cycleOf(dayKey(Date.now()));
   const mine = API.db.leaves.filter(l => l.empId === me.id).sort((a, b) => b.ts - a.ts);
   app.innerHTML = `<div class="narrow">${empNav("leaves")}
-    <div class="card"><h2>Leave cycle ${cyc.label}</h2>${LEAVE_TYPES.map(([t, name]) => { const q = API.quota(me, t), left = q - API.leaveUsed(me.id, t, cyc); return `<div class="kv" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center"><div><b>${name}</b><span>${left} / ${q} days left</span></div><div class="lbar"><i style="width:${q ? left / q * 100 : 0}%"></i></div></div>`; }).join("")}</div>
+    <div class="card"><h2>Leave cycle ${cyc.label}</h2>${LEAVE_TYPES.map(([t, name]) => { const q = API.quota(me, t), left = q - API.leaveUsed(me.id, t, cyc); return `<div class="kv" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center"><div><b>${name}</b><span>${left} / ${q} days left${lvSplitTxt(me, t) ? " · " + lvSplitTxt(me, t) : ""}</span></div><div class="lbar"><i style="width:${q ? left / q * 100 : 0}%"></i></div></div>`; }).join("")}</div>
     <div class="card"><h2>Apply for leave</h2><form id="lf"><div class="grid2">
       <div><label>Leave type</label><select name="type">${LEAVE_TYPES.map(([t, n]) => `<option value="${t}">${n}</option>`).join("")}</select></div><div><label>Day</label><select name="half" id="lfhalf"><option value="">Full day</option><option value="1">Half day – first half</option><option value="2">Half day – second half</option></select></div>
       <div><label id="lffl">From</label><input type="date" name="from" id="lffrom" min="${leaveMinDay()}" required></div><div id="lftow"><label>To</label><input type="date" name="to" id="lfto2" min="${leaveMinDay()}" required></div></div>
@@ -182,6 +182,15 @@ const lvExtra = l => [l.cover ? "Duty: " + l.cover : "", l.contact ? "Mobile: " 
 // approved leave (incl. auto-approved) shows "Leave applied" in check-in / check-out when there is no punch (20 Dec 2026)
 function leaveIO(empId, day) { const l = API.leaveOn(empId, day); return l && lvStatus(l) === "Approved" && !API.holiday(day) ? (l.half ? "Half leave applied" : "Leave applied") : ""; }
 const ioTm = (empId, day, ts) => ts ? tm(ts) : leaveIO(empId, day) || tm(ts);
+/* compulsory leave (20 Dec 2026, e.g. Earned leave 21 = 14 encashable + 7 compulsory): the leave type's "Compulsory days"
+   must be taken in the cycle. Leave taken in the cycle counts toward them first. What is not taken lapses at the end of
+   the cycle – not carried forward, not encashable. Only for a type whose compulsory days are less than its days per cycle. */
+function lvSplit(emp, code, cyc = cycleOf(dayKey(Date.now()))) {
+  const lt = (API.db.leaveTypes || []).find(x => x.code === code), must = +lt?.mustTake || 0, used = API.leaveUsed(emp.id, code, cyc);
+  const left = API.quota(emp, code) - used, mustLeft = Math.max(0, Math.min(left, must - used));
+  return { must, mustLeft, left, encash: Math.max(0, left - mustLeft), show: must > 0 && must < (+lt?.quota || 0) };
+}
+const lvSplitTxt = (emp, code) => { const s = lvSplit(emp, code); return s.show ? `Compulsory to take: ${s.mustLeft} · Encashable: ${s.encash}` : ""; };
 function lvActive(l) { return l.status === "Approved" || l.status === "Pending"; }
 /* auto approval (10 Dec 2026, standard method): a leave still Pending one day before the leave day is approved
    by itself. The change is saved the next time Admin (any leave) or the reporting manager (team leave) opens the app;
