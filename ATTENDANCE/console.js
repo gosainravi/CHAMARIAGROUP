@@ -50,8 +50,8 @@ Object.assign(API, {
     l.status = status; l.by = me.id; l.at = Date.now(); LocalServer.audit(me.id, "leave-" + status, id); LocalServer.save();
   },
   holiday(day) { return API.db.holidays.find(h => h.date === day) || null; },
-  // a back-dated (late) leave counts in attendance only after it is approved (20 Dec 2026)
-  leaveOn(empId, day) { return API.db.leaves.find(l => l.empId === empId && lvActive(l) && !(l.late && l.status === "Pending") && day >= l.from && day <= l.to) || null; },
+  // 20 Dec 2026: a leave counts in attendance only after Admin / reporting senior approves it (balance is held from apply)
+  leaveOn(empId, day) { return API.db.leaves.find(l => l.empId === empId && lvStatus(l) === "Approved" && day >= l.from && day <= l.to) || null; },
   dayStatus(emp, day) {
     const today = dayKey(Date.now());
     if (day > today) return null;
@@ -197,9 +197,12 @@ function lvActive(l) { return l.status === "Approved" || l.status === "Pending";
 /* auto approval (10 Dec 2026, standard method): a leave still Pending one day before the leave day is approved
    by itself. The change is saved the next time Admin (any leave) or the reporting manager (team leave) opens the app;
    until then every screen already shows it as Approved. */
+const LEAVE_AUTO_APPROVE = false;   // 20 Dec 2026: off (was: Pending leave approved by itself 1 day before the leave day)
 // earliest date a leave can be applied for: 1 month back (20 Dec 2026)
 function leaveMinDay() { const d = new Date(); d.setHours(12, 0, 0, 0); d.setMonth(d.getMonth() - 1); return dayKey(d.getTime()); }
 function leaveAutoDue(l, today = dayKey(Date.now())) {
+  // 20 Dec 2026: auto approval switched off – a leave is approved only when Admin / reporting senior approves it
+  if (!LEAVE_AUTO_APPROVE) return false;
   if (l?.status !== "Pending" || l.late) return false;   // back-dated leave waits for Admin / reporting senior
   const d = new Date(l.from + "T12:00"); d.setDate(d.getDate() - 1); return today >= dayKey(d.getTime());
 }
