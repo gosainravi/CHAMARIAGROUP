@@ -127,12 +127,12 @@ function lvBox(me) {
       <p class="muted small" style="margin:4px 0 0">Taken includes leave waiting for approval.</p></div>
     <form id="lvf"><div class="grid2"><div><label>Leave type</label><select name="type" id="lvtype">${B.map(b => `<option value="${b.t}">${esc(b.name)} – ${b.left} in hand</option>`).join("")}</select></div>
       <div><label>Day</label><select name="half" id="lvhalf"><option value="">Full day</option><option value="1">Half day – first half</option><option value="2">Half day – second half</option></select></div></div>
-      <div class="grid2"><div><label id="lvfl">From date</label><input type="date" name="from" id="lvfrom" min="${tmr}" required></div><div id="lvtow"><label>To date</label><input type="date" name="to" id="lvto" min="${tmr}" required></div></div>
+      <div class="grid2"><div><label id="lvfl">From date</label><input type="date" name="from" id="lvfrom" min="${leaveMinDay()}" required></div><div id="lvtow"><label>To date</label><input type="date" name="to" id="lvto" min="${leaveMinDay()}" required></div></div>
       <div class="lvdays" id="lvdays">Total days: –</div>
       <label>Purpose</label><input name="reason" maxlength="300" placeholder="Reason for the leave" required>
       <label>In absence, who will take care of the duty</label><input name="cover" maxlength="80" placeholder="Name of colleague" required>
       <label>Mobile number active during leave</label><input name="contact" type="tel" inputmode="numeric" maxlength="13" value="${esc(me.mobile || "")}" placeholder="10-digit mobile" required>
-      <p class="muted small" style="margin:6px 0 0">Apply before the leave day. Week off between leave days is counted as leave. Admin or your reporting senior approves it.</p>
+      <p class="muted small" style="margin:6px 0 0">Today, future, or back date up to 1 month. Week off between leave days is counted as leave. Admin or your reporting senior approves it (back-dated leave counts in attendance only after approval).</p>
       <div id="lvm"></div><button class="btn red" style="margin-top:12px">Submit leave application</button></form>
     <div class="row" style="justify-content:space-between;align-items:center;margin-top:18px"><h3 style="margin:0">My leave applications</h3><a href="#/leaves" class="small">Withdraw / all ›</a></div>
     ${mine.map(l => `<div class="acc"><div style="flex:1"><b><span class="odk LV">${esc(l.type)}</span> ${fmtDay(l.from)}${l.to !== l.from ? " to " + fmtDay(l.to) : ""} · ${l.days} day(s)${l.half ? " · " + lvHalfName(l.half) : ""}</b>
@@ -144,7 +144,7 @@ function lvBind(me) {
   const calc = () => {
     const h = f.half.value, from = f.from.value, to = h ? from : f.to.value, out = $("#lvdays");
     $("#lvtow").hidden = !!h; f.to.required = !h; $("#lvfl").textContent = h ? "Date" : "From date";
-    f.from.min = h === "2" ? dayKey(Date.now()) : (d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date());
+    f.from.min = leaveMinDay();
     if (from && f.to.value && f.to.value < from) f.to.value = from;
     if (from) f.to.min = from;
     if (!from || !to) { out.innerHTML = "Total days: –"; return; }

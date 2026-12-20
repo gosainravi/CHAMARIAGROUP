@@ -30,17 +30,17 @@ Object.assign(API, {
     half = half === "1" || half === "2" ? half : "";
     if (half) to = from;
     if (!from || !to || to < from) throw new Error("Choose a valid from and to date.");
-    // leave is applied in the system before the leave day (no back-dated leave from the app) – 10 Dec 2026;
-    // second-half leave may also be applied on the same day, before the middle of the shift – 12 Dec 2026
-    const today = dayKey(Date.now());
-    if (half === "2" && from === today) { const sh = typeof shiftFor === "function" ? shiftFor(me, from) : null; if (!sh || sh === "OFF" || minOf(Date.now()) >= toMin(shiftMid(sh))) throw new Error(`Second-half leave for today must be applied before ${sh && sh !== "OFF" ? shiftMid(sh) : "the middle of the shift"}. Ask Admin.`); }
-    else if (from <= today) throw new Error("Leave must be applied before the leave day. For a past or today's date, ask Admin.");
+    // 20 Dec 2026: leave may be applied for today, a future date, or back-dated up to 1 month (was: only before the leave day).
+    // A leave applied on or after its first day (late) is not auto-approved – Admin / reporting senior approves it.
+    const today = dayKey(Date.now()), minDay = leaveMinDay();
+    if (from < minDay) throw new Error(`Back-dated leave can be applied only up to 1 month back (from ${fmtDay(minDay)}). For older dates ask Admin.`);
+    const late = from <= today;
     let days; if (half) { const s1 = halfLeaveDay(me, from); days = s1.days; } else { const sp = leaveSpan(me, from, to); from = sp.from; to = sp.to; days = sp.days; var spNote = sp.note; }
     const sp = { note: spNote || "" };
     const cyc = cycleOf(from), left = API.quota(me, type) - API.leaveUsed(me.id, type, cyc);
     if (days > left) throw new Error(`Only ${left} day(s) of this leave left.`);
     if (API.db.leaves.some(l => l.empId === me.id && lvActive(l) && !(to < l.from || from > l.to))) throw new Error("You already have leave on these dates.");
-    API.db.leaves.push({ id: uid(), empId: me.id, type, from, to, days, ...(half ? { half } : {}), reason: String(reason || "").slice(0, 300) + (sp.note || ""), cover, contact: mob, status: "Pending", ts: Date.now(), mgr: me.manager || "" });
+    API.db.leaves.push({ id: uid(), empId: me.id, type, from, to, days, ...(half ? { half } : {}), reason: String(reason || "").slice(0, 300) + (sp.note || ""), cover, contact: mob, ...(late ? { late: true } : {}), status: "Pending", ts: Date.now(), mgr: me.manager || "" });
     LocalServer.notify("LEAVE", me.id, `${me.name} applied for ${days} day(s) ${type} from ${from}${half ? " (" + lvHalfName(half) + ")" : ""}`); LocalServer.save();
   },
   setLeave(id, status) {
@@ -50,7 +50,8 @@ Object.assign(API, {
     l.status = status; l.by = me.id; l.at = Date.now(); LocalServer.audit(me.id, "leave-" + status, id); LocalServer.save();
   },
   holiday(day) { return API.db.holidays.find(h => h.date === day) || null; },
-  leaveOn(empId, day) { return API.db.leaves.find(l => l.empId === empId && lvActive(l) && day >= l.from && day <= l.to) || null; },
+  // a back-dated (late) leave counts in attendance only after it is approved (20 Dec 2026)
+  leaveOn(empId, day) { return API.db.leaves.find(l => l.empId === empId && lvActive(l) && !(l.late && l.status === "Pending") && day >= l.from && day <= l.to) || null; },
   dayStatus(emp, day) {
     const today = dayKey(Date.now());
     if (day > today) return null;
@@ -123,8 +124,8 @@ function viewLeaves() {
     <div class="card"><h2>Leave cycle ${cyc.label}</h2>${LEAVE_TYPES.map(([t, name]) => { const q = API.quota(me, t), left = q - API.leaveUsed(me.id, t, cyc); return `<div class="kv" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center"><div><b>${name}</b><span>${left} / ${q} days left</span></div><div class="lbar"><i style="width:${q ? left / q * 100 : 0}%"></i></div></div>`; }).join("")}</div>
     <div class="card"><h2>Apply for leave</h2><form id="lf"><div class="grid2">
       <div><label>Leave type</label><select name="type">${LEAVE_TYPES.map(([t, n]) => `<option value="${t}">${n}</option>`).join("")}</select></div><div><label>Day</label><select name="half" id="lfhalf"><option value="">Full day</option><option value="1">Half day – first half</option><option value="2">Half day – second half</option></select></div>
-      <div><label id="lffl">From</label><input type="date" name="from" id="lffrom" min="${(d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date())}" required></div><div id="lftow"><label>To</label><input type="date" name="to" id="lfto2" min="${(d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date())}" required></div></div>
-      <p class="muted small" style="margin:6px 0 0" id="lfnote">Apply before the leave day. Week off between leave days is counted as leave.</p>
+      <div><label id="lffl">From</label><input type="date" name="from" id="lffrom" min="${leaveMinDay()}" required></div><div id="lftow"><label>To</label><input type="date" name="to" id="lfto2" min="${leaveMinDay()}" required></div></div>
+      <p class="muted small" style="margin:6px 0 0" id="lfnote">Today, future, or back date up to 1 month. Back-dated leave needs approval. Week off between leave days is counted as leave.</p>
       <label>Purpose</label><input name="reason" maxlength="300" required>
       <label>In absence, who will take care of the duty</label><input name="cover" maxlength="80" placeholder="Name of colleague" required>
       <label>Mobile number active during leave</label><input name="contact" type="tel" inputmode="numeric" maxlength="13" value="${esc(me.mobile || "")}" required><div id="lm"></div><button class="btn red" style="margin-top:12px">Apply</button></form></div>
@@ -132,8 +133,8 @@ function viewLeaves() {
       <span class="pill ${lvStatus(l) === "Approved" ? "ok" : lvStatus(l) === "Pending" ? "warn" : "grey"}">${lvStatus(l)}</span>${wdWorkedDay(l) ? ` <span class="pill warn">Removal asked for ${wdWorkedDay(l)}</span>` : wdDaysOf(l) ? ` <span class="pill warn">Withdrawal asked: ${wdDaysOf(l).join(", ")}</span>` : l.wdReq ? ` <span class="pill warn">Withdrawal asked</span>` : lvActive(l) ? (leaveFutureDays(l).length ? ` <button class="btn ghost sm" data-c="${l.id}">Withdraw</button>` : "") + workedLeaveDays(l).map(d => ` <button class="btn ghost sm" data-wk="${l.id}" data-d="${d}">Worked on ${d} · remove leave</button>`).join("") : ""}${l.removed ? `<div class="muted small">Removed (worked): ${l.removed.join(", ")}</div>` : ""}</div>`).join("") || `<p class="muted">No leave applied.</p>`}</div></div>`;
   // half day: one date only, 0.5 day; second half can also be applied today before the middle of the shift
   $("#lfhalf").onchange = () => { const h = $("#lfhalf").value, f = $("#lffrom"), t = $("#lfto2"), tmr = (d => { d.setDate(d.getDate() + 1); return dayKey(d.getTime()); })(new Date());
-    $("#lftow").hidden = !!h; t.required = !h; $("#lffl").textContent = h ? "Date" : "From"; f.min = h === "2" ? dayKey(Date.now()) : tmr;
-    $("#lfnote").textContent = h ? `Half day = 0.5 day of leave. ${h === "1" ? "Come in by the middle of your shift." : "You may leave after the middle of your shift; for today apply before then."}` : "Apply before the leave day. Week off between leave days is counted as leave."; };
+    $("#lftow").hidden = !!h; t.required = !h; $("#lffl").textContent = h ? "Date" : "From"; f.min = leaveMinDay();
+    $("#lfnote").textContent = h ? `Half day = 0.5 day of leave. ${h === "1" ? "Come in by the middle of your shift." : "You may leave after the middle of your shift."}` : "Today, future, or back date up to 1 month. Back-dated leave needs approval. Week off between leave days is counted as leave."; };
   $("#lf").onsubmit = e => { e.preventDefault(); try { API.applyLeave(Object.fromEntries(new FormData(e.target))); viewLeaves(); } catch (err) { $("#lm").innerHTML = `<div class="err">${esc(err.message)}</div>`; } };
   app.querySelectorAll("[data-wk]").forEach(b => b.onclick = () => { if (!confirm(`You worked on ${b.dataset.d}. Ask Admin to remove the leave for that day?`)) return; try { API.requestWithdraw(b.dataset.wk, b.dataset.d); viewLeaves(); } catch (err) { alert(err.message); } });
   app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
@@ -185,8 +186,10 @@ function lvActive(l) { return l.status === "Approved" || l.status === "Pending";
 /* auto approval (10 Dec 2026, standard method): a leave still Pending one day before the leave day is approved
    by itself. The change is saved the next time Admin (any leave) or the reporting manager (team leave) opens the app;
    until then every screen already shows it as Approved. */
+// earliest date a leave can be applied for: 1 month back (20 Dec 2026)
+function leaveMinDay() { const d = new Date(); d.setHours(12, 0, 0, 0); d.setMonth(d.getMonth() - 1); return dayKey(d.getTime()); }
 function leaveAutoDue(l, today = dayKey(Date.now())) {
-  if (l?.status !== "Pending") return false;
+  if (l?.status !== "Pending" || l.late) return false;   // back-dated leave waits for Admin / reporting senior
   const d = new Date(l.from + "T12:00"); d.setDate(d.getDate() - 1); return today >= dayKey(d.getTime());
 }
 const lvStatus = l => leaveAutoDue(l) ? "Approved" : l.status;
