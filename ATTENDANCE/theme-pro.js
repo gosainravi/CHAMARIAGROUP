@@ -51,7 +51,7 @@ h1{font-weight:800;letter-spacing:-.02em}h2{font-weight:700;letter-spacing:-.01e
 const CX_TINT = ["#FDE8EA:#B30F1C", "#E8F1FF:#1D4ED8", "#E7F7EF:#0F7B45", "#FFF3DC:#9A5B00", "#F1EAFE:#6D28D9", "#E6F7F8:#0E7490", "#F3F4F6:#374151", "#FCE7F3:#BE185D"];
 const CX_DESC = {
   "Dashboard": "Today's on-time, late and not-in", "Access history": "Every check-in and check-out", "User management": "People, status and devices",
-  "Attendance management": "Daily, weekly and calendar views", "Leave management": "Requests, balances and policies", "Regularisation": "Correction requests to review", "OD / STL / FGTP approvals": "Approve out duty, short leave, forgot to punch",
+  "Attendance management": "Daily, weekly and calendar views", "Leave management": "Requests, balances and policies", "Regularisation": "Correction requests to review", "OD / STL / FGTP / Leave approvals": "Approve out duty, short leave, forgot to punch, leave",
   "Reports": "Excel and detailed reports", "Device management": "Biometric devices and phones", "Check in / Check out": "Mark attendance at your site",
   "My attendance": "Your month at a glance", "My leaves": "Balance and applied leaves", "My holidays": "This cycle's holiday list", "My profile": "Your details and photo"
 };
@@ -63,8 +63,8 @@ viewConsole = function () {
   const chip = r?.s.firstIn ? `● In since ${tm(r.s.firstIn)}${r.s.lastOut && r.s.lastOut > r.s.firstIn ? " · out " + tm(r.s.lastOut) : ""}` : `○ Not checked in today`;
   const pendL = API.db.leaves.filter(l => l.status === "Pending" && (MC_ROLE === "admin" || mcTeam(me).some(t => t.id === l.empId))).length;
   const pendR = (API.db.regs || []).filter(x => x.status === "Pending").length;
-  const pendO = (API.db.outduty || []).filter(x => x.status === "Pending").length;   // 19 Dec 2026: OD / STL / FGTP waiting for Admin
-  const cnt = l => l === "Leave management" && pendL ? pendL : l === "Regularisation" && pendR ? pendR : l === "OD / STL / FGTP approvals" && pendO ? pendO : 0;
+  const pendO = (API.db.outduty || []).filter(x => x.status === "Pending").length + (typeof odLeavePend === "function" && API.me() ? odLeavePend(API.me()).length : 0);   // OD / STL / FGTP (19 Dec) + leave (20 Dec 2026) waiting for Admin
+  const cnt = l => l === "Leave management" && pendL ? pendL : l === "Regularisation" && pendR ? pendR : l === "OD / STL / FGTP / Leave approvals" && pendO ? pendO : 0;
   app.innerHTML = `<div class="narrow"><div class="cx-hero"><div style="display:flex;gap:14px;align-items:center"><div class="av">${mcAvatar(me)}</div>
       <div><small>${greet},</small><div style="font-size:1.35rem;font-weight:800;line-height:1.2">${esc(me.name)}</div><small>${esc(API.db.settings.company || "Chamaria Group")} · ${mcRoleLabel(me)}</small></div></div>
       <span class="cx-chip">${chip}</span></div>

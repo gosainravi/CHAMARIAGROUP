@@ -20,12 +20,12 @@ const mcAvatar = e => { const ph = API.db.events.filter(x => x.empId === e.id &&
 const mcHead = (crumb, title) => `<div class="mc-crumb">${crumb} ›</div><h1 style="margin:0 0 12px">${title}</h1>`;
 let MC_ROLE = null;
 // 19 Dec 2026: pending OD / STL / FGTP count on the Admin console, so approvals are not missed on the phone
-const mcBadge = h => { if (h !== "#/admin/outduty") return ""; const n = (API.db.outduty || []).filter(o => o.status === "Pending").length;
+const mcBadge = h => { if (h !== "#/admin/outduty") return ""; const n = (API.db.outduty || []).filter(o => o.status === "Pending").length + (typeof odLeavePend === "function" && API.me() ? odLeavePend(API.me()).length : 0);   // 20 Dec 2026: + leave waiting for approval
   return n ? `<span style="margin-left:auto;background:#E2382B;color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800">${n} pending</span>` : ""; };
 
 const MC_MENU = {
   admin: [["▦", "Dashboard", "#/admin/dash"], ["⟲", "Access history", "#/admin/logs"], ["👥", "User management", "#/admin/employees"], ["🗓", "Attendance management", "#/admin/today"],
-    ["✉", "Leave management", "#/admin/leaves"], ["✎", "Regularisation", "#/admin/regs"], ["🚗", "OD / STL / FGTP approvals", "#/admin/outduty"], ["📊", "Reports", "#/admin/reports"], ["📱", "Device management", "#/admin/biometric"]],
+    ["✉", "Leave management", "#/admin/leaves"], ["✎", "Regularisation", "#/admin/regs"], ["🚗", "OD / STL / FGTP / Leave approvals", "#/admin/outduty"], ["📊", "Reports", "#/admin/reports"], ["📱", "Device management", "#/admin/biometric"]],
   manager: [["▦", "Dashboard", "#/mc/dash"], ["⟲", "Access history", "#/mc/hist"], ["👥", "User management", "#/mc/users"], ["🗓", "Attendance management", "#/mc/att"], ["✉", "Leave management", "#/mc/leaves"]],
   user: [["📍", "Check in / Check out", "#/"], ["⟲", "Access history", "#/hist"], ["🗓", "My attendance", "#/att"], ["✉", "My leaves", "#/leaves"], ["🚗", "OD / STL / FGTP", "#/outduty"], ["🎉", "My holidays", "#/holidays"], ["👤", "My profile", "#/profile"]]
 };
