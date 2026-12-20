@@ -188,9 +188,11 @@ const ioTm = (empId, day, ts) => ts ? tm(ts) : leaveIO(empId, day) || tm(ts);
 function lvSplit(emp, code, cyc = cycleOf(dayKey(Date.now()))) {
   const lt = (API.db.leaveTypes || []).find(x => x.code === code), must = +lt?.mustTake || 0, used = API.leaveUsed(emp.id, code, cyc);
   const left = API.quota(emp, code) - used, mustLeft = Math.max(0, Math.min(left, must - used));
-  return { must, mustLeft, left, encash: Math.max(0, left - mustLeft), show: must > 0 && must < (+lt?.quota || 0) };
+  const q = API.quota(emp, code), mustTaken = Math.min(used, must);
+  return { must, mustLeft, mustTaken, left, encash: Math.max(0, left - mustLeft), encTotal: Math.max(0, q - must), encTaken: Math.max(0, used - must), show: must > 0 && must < (+lt?.quota || 0) };
 }
-const lvSplitTxt = (emp, code) => { const s = lvSplit(emp, code); return s.show ? `Compulsory to take: ${s.mustLeft} · Encashable: ${s.encash}` : ""; };
+// shown as two parts of the same leave, e.g. Earned leave 21 = 14 earned leave (encashable) + 7 earned leave (compulsory to be taken)
+const lvSplitTxt = (emp, code) => { const s = lvSplit(emp, code); return s.show ? `${s.encTotal} encashable (${s.encash} left) + ${s.must} compulsory to be taken (${s.mustLeft} left)` : ""; };
 function lvActive(l) { return l.status === "Approved" || l.status === "Pending"; }
 /* auto approval (10 Dec 2026, standard method): a leave still Pending one day before the leave day is approved
    by itself. The change is saved the next time Admin (any leave) or the reporting manager (team leave) opens the app;
