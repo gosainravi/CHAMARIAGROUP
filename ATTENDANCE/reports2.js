@@ -104,12 +104,14 @@ function adminLeaveForm(done) {
     } catch (e) { err(e.message); }
   };
 }
+const LEAVE_MAIL_ON = false;   // set true to offer the leave e-mail again
 // employee applies for leave → offer the ready e-mail to the reporting manager
 (function () {
   const _apply = API.applyLeave;
   API.applyLeave = function (x) {
     const r = _apply.apply(this, arguments), me = API.me(), l = [...API.db.leaves].reverse().find(y => y.empId === me.id);
-    setTimeout(() => { if (l && confirm("Leave applied. Send the leave application e-mail to your reporting manager now?")) openLeaveMail(l, me); }, 200);
+    // 20 Dec 2026: e-mail popup after applying leave switched off (user's choice) – to be added to the leave application later
+    if (LEAVE_MAIL_ON) setTimeout(() => { if (l && confirm("Leave applied. Send the leave application e-mail to your reporting manager now?")) openLeaveMail(l, me); }, 200);
     return r;
   };
 })();
