@@ -93,11 +93,29 @@ function lrForm(r, isNew) {
 }
 
 /* company-wise groups are automatic: every company named on a user gets a group with all its users */
-window.companyOf = e => (e?.company || "").trim() || (e?.office === "EVP" ? "EVOLVEPACK PVT LTD - PLANT" : "CHAMARIAGROUP - HO");
+// Chamaria Group's own companies apply only to its data root ("main"); another customer's users default to its own name (20 Dec 2026)
+window.companyOf = e => (e?.company || "").trim() || (!isMainCo() ? coName() : e?.office === "EVP" ? "EVOLVEPACK PVT LTD - PLANT" : "CHAMARIAGROUP - HO");
 const COMPANIES = ["CHAMARIAGROUP - HO", "EVOLVEPACK PVT LTD-HO", "EVOLVEPACK PVT LTD - PLANT"];
-window.companyList = () => [...new Set([...COMPANIES, ...API.db.employees.map(e => e.company).filter(Boolean)])];
+window.companyList = () => [...new Set([...(isMainCo() ? COMPANIES : [coName()]), ...API.db.employees.map(e => e.company).filter(Boolean).filter(c => isMainCo() || !COMPANIES.includes(c))])];
 const coGroupId = c => "UG-" + c.replace(/\W/g, "").toUpperCase();
-window.syncCompanyGroups = (db = API.db) => {
+/* 20 Dec 2026, once per customer: the first Admin sign-in of a new customer gave its users Chamaria Group's company names
+   ("CHAMARIAGROUP - HO" …), Chamaria's groups and a late rule on those groups. Move them to the customer's own name and group,
+   and point the late rules at that group, so the rule keeps working. Never runs on Chamaria Group ("main"). */
+const COFIX = "coOwnName1";
+window.fixCustomerCompany = (db = API.db) => {
+  if (isMainCo() || db.settings?.[COFIX]) return false;
+  const name = coOwnSet() || (API.db?.company?.name || "").trim(); if (!name) return false;   // name not loaded yet: try next time
+  const bad = new Set(["", "Chamaria Group", "Evolvepack", ...COMPANIES, String(API.company?.() || "").toUpperCase()]), oldIds = new Set([...COMPANIES, "Chamaria Group", "Evolvepack", String(API.company?.() || "").toUpperCase()].map(coGroupId)); oldIds.delete(coGroupId(name));
+  db.employees.forEach(e => { if (bad.has((e.company || "").trim())) e.company = name; });
+  db.userGroups = (db.userGroups || []).filter(g => !(g.auto && oldIds.has(g.id)));
+  syncCompanyGroups(db, true);
+  const newId = coGroupId(name);
+  (db.lateRules || []).forEach(r => { const g = r.groups || []; if (g.some(x => oldIds.has(x))) r.groups = [...new Set([...g.filter(x => !oldIds.has(x)), newId])]; });
+  (db.settings ||= {})[COFIX] = true;
+  return true;
+};
+window.syncCompanyGroups = (db = API.db, inFix) => {
+  const fixed = !inFix && fixCustomerCompany(db);
   const groups = (db.userGroups ||= []), cos = {};
   db.employees.filter(e => e.status === "Active").forEach(e => { const c = companyOf(e); (cos[c] ||= []).push(e.id); });
   let ch = false;
@@ -110,16 +128,17 @@ window.syncCompanyGroups = (db = API.db) => {
   }
   const before = groups.length;
   db.userGroups = groups.filter(g => !g.auto || cos[g.company]);
-  return ch || db.userGroups.length !== before;
+  return fixed || ch || db.userGroups.length !== before;
 };
 /* one-time setup (Dec 2026): company on every user, company groups, and the standard late rule on all of them */
 window.seedLateRules = db => {
   if (db.settings.lateSeed2) return;
   const OLD = ["", "Chamaria Group", "Evolvepack"];
-  db.employees.forEach(e => { if (OLD.includes((e.company || "").trim())) e.company = e.office === "EVP" ? "EVOLVEPACK PVT LTD - PLANT" : "CHAMARIAGROUP - HO"; });
+  const main = isMainCo();
+  if (main) db.employees.forEach(e => { if (OLD.includes((e.company || "").trim())) e.company = e.office === "EVP" ? "EVOLVEPACK PVT LTD - PLANT" : "CHAMARIAGROUP - HO"; });
   db.userGroups = (db.userGroups || []).filter(g => !["UG-CHAMARIAGROUP", "UG-EVOLVEPACK"].includes(g.id));
   syncCompanyGroups(db);
-  const rules = (db.lateRules ||= []), ids = COMPANIES.map(coGroupId);
+  const rules = (db.lateRules ||= []), ids = main ? COMPANIES.map(coGroupId) : (db.userGroups || []).filter(g => g.auto).map(g => g.id);
   const std = rules.find(r => r.id === "LR-STD");
   if (std) std.groups = [...new Set([...(std.groups || []).filter(g => !["UG-CHAMARIAGROUP", "UG-EVOLVEPACK"].includes(g)), ...ids])];
   else rules.push({ id: "LR-STD", ...LATE_RULE_DEFAULT, name: "Standard late coming rule", groups: ids, users: [] });
