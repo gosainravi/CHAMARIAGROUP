@@ -192,6 +192,27 @@ function viewOutDuty() {
 
 /* ---------- admin: out duty report + authorise ---------- */
 let OD_F = null;
+/* admin portal: leave applications waiting for approval, on the OD / STL / FGTP report page (20 Dec 2026) */
+function odLeaveCard(me) {
+  const LV = odLeavePend(me), nm = id => API.db.employees.find(e => e.id === id)?.name || id;
+  const left = l => { const e = API.db.employees.find(x => x.id === l.empId); return e ? API.quota(e, l.type) - API.leaveUsed(e.id, l.type, cycleOf(l.from)) : "—"; };
+  return `<div class="card" id="lvcard"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Leave applications – pending approval${LV.length ? ` (${LV.length})` : ""}</h2><a href="#/admin/leaves" class="small">All leave requests ›</a></div>
+    ${LV.length ? `${LV.length > 1 ? `<button class="btn sm" id="lcall" style="margin:10px 0">✓ Approve all leave (${LV.length})</button>` : ""}
+    <div class="scroll" style="margin-top:8px"><table class="tbl"><thead><tr><th>User</th><th>Leave type</th><th>From</th><th>To</th><th>Days</th><th>Purpose</th><th>Duty / mobile during leave</th><th>In hand (incl. this)</th><th></th></tr></thead><tbody>
+    ${LV.map(l => `<tr><td><b>${esc(nm(l.empId))}</b><div class="muted small">${esc(l.empId)}</div></td><td>${esc(lvName(l.type))}${l.half ? `<div class="muted small">${lvHalfName(l.half)}</div>` : ""}</td><td>${fmtDay(l.from)}</td><td>${fmtDay(l.to)}</td><td><b>${l.days}</b></td>
+      <td>${esc(l.reason || "")}</td><td class="small">${esc(lvExtra(l)) || "—"}</td><td>${left(l)}</td>
+      <td style="white-space:nowrap"><button class="btn sm" data-lca="${l.id}">✓ Approve</button> <button class="btn ghost sm" data-lcr="${l.id}">✕ Reject</button></td></tr>`).join("")}</tbody></table></div>`
+    : `<p class="muted small" style="margin:6px 0 0">No leave waiting for approval.</p>`}</div>`;
+}
+function odLeaveBind(root, redraw) {
+  const nm = id => API.db.employees.find(e => e.id === id)?.name || id;
+  root.querySelectorAll("[data-lca]").forEach(b => b.onclick = () => { const l = API.db.leaves.find(x => x.id === b.dataset.lca); if (!l) return;
+    if (!confirm(`Approve ${l.days} day(s) ${lvName(l.type)} of ${nm(l.empId)} (${fmtDay(l.from)}${l.to !== l.from ? " to " + fmtDay(l.to) : ""})? Attendance will show "Leave applied" on these days.`)) return;
+    try { API.setLeave(l.id, "Approved"); } catch (e) { return alert(e.message); } redraw(); });
+  root.querySelectorAll("[data-lcr]").forEach(b => b.onclick = () => { if (!confirm("Reject this leave?")) return; try { API.setLeave(b.dataset.lcr, "Rejected"); } catch (e) { return alert(e.message); } redraw(); });
+  const all = root.querySelector("#lcall"); if (all) all.onclick = () => { const LV = odLeavePend(API.me()); if (!confirm(`Approve all ${LV.length} leave application(s)?`)) return;
+    let n = 0; const bad = []; for (const l of LV) { try { API.setLeave(l.id, "Approved"); n++; } catch (e) { bad.push(e.message); } } if (bad.length) alert(`${n} approved, ${bad.length} not: ${bad[0]}`); redraw(); };
+}
 function adOutDuty(p) {
   const t = dayKey(Date.now());
   // 19 Dec 2026: on a phone it opens on Pending; the dates reach back to the oldest pending request so none is missed
@@ -202,7 +223,7 @@ function adOutDuty(p) {
     .sort((a, b) => b.day.localeCompare(a.day) || a.fromT.localeCompare(b.fromT));
   const PEND = L.filter(o => o.status === "Pending");
   const hrs = o => { const m = toMin(o.toT) - toMin(o.fromT); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; };
-  p.innerHTML = `<div class="card"><h2 style="margin-top:0">OD / Short leave / Forgot to punch report</h2>
+  p.innerHTML = `${odLeaveCard(API.me())}<div class="card"><h2 style="margin-top:0">OD / Short leave / Forgot to punch report</h2>
     <div class="filters"><div><label>From</label><input type="date" id="odfr" value="${OD_F.from}"></div><div><label>To</label><input type="date" id="odto" value="${OD_F.to}"></div>
       <div><label>User</label><select id="odem"><option value="">All users</option>${emps.map(e => `<option value="${esc(e.id)}" ${e.id === OD_F.emp ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select></div>
       <div><label>Type</label><select id="odk"><option value="">All types</option><option value="OD" ${OD_F.k === "OD" ? "selected" : ""}>Out duty (OD)</option><option value="STL" ${OD_F.k === "STL" ? "selected" : ""}>Short leave (STL)</option><option value="FGTP" ${OD_F.k === "FGTP" ? "selected" : ""}>Forgot to punch (FGTP)</option></select></div>
@@ -249,12 +270,13 @@ function adOutDuty(p) {
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
     a.download = `od-stl-fgtp-${OD_F.from}-to-${OD_F.to}.csv`; a.click();
   };
+  odLeaveBind(p, () => adOutDuty(p));
 }
 
 /* ---------- wiring ---------- */
 if (!EMP_TABS.some(t => t[0] === "outduty")) EMP_TABS.splice(EMP_TABS.findIndex(t => t[0] === "leaves") + 1, 0, ["outduty", "OD / STL / FGTP"]);
 { const att = NAV.find(n => Array.isArray(n[2]) && n[2].some(x => x[0] === "reports")); if (att && !att[2].some(x => x[0] === "outduty")) att[2].splice(att[2].findIndex(x => x[0] === "reports") + 1, 0, ["outduty", "OD / STL / FGTP"]); }
-Object.assign(TITLES, { outduty: "OD / STL / FGTP report" });
+Object.assign(TITLES, { outduty: "OD / STL / FGTP / Leave approvals" });
 Object.assign(ADMIN_PAGES, { outduty: adOutDuty });
 document.head.insertAdjacentHTML("beforeend", `<style>
 #odf input,#odf select{font-size:16px;min-height:44px}
