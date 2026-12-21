@@ -474,13 +474,16 @@ function officeForm(o) {
     <div class="fc-p"><label>Extra area around boundary (m)</label><input name="rectPad" type="number" min="0" max="200" value="${o.rectPad || 0}"></div>
     <div><label>Status</label><select name="active"><option value="1" ${o.active ? "selected" : ""}>Active</option><option value="" ${o.active ? "" : "selected"}>Inactive</option></select></div>
     <div><label>Work starts</label><input name="start" type="time" value="${o.start}"></div><div><label>Work ends</label><input name="end" type="time" value="${o.end}"></div></div>
+    <div class="shpbar" style="margin:12px 0 0"><b class="small">Geo-fence shape:</b> <button type="button" class="btn ghost sm" data-shp="circle">⭕ Circle</button> <button type="button" class="btn ghost sm" data-shp="quad">✏️ Draw shape (4 corners)</button> <button type="button" class="btn ghost sm" data-shp="rect">▭ Rectangle by size</button></div>
     <p class="muted small fc-np" style="margin:10px 0 0">Click the map or drag the pin to set the office centre. <button type="button" class="btn ghost sm" id="here">Use my current location</button></p>
     <p class="small fc-q" style="margin:10px 0 0"><button type="button" class="btn ghost sm" id="drawb">✏️ Draw again</button> <span class="muted" id="drawh"></span></p>
     <div id="map"></div><div id="om"></div>
     <div class="row" style="margin-top:14px"><button class="btn red">Save</button><button type="button" class="btn ghost" data-close>Cancel</button></div></form>`);
   const f = $("#of", m);
   let Q = qPts(o);   // 4 corners [lat,lng]
-  const show = () => { const s = f.shape.value; const vis = (c, on) => m.querySelectorAll(c).forEach(x => x.style.display = on ? "" : "none");
+  // 21 Dec 2026: the shape was only inside the "Geo-fence type" list, so Admins did not find it; same choice as buttons above the map
+  m.querySelectorAll("[data-shp]").forEach(b => b.onclick = () => { f.shape.value = b.dataset.shp; f.shape.dispatchEvent(new Event("change")); });
+  const show = () => { const s = f.shape.value; m.querySelectorAll("[data-shp]").forEach(b => { const on = b.dataset.shp === s; b.classList.toggle("red", on); b.classList.toggle("ghost", !on); }); const vis = (c, on) => m.querySelectorAll(c).forEach(x => x.style.display = on ? "" : "none");
     vis(".fc-c", s === "circle"); vis(".fc-r", s === "rect"); vis(".fc-p", s !== "circle"); vis(".fc-q", s === "quad"); vis(".fc-np", s !== "quad"); };
   let draw = show; f.shape.onchange = () => draw(); show();
   if (!window.L) { $("#map", m).innerHTML = '<p class="muted" style="padding:12px">Map could not load (offline). Enter latitude/longitude directly.</p>'; }
