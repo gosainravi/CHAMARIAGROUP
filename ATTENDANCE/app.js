@@ -511,6 +511,13 @@ function officeForm(o) {
     L.control.layers({ "Map": street, "Satellite": hybrid }, null, { collapsed: innerWidth < 700 }).addTo(map);
     map.on("baselayerchange", e => localStorage.setItem("cg-mapview", e.layer === hybrid ? "sat" : "map"));
     const pin = L.marker([o.lat, o.lng], { draggable: true }).addTo(map), circ = L.circle([o.lat, o.lng], { radius: o.radius, color: "#E01828" }).addTo(map);
+    // 21 Dec 2026: the site's latitude / longitude stays visible on the map for every shape (box at the bottom + label on the pin)
+    const llBox = L.control({ position: "bottomleft" });
+    llBox.onAdd = () => { const d = L.DomUtil.create("div"); d.style.cssText = "background:#fff;padding:6px 10px;border-radius:8px;box-shadow:0 1px 4px #0005;font:600 13px system-ui;color:#111;user-select:all"; L.DomEvent.disableClickPropagation(d); return d; };
+    llBox.addTo(map);
+    const llTxt = () => `${(+f.lat.value).toFixed(7).replace(/0+$/, "").replace(/\.$/, "")}, ${(+f.lng.value).toFixed(7).replace(/0+$/, "").replace(/\.$/, "")}`;
+    pin.bindTooltip("", { permanent: true, direction: "top", offset: [0, -38], className: "llpin" });
+    const showLL = () => { const t = llTxt(), s = f.shape.value; llBox.getContainer().innerHTML = `📍 ${s === "quad" ? "Boundary centre" : "Site centre"}: ${t}`; pin.setTooltipContent(t); };
     const set = (lat, lng) => { f.lat.value = +lat.toFixed(7); f.lng.value = +lng.toFixed(7); pin.setLatLng([lat, lng]); circ.setLatLng([lat, lng]); draw(); };
     // 4-corner boundary: click 4 points; each corner can be dragged with the mouse afterwards
     const qOuter = L.polygon([[o.lat, o.lng]], { color: "#E01828", dashArray: "6 4", weight: 1 }), qCore = L.polygon([[o.lat, o.lng]], { color: "#E01828", weight: 2 }), qDots = L.layerGroup();
@@ -531,7 +538,7 @@ function officeForm(o) {
       }
       paintQuad();
     };
-    const centre = () => { if (Q.length === 4) { const c = quadCentre(Q); f.lat.value = c[0].toFixed(6); f.lng.value = c[1].toFixed(6); } };
+    const centre = () => { if (Q.length === 4) { const c = quadCentre(Q); f.lat.value = +c[0].toFixed(7); f.lng.value = +c[1].toFixed(7); } if (typeof showLL === "function") showLL(); };
     const paintQuad = () => {
       if (Q.length < 4) { qCore.setLatLngs(Q.length ? Q : [[o.lat, o.lng]]); map.removeLayer(qOuter); hint.textContent = `Click corner ${Q.length + 1} of 4 on the map.`; return; }
       const ok = quadConvex(Q);
@@ -551,9 +558,10 @@ function officeForm(o) {
       show(); const s = f.shape.value;
       [circ, rect, core, qOuter, qCore, qDots, pin].forEach(l => map.removeLayer(l));
       if (s === "rect") { pin.addTo(map); rect.setLatLngs(rectCorners(vals())).addTo(map); core.setLatLngs(rectCorners({ ...vals(), rectPad: 0 })).addTo(map); }
-      else if (s === "quad") { qCore.addTo(map); qDots.addTo(map); map.getContainer().style.cursor = "crosshair"; drawQuad(); return; }
+      else if (s === "quad") { qCore.addTo(map); qDots.addTo(map); map.getContainer().style.cursor = "crosshair"; drawQuad(); showLL(); return; }
       else { pin.addTo(map); circ.addTo(map).setRadius(+f.radius.value || 10); }
       map.getContainer().style.cursor = "";
+      showLL();
     };
     f.radius.oninput = draw; ["shape", "rectW", "rectL", "rectAngle", "rectPad"].forEach(n => f[n].oninput = f[n].onchange = draw); draw();
     [f.lat, f.lng].forEach(i => i.onchange = () => { const ll = parseLatLng(i.value); if (ll) { f.lat.value = ll[0]; f.lng.value = ll[1]; } const a = +f.lat.value, b = +f.lng.value; if (isFinite(a) && isFinite(b)) { set(a, b); map.panTo([a, b]); } });
