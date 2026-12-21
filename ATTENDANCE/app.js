@@ -462,9 +462,23 @@ function adOffices(p) {
   $("#add").onclick = () => officeForm({ name: "", address: "", lat: 28.6139, lng: 77.2090, radius: 50, start: "10:00", end: "19:00", active: true });
   p.onclick = e => { const b = e.target.closest("[data-i]"); if (b) officeForm({ ...O[b.dataset.i] }); };
 }
+/* "28.613939, 77.209021", "28.613939 77.209021", 28°36'50.2"N 77°12'32.5"E, or a Google Maps link (@lat,lng / q=lat,lng / !3dlat!4dlng) → [lat, lng] with full digits */
+function parseLatLng(t) {
+  t = String(t || "").trim(); if (!t) return null;
+  try { t = decodeURIComponent(t); } catch (e) {}
+  const ok = (a, b) => isFinite(a) && isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 && !(a === 0 && b === 0) ? [+(+a).toFixed(7), +(+b).toFixed(7)] : null;
+  let x = t.match(/!3d(-?\d+\.?\d*)!4d(-?\d+\.?\d*)/) || t.match(/[@?&](?:q=|ll=|query=|destination=)?(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+  if (x) return ok(+x[1], +x[2]);
+  const dms = [...t.matchAll(/(\d+(?:\.\d+)?)\s*°\s*(?:(\d+(?:\.\d+)?)\s*['′]\s*)?(?:(\d+(?:\.\d+)?)\s*["″]\s*)?([NSEW])?/gi)];
+  if (dms.length >= 2) { const v = dms.slice(0, 2).map(d => { let n = +d[1] + (+d[2] || 0) / 60 + (+d[3] || 0) / 3600; if (/[SW]/i.test(d[4] || "")) n = -n; return n; });
+    if (/[EW]/i.test(dms[0][4] || "") && /[NS]/i.test(dms[1][4] || "")) v.reverse(); return ok(v[0], v[1]); }
+  x = t.match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/);
+  return x ? ok(+x[1], +x[2]) : null;
+}
 function officeForm(o) {
   const m = modal(`<h2>${o.id ? "Edit" : "Add"} office</h2><form id="of"><div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
     <div><label>Office name</label><input name="name" value="${esc(o.name)}" required></div><div><label>Address</label><input name="address" value="${esc(o.address)}"></div>
+    <div style="grid-column:1/-1"><label>Full location – paste latitude, longitude together</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="llp" placeholder="e.g. 28.613939, 77.209021  or a Google Maps link" style="flex:1"><button type="button" class="btn ghost sm" id="llgo">Go</button></div><div class="muted small" id="llh">Google Maps: right-click the place → click the numbers to copy → paste here.</div></div>
     <div><label>Latitude</label><input name="lat" value="${o.lat}" inputmode="decimal"></div><div><label>Longitude</label><input name="lng" value="${o.lng}" inputmode="decimal"></div>
     <div><label>Geo-fence type</label><select name="shape"><option value="circle" ${!o.shape || o.shape === "circle" ? "selected" : ""}>Radius (circle)</option><option value="quad" ${o.shape === "quad" ? "selected" : ""}>Boundary – draw 4 corners</option><option value="rect" ${o.shape === "rect" ? "selected" : ""}>Rectangle by size (width × length)</option></select></div>
     <div class="fc-c"><label>Geo-fence radius (m)</label><input name="radius" type="number" min="10" max="2000" value="${o.radius}"></div>
@@ -497,7 +511,7 @@ function officeForm(o) {
     L.control.layers({ "Map": street, "Satellite": hybrid }, null, { collapsed: innerWidth < 700 }).addTo(map);
     map.on("baselayerchange", e => localStorage.setItem("cg-mapview", e.layer === hybrid ? "sat" : "map"));
     const pin = L.marker([o.lat, o.lng], { draggable: true }).addTo(map), circ = L.circle([o.lat, o.lng], { radius: o.radius, color: "#E01828" }).addTo(map);
-    const set = (lat, lng) => { f.lat.value = lat.toFixed(6); f.lng.value = lng.toFixed(6); pin.setLatLng([lat, lng]); circ.setLatLng([lat, lng]); draw(); };
+    const set = (lat, lng) => { f.lat.value = +lat.toFixed(7); f.lng.value = +lng.toFixed(7); pin.setLatLng([lat, lng]); circ.setLatLng([lat, lng]); draw(); };
     // 4-corner boundary: click 4 points; each corner can be dragged with the mouse afterwards
     const qOuter = L.polygon([[o.lat, o.lng]], { color: "#E01828", dashArray: "6 4", weight: 1 }), qCore = L.polygon([[o.lat, o.lng]], { color: "#E01828", weight: 2 }), qDots = L.layerGroup();
     const hint = $("#drawh", m);
@@ -542,7 +556,12 @@ function officeForm(o) {
       map.getContainer().style.cursor = "";
     };
     f.radius.oninput = draw; ["shape", "rectW", "rectL", "rectAngle", "rectPad"].forEach(n => f[n].oninput = f[n].onchange = draw); draw();
-    [f.lat, f.lng].forEach(i => i.onchange = () => { const a = +f.lat.value, b = +f.lng.value; if (isFinite(a) && isFinite(b)) { set(a, b); map.panTo([a, b]); } });
+    [f.lat, f.lng].forEach(i => i.onchange = () => { const ll = parseLatLng(i.value); if (ll) { f.lat.value = ll[0]; f.lng.value = ll[1]; } const a = +f.lat.value, b = +f.lng.value; if (isFinite(a) && isFinite(b)) { set(a, b); map.panTo([a, b]); } });
+    // 21 Dec 2026: paste the full location ("28.613939, 77.209021", 28°36'50"N 77°12'32"E or a Google Maps link) in one go
+    const llGo = () => { const ll = parseLatLng($("#llp", m).value), h = $("#llh", m);
+      if (!ll) { h.innerHTML = '<span style="color:#E01828">Could not read a location. Paste like 28.613939, 77.209021</span>'; return; }
+      set(ll[0], ll[1]); f.lat.value = ll[0]; f.lng.value = ll[1]; map.setView([ll[0], ll[1]], 19); h.textContent = `Set: ${ll[0]}, ${ll[1]}` + (f.shape.value === "quad" ? " – now click the 4 corners around it." : ""); };
+    $("#llgo", m).onclick = llGo; $("#llp", m).onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); llGo(); } }; $("#llp", m).onpaste = () => setTimeout(llGo, 0);
     $("#here", m).onclick = () => navigator.geolocation.getCurrentPosition(p => { set(p.coords.latitude, p.coords.longitude); map.setView([p.coords.latitude, p.coords.longitude], 19); }, e => alert(e.message), { enableHighAccuracy: true });
     if (Q.length === 4) map.fitBounds(L.latLngBounds(Q).pad(0.4));
     setTimeout(() => map.invalidateSize(), 50);
