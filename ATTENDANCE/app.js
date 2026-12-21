@@ -493,7 +493,8 @@ function officeForm(o) {
     <p class="small fc-q" style="margin:10px 0 0"><button type="button" class="btn ghost sm" id="drawb">✏️ Draw again</button> <span class="muted" id="drawh"></span></p>
     <div id="map"></div><div id="om"></div>
     <div class="row" style="margin-top:14px"><button class="btn red">Save</button><button type="button" class="btn ghost" data-close>Cancel</button></div></form>`);
-  const f = $("#of", m);
+  const f = $("#of", m); window.__ofRef = null;
+  if (isFinite(o.refLat) && isFinite(o.refLng)) $("#llp", m).value = `${o.refLat}, ${o.refLng}`;
   let Q = qPts(o);   // 4 corners [lat,lng]
   // 21 Dec 2026: the shape was only inside the "Geo-fence type" list, so Admins did not find it; same choice as buttons above the map
   m.querySelectorAll("[data-shp]").forEach(b => b.onclick = () => { f.shape.value = b.dataset.shp; f.shape.dispatchEvent(new Event("change")); });
@@ -517,7 +518,14 @@ function officeForm(o) {
     llBox.addTo(map);
     const llTxt = () => `${(+f.lat.value).toFixed(7).replace(/0+$/, "").replace(/\.$/, "")}, ${(+f.lng.value).toFixed(7).replace(/0+$/, "").replace(/\.$/, "")}`;
     pin.bindTooltip("", { permanent: true, direction: "top", offset: [0, -38], className: "llpin" });
-    const showLL = () => { const t = llTxt(), s = f.shape.value; llBox.getContainer().innerHTML = `📍 ${s === "quad" ? "Boundary centre" : "Site centre"}: ${t}`; pin.setTooltipContent(t); };
+    // 21 Dec 2026: the location the Admin pasted / typed stays on the map as its own point (orange), whatever shape is drawn around it; saved as refLat / refLng
+    let REF = isFinite(o.refLat) && isFinite(o.refLng) ? [+o.refLat, +o.refLng] : null;
+    const refMk = L.marker([o.lat, o.lng], { interactive: false, keyboard: false, zIndexOffset: 1000, icon: L.divIcon({ className: "", html: `<div style="width:18px;height:18px;border-radius:50%;background:#f97316;border:3px solid #fff;box-shadow:0 0 0 2px #f97316,0 1px 4px #0008"></div>`, iconSize: [18, 18], iconAnchor: [9, 9] }) })
+      .bindTooltip("", { permanent: true, direction: "bottom", offset: [0, 10] });
+    const f7 = v => (+v).toFixed(7).replace(/0+$/, "").replace(/\.$/, "");
+    const setRef = (lat, lng) => { REF = [+(+lat).toFixed(7), +(+lng).toFixed(7)]; refMk.setLatLng(REF).addTo(map); refMk.setTooltipContent(`📌 Location point: ${f7(REF[0])}, ${f7(REF[1])}`); showLL(); };
+    const showLL = () => { const t = llTxt(), s = f.shape.value;
+      llBox.getContainer().innerHTML = (REF ? `<div style="color:#c2410c">📌 Location point: ${f7(REF[0])}, ${f7(REF[1])}</div>` : "") + `<div>📍 ${s === "quad" ? "Boundary centre" : "Site centre"}: ${t}</div>`; pin.setTooltipContent(t); };
     const set = (lat, lng) => { f.lat.value = +lat.toFixed(7); f.lng.value = +lng.toFixed(7); pin.setLatLng([lat, lng]); circ.setLatLng([lat, lng]); draw(); };
     // 4-corner boundary: click 4 points; each corner can be dragged with the mouse afterwards
     const qOuter = L.polygon([[o.lat, o.lng]], { color: "#E01828", dashArray: "6 4", weight: 1 }), qCore = L.polygon([[o.lat, o.lng]], { color: "#E01828", weight: 2 }), qDots = L.layerGroup();
@@ -564,14 +572,16 @@ function officeForm(o) {
       showLL();
     };
     f.radius.oninput = draw; ["shape", "rectW", "rectL", "rectAngle", "rectPad"].forEach(n => f[n].oninput = f[n].onchange = draw); draw();
-    [f.lat, f.lng].forEach(i => i.onchange = () => { const ll = parseLatLng(i.value); if (ll) { f.lat.value = ll[0]; f.lng.value = ll[1]; } const a = +f.lat.value, b = +f.lng.value; if (isFinite(a) && isFinite(b)) { set(a, b); map.panTo([a, b]); } });
+    [f.lat, f.lng].forEach(i => i.onchange = () => { const ll = parseLatLng(i.value); if (ll) { f.lat.value = ll[0]; f.lng.value = ll[1]; } const a = +f.lat.value, b = +f.lng.value; if (isFinite(a) && isFinite(b)) { set(a, b); setRef(a, b); map.panTo([a, b]); } });
     // 21 Dec 2026: paste the full location ("28.613939, 77.209021", 28°36'50"N 77°12'32"E or a Google Maps link) in one go
     const llGo = () => { const ll = parseLatLng($("#llp", m).value), h = $("#llh", m);
       if (!ll) { h.innerHTML = '<span style="color:#E01828">Could not read a location. Paste like 28.613939, 77.209021</span>'; return; }
-      set(ll[0], ll[1]); f.lat.value = ll[0]; f.lng.value = ll[1]; map.setView([ll[0], ll[1]], 19); h.textContent = `Set: ${ll[0]}, ${ll[1]}` + (f.shape.value === "quad" ? " – now click the 4 corners around it." : ""); };
+      set(ll[0], ll[1]); f.lat.value = ll[0]; f.lng.value = ll[1]; setRef(ll[0], ll[1]); map.setView([ll[0], ll[1]], 19); h.textContent = `Set: ${ll[0]}, ${ll[1]}` + (f.shape.value === "quad" ? " – now click the 4 corners around it." : ""); };
     $("#llgo", m).onclick = llGo; $("#llp", m).onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); llGo(); } }; $("#llp", m).onpaste = () => setTimeout(llGo, 0);
-    $("#here", m).onclick = () => navigator.geolocation.getCurrentPosition(p => { set(p.coords.latitude, p.coords.longitude); map.setView([p.coords.latitude, p.coords.longitude], 19); }, e => alert(e.message), { enableHighAccuracy: true });
-    if (Q.length === 4) map.fitBounds(L.latLngBounds(Q).pad(0.4));
+    $("#here", m).onclick = () => navigator.geolocation.getCurrentPosition(p => { set(p.coords.latitude, p.coords.longitude); setRef(p.coords.latitude, p.coords.longitude); map.setView([p.coords.latitude, p.coords.longitude], 19); }, e => alert(e.message), { enableHighAccuracy: true });
+    if (REF) setRef(REF[0], REF[1]);
+    window.__ofRef = () => REF;
+    if (Q.length === 4) map.fitBounds(L.latLngBounds(REF ? [...Q, REF] : Q).pad(0.4));
     setTimeout(() => map.invalidateSize(), 50);
   }
   f.onsubmit = e => {
@@ -583,7 +593,8 @@ function officeForm(o) {
       if (s === "quad") { if (Q.length !== 4) throw new Error("Click all 4 corners of the boundary on the map."); if (!quadConvex(Q)) throw new Error("The 4 corners must make a proper 4-sided shape (no crossing or inward dent)."); r = { shape: "quad", quad: Q.map(p => ({ lat: +p[0].toFixed(7), lng: +p[1].toFixed(7) })), rectPad: +d.rectPad || 0 }; }
       const base = { ...o }; RK.forEach(k => delete base[k]); delete base.shape;
       RK.forEach(k => delete d[k]); delete d.shape;
-      API.saveOffice({ ...base, ...d, ...r, lat: +d.lat, lng: +d.lng, radius: s === "circle" ? +d.radius : 10, active: !!d.active }); m.remove(); route(); }
+      const rf = window.__ofRef?.(); delete base.refLat; delete base.refLng;
+      API.saveOffice({ ...base, ...d, ...r, ...(rf ? { refLat: rf[0], refLng: rf[1] } : {}), lat: +d.lat, lng: +d.lng, radius: s === "circle" ? +d.radius : 10, active: !!d.active }); m.remove(); route(); }
     catch (err) { $("#om", m).innerHTML = `<div class="err">${esc(err.message)}</div>`; }
   };
 }
