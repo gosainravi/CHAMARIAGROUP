@@ -273,8 +273,8 @@ function start() {
     await setDoc(ref(`adminSessions/${S.uid}`), { h, at: Date.now() });
     this._aTries = 0; S.admin = true;
     await adminSubs(); seedServer(); importSoon(null);
-    const cur = this.session && D().employees.find(e => e.id === this.session.id && isAdminRole(e.role));
-    const emp = cur || D().employees.find(e => e.id === "123-CG") || D().employees.find(e => e.role === "admin" && e.status === "Active");
+    const cur = this.session && D().employees.find(e => e.id === this.session.id && isAdminRole(e.role) && !(e.deletedAt && e.status !== "Active"));
+    const emp = cur || D().employees.find(e => e.id === "123-CG" && !(e.deletedAt && e.status !== "Active")) || D().employees.find(e => e.role === "admin" && e.status === "Active");
     if (!emp) throw new Error("No active admin employee found.");
     this.session = { id: emp.id, at: Date.now(), admin: true }; sessionStorage.setItem(KEY + "-s", JSON.stringify(this.session));
     S.empId = emp.id;

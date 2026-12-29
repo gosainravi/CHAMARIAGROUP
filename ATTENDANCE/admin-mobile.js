@@ -16,7 +16,7 @@ function viewUserDetail(id, tab) {
     const mgr = API.db.employees.find(x => x.id === e.manager)?.name;
     body = kv("Email address", e.email) + kv("Phone", e.mobile ? "+91 " + e.mobile : e.mobileLast4 ? "•••••• " + e.mobileLast4 : "") + kv("Employee code", e.id)
       + kv("Department", e.dept) + kv("Designation", e.designation) + kv("Home site", site(e.office)) + kv("Joining date", e.joining || e.doj) + kv("Reporting to", mgr)
-      + `<a class="btn ghost block" style="margin-top:12px" href="#/admin/employees">Edit in User management</a>`;
+      + `<a class="btn ghost block" style="margin-top:12px" href="#/admin/employees" data-um>${me.role === "admin" ? "Edit, password, delete" : "Edit in User management"}</a>`;
   }
   if (tab === "priv") {
     const groups = (API.db.accessGroups || []).filter(g => (g.members || []).includes(e.id));
@@ -54,6 +54,7 @@ function viewUserDetail(id, tab) {
   app.querySelectorAll("[data-t]").forEach(a => a.onclick = () => viewUserDetail(id, a.dataset.t));
   app.querySelectorAll("[data-cs]").forEach(b => b.onclick = () => { UD_TAB[id + ":c"] = b.dataset.cs; viewUserDetail(id, "cred"); });
   const q = s => app.querySelector(s);
+  if (q("[data-um]")) q("[data-um]").onclick = () => { window.UM_OPEN = e.id; };   // opens this user in User management on the phone
   if (q("#cas")) q("#cas").onclick = () => {
     const v = q("#cno").value.trim(); if (!v) return alert("Enter the card number.");
     const other = API.db.employees.find(y => y.id !== e.id && y.cardNo === v); if (other) return alert(`This card is already assigned to ${other.name}.`);

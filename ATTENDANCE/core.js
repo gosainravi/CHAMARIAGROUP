@@ -292,6 +292,7 @@ const API = {
   me() {
     const e = this.session && this.db.employees.find(e => e.id === this.session.id), d = deviceId();
     // this phone is the linked one, or one of the user's linked phones (multi-phone users, up to 5)
+    if (e?.deletedAt && e.status !== "Active") return null;   // deleted by Admin (29 Dec 2026): signed out
     return e && (this.session.admin || !e.device || e.device === d || (e.devices || []).includes(d) || (window.CLOUD_STATE?.bindings?.[e.id]?.uids || []).includes(d)) ? e : null;
   },
   officeOf(emp) { return this.db.offices.find(o => o.id === emp?.office) || null; },
@@ -471,6 +472,7 @@ const API = {
   saveEmployee(e, isNew) {
     this.requireAdmin();
     if (!isNew) { const cur = this.db.employees.find(x => x.id === e.id); if (cur) e = { ...cur, ...e }; }   // partial updates keep the other fields
+    if (e.status === "Active" && e.deletedAt) e.deletedAt = e.deletedBy = "";   // a deleted user made active again
     e.mobile = String(e.mobile || "").replace(/\D/g, "").slice(-10);
     if (!e.id || !e.name) throw new Error("Employee ID and full name are required.");
     if (e.acc_mobile !== "0" && e.mobile.length !== 10 && !(e.mobileHash && !e.mobile)) /* built-in users keep their number as a hash */ throw new Error("A 10-digit mobile number is required when mobile access is on.");

@@ -33,7 +33,7 @@ const _me = API.me.bind(API);
 API.me = function () {
   const r = _me(); if (r || !this.session) return r;
   const e = this.db.employees.find(x => x.id === this.session.id);
-  return e && !acc(e, "single") ? e : null;     // single-phone lock switched off for this user
+  return e && !acc(e, "single") && !(e.deletedAt && e.status !== "Active") ? e : null;     // single-phone lock switched off for this user
 };
 const _vOtp = API.verifyOtp;
 API.verifyOtp = function (m, c) {
@@ -108,14 +108,14 @@ window.adEmployees = function (p) {
     const L = list();
     $("#ub").innerHTML = L.map(e => `<tr><td><input type="checkbox" data-s="${esc(e.id)}" ${UF.sel.has(e.id) ? "checked" : ""}></td>${UCOLS.map(([k]) => {
       const v = ucell(e, k);
-      return k === "name" ? `<td class="nm"><a href="#/admin/user/${encodeURIComponent(e.id)}">${avatar(e)} ${esc(v)}</a></td>` : k === "signup" ? `<td><span style="color:var(--${v === "Complete" ? "ok" : "bad"});font-weight:600">${v}</span></td>` : `<td>${esc(v) || "-"}</td>`;
+      return k === "name" ? `<td class="nm"><a href="#/admin/user/${encodeURIComponent(e.id)}">${avatar(e)} ${esc(v)}</a>${e.deletedAt && e.status !== "Active" ? ' <span class="pill bad">Deleted</span>' : ""}</td>` : k === "signup" ? `<td><span style="color:var(--${v === "Complete" ? "ok" : "bad"});font-weight:600">${v}</span></td>` : `<td>${esc(v) || "-"}</td>`;
     }).join("")}</tr>`).join("") || `<tr><td colspan="12" class="muted">No users.</td></tr>`;
     $("#ucount").textContent = `${L.length} of ${D.employees.length} users`;
     $("#ubulk").innerHTML = UF.sel.size ? `<b>${UF.sel.size} selected</b> <button class="btn ghost sm" id="uact">${UF.tab === "Active" ? "Deactivate" : "Activate"}</button>` : "";
     $("#uact")?.addEventListener("click", () => {
       API.requireAdmin(); const to = UF.tab === "Active" ? "Inactive" : "Active";
       if (!confirm(`${to === "Active" ? "Activate" : "Deactivate"} ${UF.sel.size} user(s)?`)) return;
-      D.employees.forEach(e => { if (UF.sel.has(e.id) && e.id !== API.me().id) { e.status = to; LocalServer.audit(API.me().id, "user-" + to.toLowerCase(), e.id); } });
+      D.employees.forEach(e => { if (UF.sel.has(e.id) && e.id !== API.me().id) { e.status = to; if (to === "Active" && e.deletedAt) e.deletedAt = e.deletedBy = ""; LocalServer.audit(API.me().id, "user-" + to.toLowerCase(), e.id); } });
       UF.sel.clear(); LocalServer.save(); draw();
     });
   };

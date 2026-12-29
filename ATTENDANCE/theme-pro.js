@@ -50,7 +50,7 @@ h1{font-weight:800;letter-spacing:-.02em}h2{font-weight:700;letter-spacing:-.01e
 
 const CX_TINT = ["#FDE8EA:#B30F1C", "#E8F1FF:#1D4ED8", "#E7F7EF:#0F7B45", "#FFF3DC:#9A5B00", "#F1EAFE:#6D28D9", "#E6F7F8:#0E7490", "#F3F4F6:#374151", "#FCE7F3:#BE185D"];
 const CX_DESC = {
-  "Dashboard": "Today's on-time, late and not-in", "Access history": "Every check-in and check-out", "User management": "People, status and devices",
+  "Dashboard": "Today's on-time, late and not-in", "Access history": "Every check-in and check-out", "User management": "Add, edit, delete users and passwords",
   "Attendance management": "Daily, weekly and calendar views", "Leave management": "Requests, balances and policies", "Regularisation": "Correction requests to review", "OD / STL / FGTP / Leave approvals": "Approve out duty, short leave, forgot to punch, leave",
   "Reports": "Excel and detailed reports", "Device management": "Biometric devices and phones", "Check in / Check out": "Mark attendance at your site",
   "My attendance": "Your month at a glance", "My leaves": "Balance and applied leaves", "My holidays": "This cycle's holiday list", "My profile": "Your details and photo"
