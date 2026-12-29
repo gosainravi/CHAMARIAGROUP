@@ -29,7 +29,8 @@ function start() {
   const LOCAL_OF = Object.fromEntries(Object.entries(PER_EMP).map(([a, b]) => [b, a]));
   const PUBLIC = ["employees", "offices", "holidays", "leaveTypes", "shifts", "accessPoints", "doorSchedules", "accessGroups", "bindings"];
   const DEMO_DB = LocalServer.db;            // app defaults + built-in users/sites (used to seed an empty server)
-  const S = { uid: null, ready: false, admin: false, empId: null, adminAuth: null, bindings: {}, contacts: {}, subs: [], empSubs: [], adminSubs: [], sent: new Map(), pending: Promise.resolve() };
+  const S = { uid: null, ready: false, admin: false, empId: null, adminAuth: null, bindings: {}, contacts: {}, subs: [], empSubs: [], adminSubs: [], sent: new Map(), pending: Promise.resolve(),
+    evReady: false, histReady: false, evFor: null, evSince: 0, evTok: 0, evJobs: new Map(), held: new Set(), shownQ: new Set() };   // own attendance loaded? / answers for punches being sent / punches still waiting on this phone
   window.CLOUD_STATE = S;
 
   /* ---------- helpers ---------- */
@@ -105,7 +106,7 @@ function start() {
       // a punch made while the phone has no network is flagged at once, so its first send already carries "offline"
       if (path.startsWith("attEvents/") && navigator.onLine === false && !obj.offline && (obj.kind === "IN" || obj.kind === "OUT") && Date.now() - obj.ts < 120000) obj.offline = true;
       const j = stable(obj);
-      if (S.sent.get(path) === j || !mayWrite(path, obj)) continue;
+      if (S.sent.get(path) === j || !mayWrite(path, obj) || (path.startsWith("attEvents/") && S.held.has(obj.id))) continue;
       S.sent.set(path, j);
       if (!S.admin && path === `employees/${S.empId}`) {
         // a phone may change only these fields of its own record; sending the whole record gets refused
@@ -115,7 +116,11 @@ function start() {
       }
       // a punch made without internet carries the server's arrival time (recvAt), so Admin sees when it really arrived
       const body = clean(obj); if (path.startsWith("attEvents/") && obj.offline && !obj.recvAt) body.recvAt = serverTimestamp();
-      jobs.push(setDoc(ref(path), body).catch(e => { S.sent.delete(path); throw Object.assign(e, { path }); }));
+      const job = setDoc(ref(path), body).catch(e => { S.sent.delete(path); throw Object.assign(e, { path }); });
+      if (path.startsWith("attEvents/") && (obj.kind === "IN" || obj.kind === "OUT")) {
+        const w = { done: false }; w.p = job.then(() => { w.done = true; unqueue(obj.id); return "ok"; }, e => { w.done = true; return e; }); S.evJobs.set(path, w);
+      }
+      jobs.push(job);
     }
     for (const path of [...S.sent.keys()]) if (!now.has(path)) {
       S.sent.delete(path);
@@ -180,11 +185,34 @@ function start() {
     if (bag === S.empSubs && S.empId && (S.empRetry = (S.empRetry || 0) + 1) <= 5) setTimeout(() => { if (S.empId) empSubs(S.empId); }, 2500 * S.empRetry);
   })); });
   const C = name => collection(fs, ...R, name);
+  // attendance records: knows when the server (not only the phone's memory) has answered
+  const listenEvents = (q, bag) => new Promise(res => { let first = true; const go = () => { if (first) { first = false; res(); } }; bag.push(onSnapshot(q, { includeMetadataChanges: true }, s => {
+    confirmFrom(s); if (s.docChanges().length) { apply(s); showQueued(); }
+    if (!s.metadata.fromCache) { if (!S.histReady) { S.histReady = true; redrawSoon(); } evLoaded(); }
+    go();
+  }, e => {
+    console.warn("listen", e.message); go();
+    if (bag === S.empSubs && S.empId && (S.empRetry = (S.empRetry || 0) + 1) <= 5) setTimeout(() => { if (S.empId) empSubs(S.empId); }, 2500 * S.empRetry);
+  })); });
+  function evLoaded() { if (S.evReady) return; S.evReady = true; S.held.clear(); showQueued(); redrawSoon(); setTimeout(sendQueued, 300); }
+  // today and yesterday first (small), the full history (photos, 1 MB and more) comes after it
+  async function loadRecent(id) {
+    const tok = ++S.evTok; if (S.evFor !== id) S.histReady = false; S.evFor = id; S.evReady = false; S.evSince = Date.now(); showQueued();
+    for (let i = 0; tok === S.evTok && !S.evReady; i++) {
+      try {
+        const s = await getDocs(query(C("attEvents"), where("empId", "==", id), where("day", "in", [dayKey(Date.now() - 864e5), dayKey(Date.now())])));
+        if (tok !== S.evTok || S.evReady) return;
+        if (!s.metadata.fromCache) { confirmFrom(s); apply(s); return evLoaded(); }
+      } catch (e) { console.warn("today", e.message); }
+      await wait(Math.min(2000 * (i + 1), 10000));
+    }
+  }
+  const evReset = () => { S.evTok++; S.evFor = null; S.evReady = S.histReady = false; S.evSince = 0; S.held.clear(); S.shownQ.clear(); };
 
   async function loadPublic() {
     const db = {};
     for (const [k, v] of Object.entries(DEMO_DB)) db[k] = Array.isArray(v) ? [] : clean(v);
-    LocalServer.db = db; S.sent.clear();
+    LocalServer.db = db; S.sent.clear(); evReset();
     await Promise.all([...PUBLIC.map(c => listen(C(c))), listen(C("config"))]);
     // nothing on the server yet for a setting: use the app default locally (Admin's first sign-in writes them)
     for (const [k, v] of Object.entries(DEMO_DB)) if (!Array.isArray(v) && !S.sent.has(`config/${k}`)) db[k] = clean(v);
@@ -193,16 +221,18 @@ function start() {
   }
   function empSubs(id) {
     S.empSubs.forEach(u => u()); S.empSubs = [];
+    if (S.evFor !== id) loadRecent(id);
     // reporting manager: the team's leaves (each leave carries mgr = the manager's id) – own bag, so a refusal doesn't retry the user's own records
     (S.mgrSubs || []).forEach(u => u()); S.mgrSubs = [];
     if (D().employees.some(e => e.manager === id)) listen(query(C("attLeaves"), where("mgr", "==", id)), S.mgrSubs);
-    return Promise.all(Object.values(PER_EMP).map(n => listen(query(C(n), where("empId", "==", id)), S.empSubs)));
+    return Promise.all(Object.values(PER_EMP).map(n => (n === "attEvents" ? listenEvents : listen)(query(C(n), where("empId", "==", id)), S.empSubs)));
   }
   function adminSubs() {
     S.adminSubs.forEach(u => u()); S.adminSubs = [];
     const since = Date.now() - 3 * 864e5;
+    if (S.empId && S.evFor !== S.empId) loadRecent(S.empId);
     return Promise.all([
-      listen(C("attEvents"), S.adminSubs), listen(query(C("attSamples"), where("ts", ">=", since)), S.adminSubs), listen(C("attLeaves"), S.adminSubs), listen(C("attRegs"), S.adminSubs), listen(C("attOutDuty"), S.adminSubs),
+      listenEvents(C("attEvents"), S.adminSubs), listen(query(C("attSamples"), where("ts", ">=", since)), S.adminSubs), listen(C("attLeaves"), S.adminSubs), listen(C("attRegs"), S.adminSubs), listen(C("attOutDuty"), S.adminSubs),
       ...["notes", "devices", "syncLogs", "audit", "cards", "contacts", "lateRules", "userGroups"].map(c => listen(C(c), S.adminSubs))
     ]);
   }
@@ -352,7 +382,7 @@ function start() {
   const _logout = API.logout.bind(API);
   API.logout = function () {
     if (S.admin && S.uid) deleteDoc(ref(`adminSessions/${S.uid}`)).catch(() => {});
-    S.admin = false; S.empId = null; S.empSubs.forEach(u => u()); S.adminSubs.forEach(u => u()); S.empSubs = []; S.adminSubs = [];
+    S.admin = false; S.empId = null; S.empSubs.forEach(u => u()); S.adminSubs.forEach(u => u()); S.empSubs = []; S.adminSubs = []; evReset();
     _logout();
   };
   // admin pages need the admin password on this phone (a mobile OTP alone doesn't open them)
@@ -373,67 +403,111 @@ function start() {
 
   // punches must reach the server before the screen says "done"
   const _punch = API.punch;
-  /* D10 (10 Dec 2026): no internet at punch time → the punch is kept on this phone (localStorage) and sent by
-     itself when the internet is back (app open, or the next time it is opened). It is marked "offline" and the
-     server stores its arrival time; the server accepts such a punch up to 12 hours late. */
+  /* D10 (10 Dec 2026), rewritten 29 Dec 2026: every punch is kept on this phone (localStorage) from the moment it is
+     made until the SERVER confirms it – not only when there is no internet. It is sent again by itself (app open, or
+     the next time it is opened) and is shown on the home screen meanwhile. A punch sent late is marked "offline" and the
+     server stores its arrival time; the server accepts it up to 12 hours late.
+     Before: it was kept only after 12 s without an answer, so closing the app in those seconds lost the punch; and the
+     second retry took a punch off the list although the server had not confirmed it. */
   const QK = "cg-punchq";
   const qGet = () => { try { return JSON.parse(localStorage.getItem(QK) || "[]"); } catch (e) { return []; } };
-  const qSet = q => q.length ? localStorage.setItem(QK, JSON.stringify(q)) : localStorage.removeItem(QK);
-  const queuePunch = ev => { ev.offline = true; qSet([...qGet().filter(x => x.id !== ev.id), clean(ev)]); };
+  const qSet = q => {
+    if (!q.length) return localStorage.removeItem(QK);
+    try { localStorage.setItem(QK, JSON.stringify(q)); }
+    catch (e) { try { localStorage.setItem(QK, JSON.stringify(q.map(x => ({ ...x, photo: null })))); } catch (_) { console.warn("punch list not saved", e.message); } }   // phone storage full: keep the punch without its photo
+  };
+  const queuePunch = ev => qSet([...qGet().filter(x => x.id !== ev.id), clean(ev)]);
+  const evPath = id => `attEvents/${id}`, wait = ms => new Promise(r => setTimeout(r, ms));
+  function unqueue(id) { const q = qGet(); if (!q.some(x => x.id === id)) return; qSet(q.filter(x => x.id !== id)); S.held.delete(id); if (S.shownQ.delete(id)) redrawSoon(); }
+  window.punchPending = id => S.shownQ.has(id) && qGet().some(x => x.id === id);
+  // waiting punches of this user are put back in memory, so the home screen shows them at once
+  function showQueued() {
+    const db = D(); let n = 0;
+    for (const ev of qGet()) {
+      if (ev.empId !== S.empId || db.events.some(x => x.id === ev.id)) continue;
+      const x = clean(ev); if (Date.now() - x.ts > 120000) x.offline = true;
+      if (!S.evReady) S.held.add(x.id);   // not sent before we know what the server already has
+      S.shownQ.add(x.id); db.events.push(x); n++;
+    }
+    if (n) { db.events.sort((a, b) => a.ts - b.ts); redrawSoon(); }
+  }
+  // punches found on the server leave the waiting list
+  function confirmFrom(snap) {
+    if (snap.metadata.fromCache) return; const q = new Set(qGet().map(x => x.id)); if (!q.size) return;
+    snap.docs.forEach(d => { if (q.has(d.id) && !d.metadata.hasPendingWrites) unqueue(d.id); });
+  }
+  const refusedErr = e => /permission-denied|invalid-argument|failed-precondition|not-found|out-of-range/.test(String(e?.code || ""));
+  // the server's own answer for one punch: "ok", "slow" (no answer yet) or the error
+  async function serverSays(id, ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { const j = S.evJobs.get(evPath(id)); if (j) return Promise.race([j.p, wait(Math.max(0, end - Date.now())).then(() => "slow")]); await wait(100); }
+    return "slow";
+  }
   let qBusy = false;
   async function sendQueued() {
-    const q = qGet(); if (qBusy || !q.length || navigator.onLine === false || !S.ready || !S.empId) return;
+    if (qBusy || !S.ready || !S.empId || !S.evReady || navigator.onLine === false) return;
+    const mine = qGet().filter(e => e.empId === S.empId && Date.now() - e.ts > 15000); if (!mine.length) return;   // a punch made just now is handled by API.punch
     qBusy = true;
     try {
-      const mine = q.filter(e => e.empId === S.empId); if (!mine.length) return;
+      showQueued();
       for (const ev of mine) {
-        // already on the server? (a missing record of mine answers "permission denied")
-        let there = false; try { there = (await getDoc(ref(`attEvents/${ev.id}`))).exists(); } catch (e) { if (e.code !== "permission-denied") return; }
-        if (there) { qSet(qGet().filter(x => x.id !== ev.id)); continue; }
-        ev.offline = true; const cur = D().events.find(x => x.id === ev.id); if (cur) cur.offline = true; else D().events.push(ev);
+        const path = evPath(ev.id), cur = D().events.find(x => x.id === ev.id), j = S.evJobs.get(path); if (!cur) continue;
+        S.shownQ.add(ev.id);
+        if (Date.now() - ev.ts > 240000 && !cur.offline) cur.offline = true;   // older than the server's 5 minutes: goes as a late punch
+        if (j?.done) S.evJobs.delete(path);
       }
-      const r = await Promise.race([flush().then(() => "ok", e => e), new Promise(res => setTimeout(() => res("slow"), 15000))]);
-      if (r === "slow") return;
-      const bad = new Set(r?.paths || []);
+      flush().catch(() => {});
       for (const ev of mine) {
-        if (!qGet().some(x => x.id === ev.id)) continue;
-        if (bad.has(`attEvents/${ev.id}`)) {
-          D().events = D().events.filter(x => x.id !== ev.id);
-          API.db.notes.push({ id: uid(), kind: "PUNCH_FAIL", empId: ev.empId, ts: Date.now(), read: false, text: `${API.me()?.name || ev.empId}: ${(ev.kind || ev.type) === "IN" ? "check-in" : "check-out"} of ${tm(ev.ts)} made without internet was refused by the server when sent` });
-        }
-        qSet(qGet().filter(x => x.id !== ev.id));
+        const r = await serverSays(ev.id, 15000);
+        if (r === "ok" || r === "slow" || !refusedErr(r)) continue;   // confirmed (already off the list), or tried again in a minute
+        // refused: is it because the server already has it?
+        let have = null; try { const d = await getDoc(ref(evPath(ev.id))); if (d.metadata.fromCache || d.metadata.hasPendingWrites) continue; have = d.exists() ? d.data() : null; } catch (e) { if (e.code !== "permission-denied") continue; }
+        const k = D().events.findIndex(x => x.id === ev.id);
+        if (have) { if (k >= 0) D().events[k] = have; S.sent.set(evPath(ev.id), stable(have)); unqueue(ev.id); continue; }
+        if (!ev.offline && !D().events[k]?.offline) continue;   // refused only because it came late: the next round sends it as a late punch
+        if (k >= 0) D().events.splice(k, 1);
+        try { localStorage.setItem("cg-punchlost", JSON.stringify([...punchLost(), { empId: ev.empId, kind: ev.kind, ts: ev.ts }].slice(-6))); } catch (e) {}
+        API.db.notes.push({ id: uid(), kind: "PUNCH_FAIL", empId: ev.empId, ts: Date.now(), read: false, text: `${API.me()?.name || ev.empId}: ${ev.kind === "IN" ? "check-in" : "check-out"} of ${tm(ev.ts)} reached the server late and was refused` });
+        unqueue(ev.id); flush().catch(() => {});
       }
       redrawSoon();
     } finally { qBusy = false; }
   }
+  const punchLost = () => { try { return JSON.parse(localStorage.getItem("cg-punchlost") || "[]"); } catch (e) { return []; } };
+  window.punchLostToday = empId => punchLost().filter(x => x.empId === empId && dayKey(x.ts) === dayKey(Date.now()));
   addEventListener("online", () => setTimeout(sendQueued, 1500));
-  setTimeout(sendQueued, 6000);
   setInterval(sendQueued, 60000);
   window.sendQueuedPunches = sendQueued;
+
+  /* Attendance must be loaded from the server before the home screen may say "not checked in" (29 Dec 2026).
+     Before: CHECK IN was shown while the records were still coming, so people who had checked in saw CHECK IN again. */
+  window.attLoading = () => S.ready && !S.evReady && !qGet().some(e => e.empId === S.empId && e.day === dayKey(Date.now()));
+  window.attLoadSlow = () => !!S.evSince && Date.now() - S.evSince > 20000;
+  window.attHistoryLoading = () => S.ready && !S.histReady;
+  window.attReload = () => { if (S.empId && !S.evReady) loadRecent(S.empId); };
+
   API.punch = async function (type, o) {
-    const offline = navigator.onLine === false;
+    if (type === "IN" && window.attLoading() && !window._punchForce) throw new Error("Your attendance is still loading. Wait a few seconds and try again.");
     const ev = await _punch.call(API, type, o);
-    if (offline) { queuePunch(ev); flush().catch(() => {}); return Object.assign(ev, { queued: true }); }
-    let slowT; const slow = new Promise(res => { slowT = setTimeout(() => res("slow"), 12000); });
+    queuePunch(ev);   // on this phone until the server confirms
+    const kept = () => { S.shownQ.add(ev.id); return Object.assign(ev, { queued: true }); };
+    if (navigator.onLine === false) { flush().catch(() => {}); return kept(); }
+    flush().catch(() => {});
+    const e = await serverSays(ev.id, 12000);
+    if (e === "ok") { unqueue(ev.id); return ev; }
+    if (e === "slow" || !refusedErr(e)) return kept();   // no answer from the server: kept and sent again later
+    unqueue(ev.id);
+    D().events = D().events.filter(x => x.id !== ev.id);
+    // record why a punch failed, so Admin can see it (Alerts) – phone clock, GPS, distance
     try {
-      const r = await Promise.race([flush(), slow]); clearTimeout(slowT);
-      if (r === "slow") { qSet([...qGet().filter(x => x.id !== ev.id), clean(ev)]); return Object.assign(ev, { queued: true }); }   // no answer from the server: kept and sent again later
-    }
-    catch (e) {
-      if (e.paths && !e.paths.includes(`attEvents/${ev.id}`)) { console.warn("refused (not the punch)", e.paths); return ev; }
-      D().events = D().events.filter(x => x !== ev);
-      // record why a punch failed, so Admin can see it (Alerts) – phone clock, GPS, distance
-      try {
-        let skew = null; try { const r = await fetch(location.href.split("#")[0], { method: "HEAD", cache: "no-store" }); skew = Math.round((Date.now() - new Date(r.headers.get("date")).getTime()) / 1000); } catch (_) {}
-        const me = API.me(), f = o?.fix || {};
-        API.db.notes.push({ id: uid(), kind: "PUNCH_FAIL", empId: me?.id, ts: Date.now(), read: false,
-          text: `${me?.name}: ${type === "IN" ? "check-in" : "check-out"} refused by server – GPS ±${Math.round(f.accuracy || 0)} m, ${ev.dist ?? "?"} m from site, fix ${Math.round((Date.now() - (f.ts || Date.now())) / 1000)} s old${skew != null ? `, phone clock ${skew > 0 ? "+" : ""}${skew} s` : ""} (${String(e.message).slice(0, 60)})` });
-        if (skew != null && Math.abs(skew) > 100) { await flush().catch(() => {}); throw new Error(`Your phone's clock is wrong by ${Math.round(Math.abs(skew) / 60)} min. Turn on Settings → Date & time → "Set automatically", then try again.`); }
-        await flush().catch(() => {});
-      } catch (x) { if (/clock/.test(x.message)) throw x; }
-      throw new Error(/permission/i.test(e.message) ? "The server refused this attendance (outside the site radius, poor GPS, or this phone is not the registered one)." : "Could not reach the server, attendance not marked: " + e.message);
-    }
-    return ev;
+      let skew = null; try { const r = await fetch(location.href.split("#")[0], { method: "HEAD", cache: "no-store" }); skew = Math.round((Date.now() - new Date(r.headers.get("date")).getTime()) / 1000); } catch (_) {}
+      const me = API.me(), f = o?.fix || {};
+      API.db.notes.push({ id: uid(), kind: "PUNCH_FAIL", empId: me?.id, ts: Date.now(), read: false,
+        text: `${me?.name}: ${type === "IN" ? "check-in" : "check-out"} refused by server – GPS ±${Math.round(f.accuracy || 0)} m, ${ev.dist ?? "?"} m from site, fix ${Math.round((Date.now() - (f.ts || Date.now())) / 1000)} s old${skew != null ? `, phone clock ${skew > 0 ? "+" : ""}${skew} s` : ""} (${String(e.message).slice(0, 60)})` });
+      flush().catch(() => {});
+      if (skew != null && Math.abs(skew) > 100) throw new Error(`Your phone's clock is wrong by ${Math.round(Math.abs(skew) / 60)} min. Turn on Settings → Date & time → "Set automatically", then try again.`);
+    } catch (x) { if (/clock/.test(x.message)) throw x; }
+    throw new Error("The server refused this attendance (outside the site radius, poor GPS, or this phone is not the registered one).");
   };
 
   /* ---------- boot ---------- */
