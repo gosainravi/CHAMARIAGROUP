@@ -102,18 +102,18 @@ td select{padding:6px 8px;border:1px solid var(--line);border-radius:7px;backgro
 </section>
 
 <section id="v-setup" hidden>
-  <div class="ph"><div><h1>Setup</h1><p>Everything here is saved in this browser only.</p></div></div>
+  <div class="ph"><div><h1>Setup</h1><p>Everything here is shared with your IT team when you are signed in.</p></div></div>
   <div class="two">
     <div class="box"><div class="box-h"><h2>IT staff</h2></div><div class="box-b"><form class="add" data-list="staff"><input aria-label="Staff name" placeholder="Full name" maxlength="80" required><button class="btn small">Add</button></form><ul class="chiplist" id="l-staff"></ul></div></div>
     <div class="box"><div class="box-h"><h2>Branches</h2></div><div class="box-b"><form class="add" data-list="branches"><input aria-label="Branch name" placeholder="Branch or office" maxlength="80" required><button class="btn small">Add</button></form><ul class="chiplist" id="l-branches"></ul></div></div>
     <div class="box"><div class="box-h"><h2>Work categories</h2></div><div class="box-b"><form class="add" data-list="cats"><input aria-label="Category name" placeholder="Category" maxlength="80" required><button class="btn small">Add</button></form><ul class="chiplist" id="l-cats"></ul></div></div>
     <div class="box"><div class="box-h"><h2>Report receivers</h2></div><div class="box-b"><form class="add" id="addRec"><input id="recEmail" type="email" aria-label="Receiver email" placeholder="Email address" required><button class="btn small">Add</button></form><ul class="chiplist" id="l-rec"></ul></div></div>
     <div class="box"><div class="box-h"><h2>System checks</h2></div><div class="box-b">
-      <p class="note">Checks marked in the <a href="index.html">System Check Dashboard</a> in this browser appear in your work reports by themselves.</p>
+      <p class="note">Checks marked in the <a href="index.html">System Check Dashboard</a> appear in your work reports by themselves.</p>
       <button class="btn small" id="ckPeople">Copy its checkers, branches and report receivers here</button><p class="status" id="ckInfo"></p></div></div>
     <div class="box"><div class="box-h"><h2>Company and backup</h2></div><div class="box-b">
       <label class="f">Company name on reports<input type="text" id="company" maxlength="100"></label>
-      <p class="note">Clearing browser data deletes your records. Download a backup regularly.</p>
+      <p class="note">Your records are saved online when you are signed in. Download a backup now and then as a spare copy.</p>
       <div class="acts" style="margin-bottom:14px"><button class="btn small" id="bkSave">Download backup</button></div>
       <label class="f">Restore from backup<input type="file" id="bkFile" accept=".json"></label></div></div>
   </div>
@@ -124,8 +124,10 @@ td select{padding:6px 8px;border:1px solid var(--line);border-radius:7px;backgro
   <div class="d-b"><p class="note" id="mailTo"></p><textarea id="mailText" aria-label="Report text"></textarea></div>
   <div class="d-f"><button class="btn ghost" id="mailCopy">Copy text</button><button class="btn" id="mailOpen">Open in Gmail</button></div></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
-<footer class="site noprint"><div>Core Tools. Your work records are saved in this browser only.</div></footer>
-<script src="core.js?v=202612292"></script>
-<script src="app.js?v=202612292"></script>
+<footer class="site noprint"><div>Core Tools. Sign in to save your work records online.</div></footer>
+<script src="sync-core.js?v=20261229c"></script>
+<script src="sync.js?v=20261229c"></script>
+<script src="core.js?v=20261229c"></script>
+<script src="app.js?v=20261229c"></script>
 </body>
 </html>

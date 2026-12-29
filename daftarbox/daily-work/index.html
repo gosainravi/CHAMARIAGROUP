@@ -285,6 +285,8 @@ toWork(); addEventListener("hashchange", toWork);
   </div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="sync-core.js?v=20261229c"></script>
+<script src="sync.js?v=20261229c"></script>
 <script>
 const DEFAULTS = [
   "Management – System Check",
@@ -1252,7 +1254,9 @@ $("restore").onchange = async () => {
     const found = KEYS.filter(k => typeof data[k] === "string");
     if (!found.length) throw new Error();
     found.forEach(k => JSON.parse(data[k]));
-    if (confirm("Replace current data with this backup?")) {
+    if (window.DWSync && DWSync.online()) {
+      if (confirm("Add this backup to the online data? Entries that are in both are replaced by the backup. Nothing else is removed.")) await DWSync.merge(data);
+    } else if (confirm("Replace current data with this backup?")) {
       KEYS.forEach(k => found.includes(k) ? localStorage.setItem(k, data[k]) : localStorage.removeItem(k));
       location.reload();
     }

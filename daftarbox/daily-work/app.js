@@ -308,6 +308,7 @@ $("bkFile").onchange = async () => {
   const file = $("bkFile").files[0]; if (!file) return;
   let s = null; try { s = JSON.parse(await file.text()); } catch (e) { /* reported below */ }
   if (!DW.validState(s)) alert("This is not a Daily IT Work backup file.");
+  else if (window.DWSync && DWSync.online()) { if (confirm(`Add the ${s.jobs.length} jobs in this backup to the online data? Jobs that are in both are replaced by the backup. Nothing else is removed.`)) await DWSync.merge({[KEY]:s}); }
   else if (confirm(`Replace the ${state.jobs.length} jobs saved here with the ${s.jobs.length} jobs in this backup?`) && change(old => { Object.keys(old).forEach(k => delete old[k]); Object.assign(old, s); })) { resetForm(); toast("Backup restored."); }
   $("bkFile").value = "";
 };

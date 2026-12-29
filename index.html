@@ -258,7 +258,7 @@ async function doLogin(){
   try{
     const { error } = await supa.auth.signInWithPassword({ email, password });
     if(error) throw error;
-    await supa.auth.signOut(); // one-time verification only — don't keep a lingering session
+    await supa.auth.signOut({ scope: 'local' }); // one-time verification only — don't keep a lingering session
     sessionStorage.setItem('hubGatePassed', '1');
     setMsg('Signed in — opening…', 'ok');
     setTimeout(proceed, 400);
