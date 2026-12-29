@@ -10,6 +10,7 @@
   const given = e => { try { return JSON.parse(localStorage.getItem(KEYC(e.id)) || "null")?.v === V; } catch (x) { return false; } };
   window.needsConsent = function (e = API.me()) {
     if (!e || e.id === "__owner" || (API.isOwner && API.isOwner())) return false;
+    if (typeof CLOUD !== "undefined" && CLOUD && !window.cloudReady) return false;   // the built-in list has no real joining data; decide after the server has answered (29 Dec 2026)
     return +e.createdAt >= FROM && !given(e);
   };
   let declined = false;

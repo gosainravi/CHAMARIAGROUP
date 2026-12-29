@@ -24,7 +24,7 @@ addEventListener("hashchange", route);
 
 /* ---------- Login ---------- */
 function viewLogin() {
-  if (CLOUD && !window.cloudReady) { app.innerHTML = `<div class="narrow"><div class="card"><h1>Sign in</h1><p class="muted">Loading…</p></div></div>`; return; }
+  if (CLOUD && !window.cloudReady) { app.innerHTML = `<div class="narrow"><div class="card"><h1>${API.session ? "Please wait" : "Sign in"}</h1><p class="muted">Loading…</p></div></div>`; return; }
   app.innerHTML = `<div class="narrow">
   <div class="card"><h1>Sign in</h1><p class="muted">Only registered employees can mark attendance.</p>
     <form id="f1"><label for="mob">Mobile number</label><input id="mob" inputmode="numeric" autocomplete="tel" placeholder="98XXXXXXXX, 098… or +91 98…" maxlength="20" required>
@@ -110,7 +110,7 @@ function viewEmployee() {
   if (!window.isSecureContext) { app.innerHTML = `<div class="narrow"><div class="err">Attendance needs a secure (https) page for GPS and camera.</div></div>`; return; }
   const draw = () => {
     const today = openDay(me) || dayKey(Date.now()), evs = API.events(me.id, today), s = summarise(evs, Date.now());   // after midnight: yesterday's open check-in
-    const loading = !!window.attLoading?.(), slow = loading && !!window.attLoadSlow?.();   // 29 Dec 2026: no CHECK IN button before today's attendance has come from the server
+    const offSrv = CLOUD && !window.cloudReady, loading = offSrv || !!window.attLoading?.(), slow = loading && (offSrv ? performance.now() > 20000 : !!window.attLoadSlow?.());   // 29 Dec 2026: no CHECK IN button before today's attendance has come from the server
     const checkedIn = !!openDay(me), doneIn = !!evs.some(e => e.kind === "IN");
     const f = bestFix(), fresh = f && Date.now() - G.lastTs < CFG.maxFixAgeMs;
     const dist = f && office ? distanceM(f, office) : null;
@@ -141,7 +141,7 @@ function viewEmployee() {
       ${loading ? `<div class="card" style="text-align:center"><div class="pill grey" style="margin-bottom:10px">LOADING</div>
         <button class="btn block big" id="punch" style="margin-top:14px" disabled>Loading your attendance…</button>
         ${slow ? `<p style="margin:12px 0 8px">The internet is slow. Today's attendance has not come from the server yet.</p><button class="btn ghost block" id="attre">Try again</button>
-        <p class="small" style="margin:12px 0 0">Not checked in today? <a href="javascript:void 0" id="attforce" style="font-weight:700">Check in now</a></p>` : ""}<div id="pmsg"></div></div>` : `<div class="card" style="text-align:center">
+        ${offSrv ? "" : `<p class="small" style="margin:12px 0 0">Not checked in today? <a href="javascript:void 0" id="attforce" style="font-weight:700">Check in now</a></p>`}` : ""}<div id="pmsg"></div></div>` : `<div class="card" style="text-align:center">
         <div class="pill ${checkedIn ? "ok" : s.firstIn ? "grey" : "warn"}" style="margin-bottom:10px">${checkedIn ? "CHECKED IN" : s.firstIn ? "CHECKED OUT" : "NOT CHECKED IN"}</div>
         ${doneIn && !checkedIn ? `<div class="muted small">Checked out at ${tm(s.lastOut)}. Came back? Tap CHECK IN again. Day = first check-in to last check-out.</div>` : ""}
         ${checkedIn ? `<div class="stat" id="live">${dur(Date.now() - s.firstIn)}</div><div class="muted small">since check-in at ${tm(s.firstIn)}</div>` : ""}
@@ -150,21 +150,21 @@ function viewEmployee() {
         ${evs.some(e => window.punchPending?.(e.id)) ? `<div class="small" style="margin-top:10px;color:#b45309;font-weight:600">Not sent to the server yet. It goes by itself when the internet is back; open the app again once you have internet.</div>` : ""}
         <div id="pmsg"></div>
       </div>`}
-      ${window.attHistoryLoading?.() ? "" : lateCard(me)}
+      ${offSrv || window.attHistoryLoading?.() ? "" : lateCard(me)}
       ${s.firstIn ? `<div class="card"><h2>Today</h2><div class="grid2">
         <div class="kv"><span>First check-in</span><b>${tm(s.firstIn)}</b></div><div class="kv"><span>Last check-out</span><b>${tm(s.lastOut)}</b></div>
         <div class="kv"><span>Working hours (first in → last out)</span><b>${dur(s.span)}</b></div><div class="kv"><span>Out duty / out of office (OUT → IN)</span><b>${dur(s.outDuty)}</b></div>
         ${s.outList.length ? `<div class="kv" style="grid-column:1/-1"><span>Out periods</span><b>${s.outList.map(([a, b]) => `${tm(a)} → ${tm(b)}`).join(", ")}</b></div>` : ""}</div>
         <div class="photos" style="margin-top:12px">${inEv?.photo ? `<figure><img src="${inEv.photo}" alt="Check-in photo"><figcaption>Check-in ${tm(inEv.ts)}${inEv.method === "fp" ? " · 👆 Fingerprint" : ""}</figcaption></figure>` : inEv?.method === "fp" ? `<figure><figcaption>Check-in ${tm(inEv.ts)} · 👆 Fingerprint (no photo)</figcaption></figure>` : ""}${outEv?.photo ? `<figure><img src="${outEv.photo}" alt="Check-out photo"><figcaption>Check-out ${tm(outEv.ts)}${outEv.method === "fp" ? " · 👆 Fingerprint" : ""}</figcaption></figure>` : outEv?.method === "fp" ? `<figure><figcaption>Check-out ${tm(outEv.ts)} · 👆 Fingerprint (no photo)</figcaption></figure>` : ""}</div>
         <h3 style="margin-top:14px">Activity</h3>${timeline(evs, true)}</div>` : ""}
-      ${window.attHistoryLoading?.() ? '<div class="card"><p class="muted" style="margin:0">Loading attendance history…</p></div>' : historyCard(me.id)}
+      ${offSrv || window.attHistoryLoading?.() ? '<div class="card"><p class="muted" style="margin:0">Loading attendance history…</p></div>' : historyCard(me.id)}
     </div>`;
     if (html === draw._last && $("#punch")) return;   // nothing changed → don't rebuild (stops the screen jumping)
     const y = scrollY, keep = ["#instcard", "#fcnote"].map(q => app.querySelector(q)).filter(Boolean); draw._last = html; app.innerHTML = html;
     const nw = app.querySelector(".narrow"); if (nw) keep.reverse().forEach(k => nw.prepend(k));   // keep the banners in place so the page doesn't jump
     scrollTo(0, y);
     $("#punch").onclick = () => doPunch(checkedIn ? "OUT" : "IN");
-    $("#attre")?.addEventListener("click", () => { window.attReload?.(); draw(); });
+    $("#attre")?.addEventListener("click", () => { if (!window.cloudReady) return location.reload(); window.attReload?.(); draw(); });
     $("#attforce")?.addEventListener("click", async () => {
       if (!confirm("Check in only if you have not checked in today. Continue?")) return;
       window._punchForce = true; try { await doPunch("IN"); } finally { window._punchForce = false; }
