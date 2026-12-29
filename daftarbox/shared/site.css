@@ -32,6 +32,7 @@
 .p-wifi{--accent:#0B7A9E;--accent-soft:#E0F3F9}
 .p-budget{--accent:#4338CA;--accent-soft:#E8E7FB}
 .p-office{--accent:#B45309;--accent-soft:#FEF3C7}
+.p-dailywork{--accent:#A21F5E;--accent-soft:#FBE7F0}
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]) .p-pdf{--accent:#FF8A7D;--accent-soft:#3A1E1B}
   :root:not([data-theme="light"]) .p-video{--accent:#C2A0FF;--accent-soft:#2A1F3F}
@@ -42,6 +43,7 @@
   :root:not([data-theme="light"]) .p-wifi{--accent:#6CD0EE;--accent-soft:#123440}
   :root:not([data-theme="light"]) .p-budget{--accent:#A5A0FF;--accent-soft:#24223F}
   :root:not([data-theme="light"]) .p-office{--accent:#FCD34D;--accent-soft:#2D2200}
+  :root:not([data-theme="light"]) .p-dailywork{--accent:#FF9CC6;--accent-soft:#3B1A2A}
 }
 :root[data-theme="dark"] .p-pdf{--accent:#FF8A7D;--accent-soft:#3A1E1B}
 :root[data-theme="dark"] .p-video{--accent:#C2A0FF;--accent-soft:#2A1F3F}
@@ -52,6 +54,7 @@
 :root[data-theme="dark"] .p-wifi{--accent:#6CD0EE;--accent-soft:#123440}
 :root[data-theme="dark"] .p-budget{--accent:#A5A0FF;--accent-soft:#24223F}
 :root[data-theme="dark"] .p-office{--accent:#FCD34D;--accent-soft:#2D2200}
+:root[data-theme="dark"] .p-dailywork{--accent:#FF9CC6;--accent-soft:#3B1A2A}
 @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) body{--accent-ink:#101319} }
 :root[data-theme="dark"] body{--accent-ink:#101319}
 

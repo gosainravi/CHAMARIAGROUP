@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily IT work report – Core Tools</title>
+<meta name="description" content="Record the IT work done each day, follow up what is still pending, and make daily, weekly and monthly reports. Free, runs in your browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/site.css?v=20261229">
+<style>
+[hidden]{display:none!important}
+.ph{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:28px 0 18px}
+.ph h1{font-stretch:115%;font-weight:850;font-size:clamp(1.6rem,3.4vw,2.2rem);letter-spacing:-.025em;line-height:1.05;margin:0 0 6px}
+.ph p{margin:0;color:var(--muted)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.acts input[type=date]{padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
+.box{margin-bottom:16px;min-width:0}
+.box-h h2{margin:0;font-size:1.02rem;font-weight:750;flex:1}
+.box-h .sub{color:var(--muted);font-size:.86rem}
+.stats{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.scroll{overflow-x:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:0 12px;align-items:start}
+.grid .full{grid-column:1/-1}
+label.f{margin-bottom:12px}
+.f input[type=time]{display:block;width:100%;margin-top:6px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);font-weight:400}
+.f textarea{resize:vertical;min-height:62px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;align-items:start}
+@media (max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+td.work{min-width:220px;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
+td .s{display:block;color:var(--muted);font-weight:400;font-size:.86rem}
+td.nw{white-space:nowrap}
+td select{padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+.empty{margin:0;padding:18px 14px;color:var(--muted)}
+.chiplist{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chiplist li{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:99px;padding:4px 6px 4px 14px;font-size:.92rem}
+.chiplist button{border:0;background:none;color:var(--muted);cursor:pointer;padding:4px 8px;border-radius:99px;font-size:.84rem}
+.chiplist button:hover{background:var(--sunk);color:var(--ink)}
+.add{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.add input{flex:1;min-width:130px;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+#mailText{width:100%;min-height:280px;font-size:.88rem;padding:10px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+.printhead{display:none}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-weight:600;z-index:50;max-width:calc(100vw - 32px)}
+@page{size:A4 landscape;margin:12mm}
+@media print{
+  :root,:root:not([data-theme="light"]),:root body{--bg:#fff;--surface:#fff;--sunk:#fff;--ink:#000;--muted:#444;--line:#bbb;--danger:#B42318;--ok:#17784A;--warn:#7A4800;--warn-bg:#fff;--shadow:none}
+  main{padding:0;max-width:none}.printhead{display:block;margin-bottom:12px}.printhead h1{margin:0;font-size:1.4rem}.printhead p{margin:2px 0}
+  .scroll{overflow:visible}table.t{font-size:.74rem}table.t th,table.t td{padding:5px 6px;white-space:normal}tr,.stat{break-inside:avoid}.box-h,thead{break-after:avoid}td.work{min-width:0}
+  .stats{grid-template-columns:repeat(6,1fr)}.stat{padding:8px}.stat b{font-size:1.2rem}.two{grid-template-columns:1fr 1fr}.toast{display:none}
+}
+</style>
+</head>
+<body class="p-dailywork">
+<header class="top"><div class="top-in">
+  <a class="mark" href="../index.html"><span aria-hidden="true"></span>Core Tools</a>
+  <a class="portal-name" href="index.html">Daily IT work</a>
+  <nav class="nav" aria-label="Daily IT work sections"><a href="#/day">Daily work</a><a href="#/reports">Reports</a><a href="#/setup">Setup</a></nav>
+</div></header>
+<main>
+
+<section id="v-day" hidden>
+  <div class="ph"><div><h1>Daily IT work</h1><p id="dayName"></p></div>
+    <div class="acts"><button class="btn ghost small" id="prev">Previous day</button><input type="date" id="date" aria-label="Date"><button class="btn ghost small" id="next">Next day</button><button class="btn ghost small" id="goToday">Today</button></div></div>
+  <div class="warn" id="needStaff">Add your IT staff first, so each job can be put under a name. <a href="#/setup">Open Setup</a></div>
+  <div class="stats" id="dayStats"></div>
+  <p class="warn" id="missing"></p>
+  <form class="box" id="form" autocomplete="off">
+    <div class="box-h"><h2 id="formTitle">Add work</h2><span class="sub" id="formSub"></span></div>
+    <div class="box-b"><div class="grid">
+      <label class="f full">Work done<textarea id="fWork" required maxlength="1000" placeholder="e.g. Replaced the faulty switch on the second floor"></textarea></label>
+      <label class="f">IT staff<select id="fStaff" required></select></label>
+      <label class="f">Branch<select id="fBranch" required></select></label>
+      <label class="f">Category<select id="fCat" required></select></label>
+      <label class="f">Requested by<input type="text" id="fBy" maxlength="100" placeholder="Name or department"></label>
+      <label class="f">Priority<select id="fPri"></select></label>
+      <label class="f">Status<select id="fStatus"></select></label>
+      <label class="f">Start time<input type="time" id="fStart"></label>
+      <label class="f">End time<input type="time" id="fEnd"><span class="h" id="fTime"></span></label>
+      <label class="f full">Remarks<input type="text" id="fRemarks" maxlength="500" placeholder="Reason pending, part needed, action taken"></label>
+    </div>
+    <div class="acts"><button class="btn" id="fSave">Add work</button><button class="btn ghost" type="button" id="fCancel" hidden>Cancel</button></div></div>
+  </form>
+  <div class="box"><div class="box-h"><h2>Work on this day</h2></div><div class="scroll" id="dayJobs"></div></div>
+  <div class="box"><div class="box-h"><h2>Carried forward</h2><span class="sub">Still open from earlier days. Change the status here, or choose Update to add time and remarks.</span></div><div class="scroll" id="dayCarried"></div></div>
+  <div class="box"><div class="box-h"><h2>Staff on this day</h2></div><div class="scroll" id="dayStaff"></div></div>
+</section>
+
+<section id="v-reports" hidden>
+  <div class="ph noprint"><div><h1>Reports</h1><p>Choose a period, then print, export or email it.</p></div>
+    <div class="acts"><button class="btn small" id="rPrint">Print or save PDF</button><button class="btn ghost small" id="rExcel">Export Excel</button><button class="btn ghost small" id="rMail">Email report</button></div></div>
+  <div class="box noprint"><div class="box-b">
+    <div class="acts" style="margin-bottom:14px" id="quick"><button class="btn ghost small" data-q="today">Today</button><button class="btn ghost small" data-q="yesterday">Yesterday</button><button class="btn ghost small" data-q="week">This week</button><button class="btn ghost small" data-q="lastweek">Last week</button><button class="btn ghost small" data-q="month">This month</button><button class="btn ghost small" data-q="lastmonth">Last month</button></div>
+    <div class="grid" id="filters">
+      <label class="f">From<input type="date" id="rFrom"></label><label class="f">To<input type="date" id="rTo"></label>
+      <label class="f">IT staff<select id="rStaff"></select></label><label class="f">Branch<select id="rBranch"></select></label>
+      <label class="f">Category<select id="rCat"></select></label><label class="f">Status<select id="rStatus"></select></label>
+    </div></div></div>
+  <div class="printhead"><h1 id="pTitle"></h1></div>
+  <p id="rInfo"></p>
+  <div id="rBody"></div>
+</section>
+
+<section id="v-setup" hidden>
+  <div class="ph"><div><h1>Setup</h1><p>Everything here is saved in this browser only.</p></div></div>
+  <div class="two">
+    <div class="box"><div class="box-h"><h2>IT staff</h2></div><div class="box-b"><form class="add" data-list="staff"><input aria-label="Staff name" placeholder="Full name" maxlength="80" required><button class="btn small">Add</button></form><ul class="chiplist" id="l-staff"></ul></div></div>
+    <div class="box"><div class="box-h"><h2>Branches</h2></div><div class="box-b"><form class="add" data-list="branches"><input aria-label="Branch name" placeholder="Branch or office" maxlength="80" required><button class="btn small">Add</button></form><ul class="chiplist" id="l-branches"></ul></div></div>
+    <div class="box"><div class="box-h"><h2>Work categories</h2></div><div class="box-b"><form class="add" data-list="cats"><input aria-label="Category name" placeholder="Category" maxlength="80" required><button class="btn small">Add</button></form><ul class="chiplist" id="l-cats"></ul></div></div>
+    <div class="box"><div class="box-h"><h2>Report receivers</h2></div><div class="box-b"><form class="add" id="addRec"><input id="recEmail" type="email" aria-label="Receiver email" placeholder="Email address" required><button class="btn small">Add</button></form><ul class="chiplist" id="l-rec"></ul></div></div>
+    <div class="box"><div class="box-h"><h2>System checks</h2></div><div class="box-b">
+      <p class="note">In the System Check Dashboard, open Settings and choose Download backup. Load that file here to show each day's checks in your reports.</p>
+      <label class="check"><input type="checkbox" id="ckPeople" checked> Also add its checkers, branches and report receivers here</label>
+      <label class="f">System Check backup file<input type="file" id="ckFile" accept=".json"></label><p class="status" id="ckInfo"></p></div></div>
+    <div class="box"><div class="box-h"><h2>Company and backup</h2></div><div class="box-b">
+      <label class="f">Company name on reports<input type="text" id="company" maxlength="100"></label>
+      <p class="note">Clearing browser data deletes your records. Download a backup regularly.</p>
+      <div class="acts" style="margin-bottom:14px"><button class="btn small" id="bkSave">Download backup</button></div>
+      <label class="f">Restore from backup<input type="file" id="bkFile" accept=".json"></label></div></div>
+  </div>
+</section>
+</main>
+
+<dialog id="mail" aria-labelledby="mailH"><div class="d-h"><h2 id="mailH">Email report</h2><button class="btn ghost small" data-close>Close</button></div>
+  <div class="d-b"><p class="note" id="mailTo"></p><textarea id="mailText" aria-label="Report text"></textarea></div>
+  <div class="d-f"><button class="btn ghost" id="mailCopy">Copy text</button><button class="btn" id="mailOpen">Open in Gmail</button></div></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+<footer class="site noprint"><div>Core Tools. Your work records are saved in this browser only.</div></footer>
+<script src="core.js?v=20261229"></script>
+<script src="app.js?v=20261229"></script>
+</body>
+</html>

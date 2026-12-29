@@ -3,496 +3,201 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#0A0A0C">
+<meta name="theme-color" content="#C8102E">
 <title>Chamaria Group — Business Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap" rel="stylesheet">
 <style>
   :root{
-    /* Brand — sampled from the Chamaria Group logo */
-    --brand:#FF2233;
-    --brand-hot:#FF4757;
-    --brand-deep:#C4101F;
-    --brand-wash:rgba(255,34,51,0.10);
-    --brand-line:rgba(255,34,51,0.28);
+    color-scheme:light dark;
+    --red:#C8102E; --red-dark:#A00B23; 
+    --bg:light-dark(#FFFFFF,#121113); --panel:light-dark(#F6F4F4,#1C1A1D); --hover:light-dark(#FFFFFF,#262327);
+    --ink:light-dark(#17151A,#F5F2F3); --mid:light-dark(#575159,#B9B2B8); --line:light-dark(#E4DFE0,#343036);
+    --accent:light-dark(#C8102E,#FF6B78); --tint:light-dark(#FBE3E6,#3A171D);
+  }
+  *{box-sizing:border-box;min-width:0}
+  body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 "Archivo","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .in{width:100%;max-width:1240px;margin:0 auto;padding-inline:max(20px,3vw)}
 
-    /* Dark surfaces */
-    --bg:#0A0A0C;
-    --surface:#141417;
-    --surface-2:#17171B;
-    --surface-3:#1D1D22;
+  /* Header: the logo's two interlocking rings, large and cropped, on the brand red */
+  .masthead{position:relative;overflow:hidden;background:var(--red);color:#fff}
+  .masthead .in{position:relative;display:flex;align-items:center;gap:26px;min-height:clamp(210px,27vw,300px);padding-block:36px}
+  .rings{position:absolute;right:max(-60px,calc(50vw - 700px));top:50%;height:175%;transform:translateY(-50%);pointer-events:none}
+  .brand-logo{flex:none;width:clamp(84px,10vw,124px);aspect-ratio:1;padding:12px;border-radius:22px;background:#fff;box-shadow:0 14px 34px rgba(80,0,14,.35)}
+  .brand-logo img{width:100%;height:100%;object-fit:contain;display:block}
+  h1{margin:0;font-size:clamp(2rem,5vw,3.5rem);font-weight:800;font-stretch:118%;letter-spacing:-.03em;line-height:1.02}
+  .masthead p{margin:10px 0 0;font-size:1.08rem;color:#FFE4E7}
 
-    --ink:#F4F4F7;
-    --ink-mid:#B4B4BE;
-    --ink-soft:#83838F;
+  /* App groups */
+  main{flex:1;padding-block:34px 48px}
+  .groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+  .group{background:var(--panel);border-radius:20px;padding:22px 12px 12px}
+  .group h2{margin:0 0 10px;padding-inline:14px;font-size:1.22rem;font-weight:750;font-stretch:110%;letter-spacing:-.015em}
+  .app-card{display:flex;gap:14px;align-items:flex-start;padding:13px 14px;border-radius:14px;color:inherit;text-decoration:none;transition:background .15s,box-shadow .15s}
+  .app-card:hover{background:var(--hover);box-shadow:0 6px 22px rgba(40,10,16,.10)}
+  .app-card:focus-visible{outline:3px solid var(--accent);outline-offset:-1px}
+  .app-icon{flex:none;width:50px;height:50px;display:grid;place-items:center;border-radius:14px;background:var(--tint);color:var(--accent);transition:background .15s,color .15s}
+  .app-icon svg{width:28px;height:28px;display:block}
+  .app-card:hover .app-icon{background:var(--red);color:#fff}
+  .app-text{flex:1}
+  .app-text strong{font-size:1.08rem;font-weight:700;line-height:1.3;margin-right:10px}
+  .desc,.card-sub{display:block;font-size:.94rem;line-height:1.5;color:var(--mid);margin-top:3px}
+  .card-sub{font-size:.86rem;font-weight:600;color:var(--ink);margin-top:5px}
+  .lock{display:inline-flex;align-items:center;gap:5px;font-size:.82rem;font-weight:600;color:var(--accent);white-space:nowrap}
+  .lock svg{width:13px;height:13px}
+  .arrow{flex:none;align-self:center;width:20px;height:20px;color:var(--mid);transition:transform .15s,color .15s}
+  .app-card:hover .arrow{transform:translateX(4px);color:var(--accent)}
 
-    --line:rgba(255,255,255,0.07);
-    --line-strong:rgba(255,255,255,0.12);
+  .portal-footer{border-top:1px solid var(--line);color:var(--mid);font-size:.88rem}
+  .portal-footer .in{display:flex;justify-content:space-between;gap:8px 20px;flex-wrap:wrap;padding-block:20px}
+  .portal-footer strong{color:var(--ink)}
 
-    --radius:16px;
-    --shadow:0 24px 60px -28px rgba(0,0,0,0.85);
-  }
+  /* Sign-in dialog */
+  .otp-overlay{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(30,6,11,.62)}
+  .otp-overlay.open{display:flex}
+  .otp-modal{position:relative;width:100%;max-width:390px;padding:34px 30px 26px;border-radius:22px;background:var(--bg);text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.4)}
+  .otp-close{position:absolute;top:8px;right:8px;width:44px;height:44px;border:0;background:none;color:var(--mid);font-size:26px;line-height:1;cursor:pointer}
+  .otp-icon{width:52px;height:52px;margin:0 auto 14px;display:grid;place-items:center;border-radius:15px;background:var(--tint);color:var(--accent)}
+  .otp-icon svg{width:24px;height:24px}
+  .otp-modal h2{margin:0 0 6px;font-size:1.35rem;font-weight:750}
+  .otp-modal p{margin:0 0 20px;font-size:.95rem;color:var(--mid)}
+  .otp-input{width:100%;margin-bottom:10px;padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--ink);font:inherit}
+  .otp-input:focus{outline:2px solid var(--accent);outline-offset:0}
+  .otp-btn{width:100%;padding:13px;border:0;border-radius:11px;background:var(--red);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+  .otp-btn:hover:not(:disabled){background:var(--red-dark)}
+  .otp-btn:disabled{opacity:.6;cursor:not-allowed}
+  .otp-msg{min-height:20px;margin-top:12px;font-size:.9rem}
+  .otp-msg.error{color:var(--accent)} .otp-msg.ok{color:light-dark(#17784A,#71D39E)}
 
-  *{box-sizing:border-box;}
-  html{color-scheme:dark;}
-  html,body{margin:0;padding:0;}
-  body{
-    min-height:100vh;
-    background:var(--bg);
-    color:var(--ink);
-    font-family:'Segoe UI',system-ui,-apple-system,'Inter',sans-serif;
-    -webkit-font-smoothing:antialiased;
-    padding:0 20px 56px;
-    position:relative;
-  }
-  /* Soft brand glow behind the page — subtle, not decorative noise */
-  body::before{
-    content:'';
-    position:fixed;inset:0;pointer-events:none;z-index:0;
-    background:
-      radial-gradient(760px 420px at 12% -6%, rgba(255,34,51,0.13) 0%, transparent 70%),
-      radial-gradient(620px 380px at 92% 4%, rgba(255,34,51,0.06) 0%, transparent 70%);
-  }
-  /* Brand hairline across the very top */
-  body::after{
-    content:'';
-    position:fixed;top:0;left:0;right:0;height:3px;z-index:3;
-    background:linear-gradient(90deg,var(--brand) 0%,var(--brand-deep) 42%,rgba(255,34,51,0.15) 78%,transparent 100%);
-  }
-  .shell{position:relative;z-index:1;max-width:1120px;margin:0 auto;}
-
-  /* ── Header ─────────────────────────────────────────────── */
-  .portal-head{
-    display:flex;align-items:center;gap:18px;
-    padding:38px 4px 26px;
-    flex-wrap:wrap;
-  }
-  .brand-logo{
-    width:58px;height:58px;border-radius:14px;flex-shrink:0;
-    background:#fff;padding:7px;
-    display:flex;align-items:center;justify-content:center;
-    box-shadow:0 10px 26px -12px rgba(0,0,0,0.9);
-  }
-  .brand-logo img{width:100%;height:100%;object-fit:contain;display:block;}
-  .portal-titles{flex:1 1 260px;min-width:0;}
-  .portal-titles h1{
-    margin:0;font-size:26px;font-weight:700;letter-spacing:-0.02em;line-height:1.15;
-  }
-  .portal-titles .sub{
-    margin-top:5px;font-size:11.5px;color:var(--ink-soft);
-    text-transform:uppercase;letter-spacing:0.16em;font-weight:600;
-  }
-  .head-meta{
-    display:inline-flex;align-items:center;gap:8px;
-    padding:8px 14px;border-radius:999px;
-    background:var(--surface);border:1px solid var(--line);
-    font-size:11.5px;font-weight:600;color:var(--ink-mid);
-    letter-spacing:0.04em;white-space:nowrap;
-  }
-  .head-meta svg{width:13px;height:13px;color:var(--brand);}
-
-  .rule{height:1px;background:linear-gradient(90deg,var(--line-strong),var(--line) 40%,transparent);margin-bottom:30px;}
-
-  /* ── Section label ──────────────────────────────────────── */
-  .section-row{
-    display:flex;align-items:baseline;gap:12px;
-    padding:0 4px;margin-bottom:16px;
-  }
-  .section-row h2{
-    margin:0;font-size:12px;font-weight:700;color:var(--ink-mid);
-    text-transform:uppercase;letter-spacing:0.14em;
-  }
-  .section-row .count{font-size:11.5px;color:var(--ink-soft);}
-
-  /* ── App grid ───────────────────────────────────────────── */
-  .apps-grid{
-    display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(282px,1fr));
-    gap:18px;
-  }
-  .app-card{
-    position:relative;overflow:hidden;
-    background:linear-gradient(165deg,var(--surface-2) 0%,var(--surface) 100%);
-    border:1px solid var(--line);
-    border-radius:var(--radius);
-    padding:26px 24px 22px;
-    text-decoration:none;color:var(--ink);
-    display:flex;flex-direction:column;gap:13px;
-    box-shadow:var(--shadow);
-    transition:transform .2s ease, border-color .2s ease, box-shadow .2s ease;
-  }
-  /* Thin brand edge that reveals on hover */
-  .app-card::before{
-    content:'';position:absolute;top:0;left:0;right:0;height:2px;
-    background:linear-gradient(90deg,var(--brand),var(--brand-deep));
-    opacity:0;transition:opacity .2s ease;
-  }
-  .app-card:hover{
-    transform:translateY(-3px);
-    border-color:var(--brand-line);
-    box-shadow:0 26px 60px -26px rgba(0,0,0,0.9), 0 0 0 1px rgba(255,34,51,0.10);
-  }
-  .app-card:hover::before{opacity:1;}
-  .app-card:focus-visible{outline:2px solid var(--brand);outline-offset:3px;}
-
-  .app-icon{
-    width:52px;height:52px;border-radius:15px;flex-shrink:0;
-    display:flex;align-items:center;justify-content:center;
-    background:
-      linear-gradient(150deg, rgba(255,34,51,0.26) 0%, rgba(255,34,51,0.08) 55%, rgba(255,34,51,0.03) 100%);
-    border:1px solid var(--brand-line);
-    box-shadow:
-      inset 0 1px 0 rgba(255,255,255,0.10),
-      inset 0 -8px 18px -12px rgba(255,34,51,0.55),
-      0 10px 24px -14px rgba(255,34,51,0.60);
-    transition:transform .2s ease, box-shadow .2s ease;
-  }
-  .app-icon svg{width:28px;height:28px;display:block;}
-  .app-card:hover .app-icon{
-    transform:translateY(-1px) scale(1.03);
-    box-shadow:
-      inset 0 1px 0 rgba(255,255,255,0.16),
-      inset 0 -8px 18px -12px rgba(255,34,51,0.75),
-      0 14px 30px -14px rgba(255,34,51,0.80);
-  }
-
-  .app-card h3{
-    margin:0;font-size:16.5px;font-weight:650;letter-spacing:-0.01em;line-height:1.34;
-    padding-right:30px;
-  }
-  .app-card .card-sub{
-    margin:-7px 0 0;font-size:12.5px;font-weight:600;color:var(--ink-mid);line-height:1.4;
-  }
-  .app-card p{margin:0;font-size:13px;color:var(--ink-soft);line-height:1.58;}
-  .app-card .go{
-    margin-top:auto;padding-top:6px;
-    font-size:12px;font-weight:700;color:var(--brand);
-    text-transform:uppercase;letter-spacing:0.08em;
-    display:flex;align-items:center;gap:7px;
-  }
-  .app-card .go .arrow{transition:transform .2s ease;display:inline-block;}
-  .app-card:hover .go .arrow{transform:translateX(4px);}
-
-  .lock-badge{
-    position:absolute;top:20px;right:20px;
-    width:26px;height:26px;border-radius:50%;
-    display:flex;align-items:center;justify-content:center;
-    background:rgba(255,255,255,0.05);
-    border:1px solid var(--line);
-    color:var(--ink-soft);
-  }
-  .lock-badge svg{width:12px;height:12px;}
-  .app-card:hover .lock-badge{color:var(--brand);border-color:var(--brand-line);background:var(--brand-wash);}
-
-  .more-tile{
-    border:1.5px dashed var(--line-strong);
-    border-radius:var(--radius);
-    display:flex;flex-direction:column;
-    align-items:center;justify-content:center;gap:10px;
-    text-align:center;padding:26px 24px;min-height:172px;
-    color:var(--ink-soft);font-size:12.5px;font-weight:600;
-    letter-spacing:0.03em;
-  }
-  .more-tile .plus{
-    width:34px;height:34px;border-radius:10px;
-    display:flex;align-items:center;justify-content:center;
-    border:1px solid var(--line-strong);color:var(--ink-soft);
-  }
-  .more-tile .plus svg{width:16px;height:16px;}
-
-  /* ── Footer ─────────────────────────────────────────────── */
-  .portal-footer{
-    margin-top:40px;padding-top:22px;
-    border-top:1px solid var(--line);
-    display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
-    font-size:11.5px;color:var(--ink-soft);
-  }
-  .portal-footer strong{color:var(--ink-mid);font-weight:600;}
-
-  /* ── Sign-in modal ──────────────────────────────────────── */
-  .otp-overlay{
-    position:fixed;inset:0;background:rgba(5,5,8,0.78);
-    backdrop-filter:blur(4px);
-    display:none;align-items:center;justify-content:center;z-index:100;padding:20px;
-  }
-  .otp-overlay.open{display:flex;}
-  .otp-modal{
-    background:var(--surface-2);border:1px solid var(--line-strong);border-radius:20px;
-    padding:34px 32px 30px;max-width:372px;width:100%;position:relative;
-    color:var(--ink);text-align:center;
-    box-shadow:0 40px 90px -30px rgba(0,0,0,0.95);
-  }
-  .otp-close{
-    position:absolute;top:12px;right:14px;background:none;border:none;
-    color:var(--ink-soft);font-size:24px;cursor:pointer;line-height:1;padding:4px;
-  }
-  .otp-close:hover{color:var(--ink);}
-  .otp-icon{
-    width:46px;height:46px;border-radius:13px;margin:0 auto 14px;
-    display:flex;align-items:center;justify-content:center;
-    background:var(--brand-wash);border:1px solid var(--brand-line);color:var(--brand);
-  }
-  .otp-icon svg{width:21px;height:21px;}
-  .otp-modal h2{margin:0 0 8px;font-size:18px;font-weight:700;letter-spacing:-0.01em;}
-  .otp-modal p{margin:0 0 22px;font-size:13px;color:var(--ink-soft);line-height:1.55;}
-  .otp-input{
-    width:100%;padding:12px 14px;border-radius:11px;
-    border:1px solid var(--line-strong);
-    background:var(--bg);color:var(--ink);
-    font-size:14px;font-family:inherit;text-align:left;
-    margin-bottom:10px;
-  }
-  .otp-input::placeholder{color:var(--ink-soft);}
-  .otp-input:focus{outline:none;border-color:var(--brand-line);box-shadow:0 0 0 3px rgba(255,34,51,0.12);}
-  .otp-btn{
-    width:100%;padding:12px;border-radius:11px;border:none;
-    background:linear-gradient(135deg,var(--brand) 0%,var(--brand-deep) 100%);
-    color:#fff;font-family:inherit;font-weight:700;font-size:14px;
-    cursor:pointer;margin-top:4px;
-    transition:filter .18s ease;
-  }
-  .otp-btn:hover:not(:disabled){filter:brightness(1.12);}
-  .otp-btn:disabled{opacity:0.55;cursor:not-allowed;}
-  .otp-msg{margin-top:14px;font-size:12.5px;min-height:16px;}
-  .otp-msg.error{color:var(--brand-hot);}
-  .otp-msg.ok{color:#34D399;}
-
+  @media (min-width:1001px){.arrow{display:none}.masthead .in{min-height:clamp(200px,20vw,250px)}}
+  @media (max-width:1000px){.groups{grid-template-columns:minmax(0,1fr)}}
   @media (max-width:600px){
-    body{padding:0 14px 40px;}
-    .portal-head{padding:28px 2px 22px;gap:14px;}
-    .brand-logo{width:50px;height:50px;}
-    .portal-titles h1{font-size:21px;}
-    .head-meta{display:none;}
-    .app-card{padding:22px 20px 20px;}
+    .masthead .in{gap:16px;min-height:170px;padding-block:26px}.brand-logo{border-radius:18px;padding:9px}.rings{opacity:.55}
+    .masthead p{font-size:.98rem;margin-top:6px}main{padding-block:20px 32px}.groups{gap:14px}.group{padding:18px 6px 6px}.app-card{gap:13px;padding:14px 10px}
   }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 
-<div class="shell">
-  <header class="portal-head">
+<header class="masthead">
+  <svg class="rings" viewBox="0 0 640 520" fill="none" stroke-width="58" aria-hidden="true">
+    <path d="M330 118A165 165 0 1 0 330 402" stroke="#DE2239"/>
+    <path d="M556 150A165 165 0 1 0 590 268H440" stroke="#8E0A1F"/>
+  </svg>
+  <div class="in">
     <div class="brand-logo"><img src="data:image/jpeg;base64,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" alt="Chamaria Group logo"></div>
-    <div class="portal-titles">
-      <h1>Chamaria Group</h1>
-      <div class="sub">Business Portal</div>
-    </div>
-    <div class="head-meta">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>
-      Internal use · Secure access
-    </div>
-  </header>
-
-  <div class="rule"></div>
-
-  <div class="section-row">
-    <h2>Applications</h2>
-    <span class="count">6 active</span>
+    <div><h1>Chamaria Group</h1><p>Business portal for internal use</p></div>
   </div>
+</header>
 
-  <div class="apps-grid">
-    <a class="app-card gated" href="IT ASSET MGMT/index.html">
-      <span class="lock-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg></span>
-      <div class="app-icon">
-        <!-- Monitor with an inline analytics readout + network node -->
-        <svg viewBox="0 0 24 24" fill="none">
-          <defs>
-            <linearGradient id="gIt" x1="2" y1="3" x2="21" y2="20" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#FF7A85"/><stop offset=".55" stop-color="#FF2233"/><stop offset="1" stop-color="#C4101F"/>
-            </linearGradient>
-          </defs>
-          <rect x="1.9" y="3.1" width="20.2" height="13.6" rx="2.6" fill="url(#gIt)" opacity=".20"/>
-          <rect x="1.9" y="3.1" width="20.2" height="13.6" rx="2.6" stroke="url(#gIt)" stroke-width="1.5"/>
-          <path d="M6.3 13V10.3M9.7 13V7.6M13.1 13v-3.4M16.5 13V8.8" stroke="url(#gIt)" stroke-width="1.7" stroke-linecap="round"/>
-          <path d="M8.9 20.6h6.2M12 16.7v3.9" stroke="url(#gIt)" stroke-width="1.7" stroke-linecap="round"/>
-          <circle cx="19.4" cy="6.2" r="1.5" fill="url(#gIt)"/>
-        </svg>
-      </div>
-      <h3>IT Asset Management &amp; Helpdesk</h3>
-      <p>Assets, companies, employees, tickets, IT projects, office network &amp; live security status.</p>
-      <div class="go">Open <span class="arrow">→</span></div>
-    </a>
-
-    <a class="app-card" href="MBAI/index.html">
-      <div class="app-icon">
-        <!-- Graduation cap with tassel + AI spark (MBAI) -->
-        <svg viewBox="0 0 24 24" fill="none">
-          <defs>
-            <linearGradient id="gLearn" x1="2" y1="3" x2="21" y2="20" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#FF7A85"/><stop offset=".55" stop-color="#FF2233"/><stop offset="1" stop-color="#C4101F"/>
-            </linearGradient>
-          </defs>
-          <path d="M12 4.1 22.3 8.7 12 13.3 1.7 8.7 12 4.1Z" fill="url(#gLearn)" opacity=".24"/>
-          <path d="M12 4.1 22.3 8.7 12 13.3 1.7 8.7 12 4.1Z" stroke="url(#gLearn)" stroke-width="1.5" stroke-linejoin="round"/>
-          <path d="M5.9 10.6v4.6c0 1.75 2.73 3.15 6.1 3.15s6.1-1.4 6.1-3.15v-4.6" stroke="url(#gLearn)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M20.7 9.6v4.1" stroke="url(#gLearn)" stroke-width="1.4" stroke-linecap="round"/>
-          <circle cx="20.7" cy="14.9" r="1.2" fill="url(#gLearn)"/>
-          <path d="M4.6 2.3 5.25 4.05 7 4.7 5.25 5.35 4.6 7.1 3.95 5.35 2.2 4.7 3.95 4.05 4.6 2.3Z" fill="url(#gLearn)"/>
-        </svg>
-      </div>
-      <h3>MBAI-CEOIT BOX</h3>
-      <div class="card-sub">Learning Progress &amp; Implementation Update</div>
-      <p>CEO IT business learning programme — meetings, attendance and learning tracker for the coaching programme.</p>
-      <div class="go">Open <span class="arrow">→</span></div>
-    </a>
-
-    <a class="app-card" href="HRMS/index.html">
-      <div class="app-icon">
-        <!-- People + approval check (attendance, leave, payroll) -->
-        <svg viewBox="0 0 24 24" fill="none">
-          <defs>
-            <linearGradient id="gHr" x1="2" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#FF7A85"/><stop offset=".55" stop-color="#FF2233"/><stop offset="1" stop-color="#C4101F"/>
-            </linearGradient>
-          </defs>
-          <circle cx="9.4" cy="7.5" r="3.6" fill="url(#gHr)" opacity=".26"/>
-          <circle cx="9.4" cy="7.5" r="3.6" stroke="url(#gHr)" stroke-width="1.5"/>
-          <path d="M2.8 20.4c0-3.6 2.95-6.2 6.6-6.2 2.05 0 3.9.82 5.15 2.15" stroke="url(#gHr)" stroke-width="1.5" stroke-linecap="round"/>
-          <path d="M15.9 4.9a3.05 3.05 0 0 1 0 5.9" stroke="url(#gHr)" stroke-width="1.4" stroke-linecap="round"/>
-          <path d="M15.3 19.3 17 21l3.2-3.4" stroke="url(#gHr)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </div>
-      <h3>Chamaria Group HRMS</h3>
-      <p>Leave, attendance, approvals, employee self-service and more — signs in with its own HR-issued login.</p>
-      <div class="go">Open <span class="arrow">→</span></div>
-    </a>
-
-    <a class="app-card" href="ATTENDANCE/index.html">
-      <div class="app-icon">
-        <!-- Map pin inside a geo-fence ring -->
-        <svg viewBox="0 0 24 24" fill="none">
-          <defs>
-            <linearGradient id="gAt" x1="2" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#FF7A85"/><stop offset=".55" stop-color="#FF2233"/><stop offset="1" stop-color="#C4101F"/>
-            </linearGradient>
-          </defs>
-          <ellipse cx="12" cy="18.6" rx="8.6" ry="2.9" stroke="url(#gAt)" stroke-width="1.4" stroke-dasharray="2.2 2"/>
-          <path d="M12 2.6a6 6 0 0 0-6 6c0 4.4 6 9.8 6 9.8s6-5.4 6-9.8a6 6 0 0 0-6-6Z" fill="url(#gAt)" opacity=".22"/>
-          <path d="M12 2.6a6 6 0 0 0-6 6c0 4.4 6 9.8 6 9.8s6-5.4 6-9.8a6 6 0 0 0-6-6Z" stroke="url(#gAt)" stroke-width="1.5" stroke-linejoin="round"/>
-          <path d="m9.6 8.7 1.7 1.7 3.2-3.3" stroke="url(#gAt)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </div>
-      <h3>Geo Attendance</h3>
-      <p>Check in and out from inside the office geo-fence with a live photo, with presence tracking and admin reports.</p>
-      <div class="go">Open <span class="arrow">→</span></div>
-    </a>
-
-    <a class="app-card gated" href="https://evolvepack-dashboard.streamlit.app/" target="_blank" rel="noopener noreferrer">
-      <span class="lock-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg></span>
-      <div class="app-icon">
-        <!-- Dashboard panel with an area-filled upward trend -->
-        <svg viewBox="0 0 24 24" fill="none">
-          <defs>
-            <linearGradient id="gFin" x1="2" y1="3" x2="21" y2="20" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#FF7A85"/><stop offset=".55" stop-color="#FF2233"/><stop offset="1" stop-color="#C4101F"/>
-            </linearGradient>
-          </defs>
-          <rect x="2.3" y="2.9" width="19.4" height="18.2" rx="3.2" fill="url(#gFin)" opacity=".14"/>
-          <rect x="2.3" y="2.9" width="19.4" height="18.2" rx="3.2" stroke="url(#gFin)" stroke-width="1.5"/>
-          <path d="M5.9 15.8 9.5 11.9 12.5 14.2 18.1 8.1V17.7H5.9V15.8Z" fill="url(#gFin)" opacity=".26"/>
-          <path d="M5.9 15.8 9.5 11.9 12.5 14.2 18.1 8.1" stroke="url(#gFin)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M14.7 8.1h3.4v3.4" stroke="url(#gFin)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </div>
-      <h3>Evolvepack Finance Dashboard</h3>
-      <p>Evolvepack Pvt. Ltd. — finance dashboard and reporting.</p>
-      <div class="go">Open <span class="arrow">→</span></div>
-    </a>
-
-    <a class="app-card" href="SACHIN EQUIPMENT/index.html">
-      <div class="app-icon">
-        <!-- Stethoscope with a filled diaphragm + pulse tick -->
-        <svg viewBox="0 0 24 24" fill="none">
-          <defs>
-            <linearGradient id="gMed" x1="2" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#FF7A85"/><stop offset=".55" stop-color="#FF2233"/><stop offset="1" stop-color="#C4101F"/>
-            </linearGradient>
-          </defs>
-          <path d="M5.1 3.4v4.4a4.1 4.1 0 0 0 8.2 0V3.4" stroke="url(#gMed)" stroke-width="1.6" stroke-linecap="round"/>
-          <path d="M3.7 3.4h2.8M11.9 3.4h2.8" stroke="url(#gMed)" stroke-width="1.6" stroke-linecap="round"/>
-          <path d="M9.2 11.9v2.8a4.7 4.7 0 0 0 9.4 0v-1.3" stroke="url(#gMed)" stroke-width="1.6" stroke-linecap="round"/>
-          <circle cx="18.6" cy="10.6" r="2.9" fill="url(#gMed)" opacity=".30"/>
-          <circle cx="18.6" cy="10.6" r="2.9" stroke="url(#gMed)" stroke-width="1.5"/>
-          <path d="M2.6 18.4h2.1l1.1-2 1.3 3.4 1-1.4h1.2" stroke="url(#gMed)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </div>
-      <h3>Sachin Chamaria Page</h3>
-      <p>Medical equipment register and Boccia sports records — invoices and certificates in one place.</p>
-      <div class="go">Open <span class="arrow">→</span></div>
-    </a>
-
-    <a class="app-card" href="daftarbox/index.html">
-      <div class="app-icon">
-        <svg viewBox="0 0 24 24" fill="none">
-          <defs>
-            <linearGradient id="gDfb" x1="2" y1="3" x2="21" y2="20" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#FF7A85"/><stop offset=".55" stop-color="#FF2233"/><stop offset="1" stop-color="#C4101F"/>
-            </linearGradient>
-          </defs>
-          <rect x="2.5" y="2.5" width="8.5" height="8.5" rx="2" fill="url(#gDfb)" opacity=".22"/>
-          <rect x="2.5" y="2.5" width="8.5" height="8.5" rx="2" stroke="url(#gDfb)" stroke-width="1.5"/>
-          <rect x="13" y="2.5" width="8.5" height="8.5" rx="2" fill="url(#gDfb)" opacity=".22"/>
-          <rect x="13" y="2.5" width="8.5" height="8.5" rx="2" stroke="url(#gDfb)" stroke-width="1.5"/>
-          <rect x="2.5" y="13" width="8.5" height="8.5" rx="2" fill="url(#gDfb)" opacity=".22"/>
-          <rect x="2.5" y="13" width="8.5" height="8.5" rx="2" stroke="url(#gDfb)" stroke-width="1.5"/>
-          <path d="M13 17.25h8.5M17.25 13v8.5" stroke="url(#gDfb)" stroke-width="1.7" stroke-linecap="round"/>
-        </svg>
-      </div>
-      <h3>Core Tools</h3>
-      <div class="card-sub">PDF · Video · Audio · Wi-Fi · IT Assets · Security</div>
-      <p>Edit PDFs, trim videos, plan Wi-Fi, manage IT assets and more — 54 free tools, all in your browser.</p>
-      <div class="go">Open <span class="arrow">→</span></div>
-    </a>
-
-    <a class="app-card" href="IT-LEARNING/index.html">
-      <div class="app-icon">
-        <svg viewBox="0 0 24 24" fill="none">
-          <defs>
-            <linearGradient id="gWl" x1="2" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#FF7A85"/><stop offset=".55" stop-color="#FF2233"/><stop offset="1" stop-color="#C4101F"/>
-            </linearGradient>
-          </defs>
-          <path d="M12 12.5 8.5 21.5M12 12.5l3.5 9M9.6 18.5h4.8" stroke="url(#gWl)" stroke-width="1.6" stroke-linecap="round"/>
-          <circle cx="12" cy="11" r="1.8" fill="url(#gWl)"/>
-          <path d="M8.4 7.6a5 5 0 0 0 0 6.8M15.6 7.6a5 5 0 0 1 0 6.8M5.6 4.8a9 9 0 0 0 0 12.4M18.4 4.8a9 9 0 0 1 0 12.4" stroke="url(#gWl)" stroke-width="1.5" stroke-linecap="round"/>
-        </svg>
-      </div>
-      <h3>IT Learning</h3>
-      <div class="card-sub">Wireless · Network · Firewall</div>
-      <p>Animated lessons with Hindi audio — Wi-Fi, mobile data, IP, DNS, OSI, firewall rules, VPN. English / Hinglish dono mein.</p>
-      <div class="go">Open <span class="arrow">→</span></div>
-    </a>
-
-    <a class="app-card" href="SOLAR-CONCEPT/index.html">
-      <div class="app-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#FF2233" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="8" r="3.2"/><path d="M12 1.8v1.6M5.8 8H4.2M19.8 8h-1.6M7.6 3.6l1.1 1.1M16.4 3.6l-1.1 1.1M3 17c2 -1.6 4 -1.6 6 0s4 1.6 6 0 4 -1.6 6 0M3 21c2 -1.6 4 -1.6 6 0s4 1.6 6 0 4 -1.6 6 0"/></svg>
-      </div>
-      <h3>Concept Lab</h3>
-      <div class="card-sub">Samudra Solar Steam</div>
-      <p>Dhoop concentrate karke samudri paani se bijli + meetha paani + namak — animated prototype, practicality check aur calculator.</p>
-      <div class="go">Open <span class="arrow">→</span></div>
-    </a>
-
-    <div class="more-tile">
-      <span class="plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
-      More apps coming soon
-    </div>
+<main class="in">
+  <div class="groups">
+    <section class="group" aria-labelledby="g1">
+      <h2 id="g1">IT department</h2>
+      <a class="app-card gated" href="IT ASSET MGMT/index.html">
+        <span class="app-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="1.9" y="3.1" width="20.2" height="13.6" rx="2.6" fill="currentColor" opacity=".20"/><rect x="1.9" y="3.1" width="20.2" height="13.6" rx="2.6" stroke="currentColor" stroke-width="1.5"/><path d="M6.3 13V10.3M9.7 13V7.6M13.1 13v-3.4M16.5 13V8.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M8.9 20.6h6.2M12 16.7v3.9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="19.4" cy="6.2" r="1.5" fill="currentColor"/></svg></span>
+        <span class="app-text">
+          <strong>IT Asset Management &amp; Helpdesk</strong><span class="lock"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>Sign-in needed</span>
+          <span class="desc">Assets, companies, employees, tickets, IT projects, office network &amp; live security status.</span>
+        </span>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="app-card" href="daftarbox/daily-work/index.html">
+        <span class="app-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="17.5" rx="2.6" fill="currentColor" opacity=".22"/><rect x="4" y="4" width="16" height="17.5" rx="2.6" stroke="currentColor" stroke-width="1.5"/><rect x="8.5" y="2.3" width="7" height="3.6" rx="1.3" fill="currentColor"/><path d="m7.4 11 1.3 1.3 2.3-2.5M7.4 16.4l1.3 1.3 2.3-2.5M13.4 11.2h3.4M13.4 16.6h3.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="app-text">
+          <strong>Daily IT Work Report</strong>
+          <span class="desc">Record the IT work done each day, follow up pending jobs, and make daily, weekly and monthly reports.</span>
+          <span class="card-sub">Work Entry · Pending Jobs · Reports</span>
+        </span>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="app-card" href="IT-LEARNING/index.html">
+        <span class="app-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M12 12.5 8.5 21.5M12 12.5l3.5 9M9.6 18.5h4.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="11" r="1.8" fill="currentColor"/><path d="M8.4 7.6a5 5 0 0 0 0 6.8M15.6 7.6a5 5 0 0 1 0 6.8M5.6 4.8a9 9 0 0 0 0 12.4M18.4 4.8a9 9 0 0 1 0 12.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
+        <span class="app-text">
+          <strong>IT Learning</strong>
+          <span class="desc">Animated lessons with Hindi audio — Wi-Fi, mobile data, IP, DNS, OSI, firewall rules, VPN. English / Hinglish dono mein.</span>
+          <span class="card-sub">Wireless · Network · Firewall</span>
+        </span>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </section>
+    <section class="group" aria-labelledby="g2">
+      <h2 id="g2">People and learning</h2>
+      <a class="app-card" href="HRMS/index.html">
+        <span class="app-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="9.4" cy="7.5" r="3.6" fill="currentColor" opacity=".26"/><circle cx="9.4" cy="7.5" r="3.6" stroke="currentColor" stroke-width="1.5"/><path d="M2.8 20.4c0-3.6 2.95-6.2 6.6-6.2 2.05 0 3.9.82 5.15 2.15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M15.9 4.9a3.05 3.05 0 0 1 0 5.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M15.3 19.3 17 21l3.2-3.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="app-text">
+          <strong>Chamaria Group HRMS</strong>
+          <span class="desc">Leave, attendance, approvals, employee self-service and more — signs in with its own HR-issued login.</span>
+        </span>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="app-card" href="ATTENDANCE/index.html">
+        <span class="app-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><ellipse cx="12" cy="18.6" rx="8.6" ry="2.9" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 2"/><path d="M12 2.6a6 6 0 0 0-6 6c0 4.4 6 9.8 6 9.8s6-5.4 6-9.8a6 6 0 0 0-6-6Z" fill="currentColor" opacity=".22"/><path d="M12 2.6a6 6 0 0 0-6 6c0 4.4 6 9.8 6 9.8s6-5.4 6-9.8a6 6 0 0 0-6-6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m9.6 8.7 1.7 1.7 3.2-3.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="app-text">
+          <strong>Geo Attendance</strong>
+          <span class="desc">Check in and out from inside the office geo-fence with a live photo, with presence tracking and admin reports.</span>
+        </span>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="app-card" href="MBAI/index.html">
+        <span class="app-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M12 4.1 22.3 8.7 12 13.3 1.7 8.7 12 4.1Z" fill="currentColor" opacity=".24"/><path d="M12 4.1 22.3 8.7 12 13.3 1.7 8.7 12 4.1Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M5.9 10.6v4.6c0 1.75 2.73 3.15 6.1 3.15s6.1-1.4 6.1-3.15v-4.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.7 9.6v4.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="20.7" cy="14.9" r="1.2" fill="currentColor"/><path d="M4.6 2.3 5.25 4.05 7 4.7 5.25 5.35 4.6 7.1 3.95 5.35 2.2 4.7 3.95 4.05 4.6 2.3Z" fill="currentColor"/></svg></span>
+        <span class="app-text">
+          <strong>MBAI-CEOIT BOX</strong>
+          <span class="desc">CEO IT business learning programme — meetings, attendance and learning tracker for the coaching programme.</span>
+          <span class="card-sub">Learning Progress &amp; Implementation Update</span>
+        </span>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </section>
+    <section class="group" aria-labelledby="g3">
+      <h2 id="g3">Business and tools</h2>
+      <a class="app-card gated" href="https://evolvepack-dashboard.streamlit.app/" target="_blank" rel="noopener noreferrer">
+        <span class="app-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="2.3" y="2.9" width="19.4" height="18.2" rx="3.2" fill="currentColor" opacity=".14"/><rect x="2.3" y="2.9" width="19.4" height="18.2" rx="3.2" stroke="currentColor" stroke-width="1.5"/><path d="M5.9 15.8 9.5 11.9 12.5 14.2 18.1 8.1V17.7H5.9V15.8Z" fill="currentColor" opacity=".26"/><path d="M5.9 15.8 9.5 11.9 12.5 14.2 18.1 8.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.7 8.1h3.4v3.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="app-text">
+          <strong>Evolvepack Finance Dashboard</strong><span class="lock"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>Sign-in needed</span>
+          <span class="desc">Evolvepack Pvt. Ltd. — finance dashboard and reporting.</span>
+        </span>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="app-card" href="SACHIN EQUIPMENT/index.html">
+        <span class="app-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M5.1 3.4v4.4a4.1 4.1 0 0 0 8.2 0V3.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M3.7 3.4h2.8M11.9 3.4h2.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M9.2 11.9v2.8a4.7 4.7 0 0 0 9.4 0v-1.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="18.6" cy="10.6" r="2.9" fill="currentColor" opacity=".30"/><circle cx="18.6" cy="10.6" r="2.9" stroke="currentColor" stroke-width="1.5"/><path d="M2.6 18.4h2.1l1.1-2 1.3 3.4 1-1.4h1.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="app-text">
+          <strong>Sachin Chamaria Page</strong>
+          <span class="desc">Medical equipment register and Boccia sports records — invoices and certificates in one place.</span>
+        </span>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="app-card" href="daftarbox/index.html">
+        <span class="app-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="2.5" y="2.5" width="8.5" height="8.5" rx="2" fill="currentColor" opacity=".22"/><rect x="2.5" y="2.5" width="8.5" height="8.5" rx="2" stroke="currentColor" stroke-width="1.5"/><rect x="13" y="2.5" width="8.5" height="8.5" rx="2" fill="currentColor" opacity=".22"/><rect x="13" y="2.5" width="8.5" height="8.5" rx="2" stroke="currentColor" stroke-width="1.5"/><rect x="2.5" y="13" width="8.5" height="8.5" rx="2" fill="currentColor" opacity=".22"/><rect x="2.5" y="13" width="8.5" height="8.5" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M13 17.25h8.5M17.25 13v8.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+        <span class="app-text">
+          <strong>Core Tools</strong>
+          <span class="desc">Edit PDFs, trim videos, plan Wi-Fi, manage IT assets and more — 56 free tools, all in your browser.</span>
+          <span class="card-sub">PDF · Video · Audio · Wi-Fi · IT Assets · Security</span>
+        </span>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </section>
   </div>
+</main>
 
-  <footer class="portal-footer">
-    <div><strong>Chamaria Group</strong> — Business Portal</div>
-    <div>Maintained by Ravi Gosain · IT Administrator</div>
-  </footer>
-</div>
+<footer class="portal-footer"><div class="in">
+  <div><strong>Chamaria Group</strong> business portal</div>
+  <div>Maintained by Ravi Gosain, IT Administrator</div>
+</div></footer>
 
 <div class="otp-overlay" id="otpOverlay">
-  <div class="otp-modal">
+  <div class="otp-modal" role="dialog" aria-modal="true" aria-labelledby="otpTitle">
     <button class="otp-close" id="otpClose" aria-label="Close">&times;</button>
     <div class="otp-icon">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>
     </div>
-    <h2>Sign in required</h2>
+    <h2 id="otpTitle">Sign in required</h2>
     <p>This app is protected. Sign in with your Chamaria Group account to continue.</p>
 
-    <input type="email" id="loginEmail" class="otp-input" placeholder="Email" autocomplete="username">
-    <input type="password" id="loginPassword" class="otp-input" placeholder="Password" autocomplete="current-password">
+    <input type="email" id="loginEmail" class="otp-input" placeholder="Email" aria-label="Email" autocomplete="username">
+    <input type="password" id="loginPassword" class="otp-input" placeholder="Password" aria-label="Password" autocomplete="current-password">
     <button class="otp-btn" id="loginBtn">Sign In &amp; Open</button>
 
     <div class="otp-msg" id="otpMsg"></div>
@@ -545,6 +250,7 @@ document.querySelectorAll('.app-card.gated').forEach(card => {
 });
 
 document.getElementById('otpClose').addEventListener('click', otpHide);
+document.addEventListener('keydown', e => { if(e.key === 'Escape') otpHide(); });
 document.getElementById('otpOverlay').addEventListener('click', e => { if(e.target.id === 'otpOverlay') otpHide(); });
 
 async function doLogin(){
