@@ -72,6 +72,7 @@ select{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:7p
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{[hidden]{display:none!important}.history.rep{display:block!important;overflow:visible}.rep td,.rep th{white-space:normal;font-size:11px;padding:4px}}
 .brand{display:flex;align-items:center;gap:14px}.logo{height:52px;width:auto;display:block}
+@media print{body.jrprint #backupView>:not(#jrBox){display:none!important}}
 .navlink{border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:14px;color:var(--brand);font-weight:600;text-decoration:none}
 .navlink:hover{background:var(--bg)}
 </style>
@@ -171,6 +172,27 @@ toWork(); addEventListener("hashchange", toWork);
     <div class="history rep noprint"><h3>Saved weekly reports</h3><table id="wSaved"></table></div>
   </div>
   <div id="backupView" hidden>
+    <div id="jrBox">
+      <div class="bar noprint" style="margin-bottom:12px">
+        <label>Upload Job Summary Report (PDF)<input type="file" id="jrFile" accept=".pdf"></label>
+        <label>Uploaded reports<select id="jrDate"></select></label>
+        <label>System<select id="jrSys"></select></label>
+        <span id="jrMsg" role="status" style="font-size:13px;color:var(--muted)"></span>
+      </div>
+      <div id="jrOut" hidden style="margin-bottom:16px">
+        <div class="bar noprint">
+          <button type="button" class="primary" id="jrSave">Save to backup status</button>
+          <button type="button" id="jrXlsx">Export Excel</button>
+          <button type="button" id="jrPrint">Print / PDF</button>
+          <button type="button" id="jrMail">Send Gmail</button>
+          <button type="button" id="jrDel">Delete report</button>
+        </div>
+        <h2 id="jrTitle" style="font-size:17px"></h2>
+        <div class="stats" id="jrStats"></div>
+        <div class="history rep"><h3>Need attention</h3><table id="jrBad"></table></div>
+        <div class="history rep"><h3>All jobs</h3><table id="jrAll"></table></div>
+      </div>
+    </div>
     <form class="bar noprint" id="bForm" style="margin-bottom:12px">
       <label>Date<input type="date" id="bDate" required></label>
       <label>System<select id="bSet" required></select></label>
@@ -190,10 +212,12 @@ toWork(); addEventListener("hashchange", toWork);
     <div class="history rep"><h3>System-wise backup status (update date and remarks here)</h3>
       <div class="bar noprint" style="margin-bottom:10px">
         <button type="button" id="bTpl">Download Excel template</button>
-        <label>Update from Excel / CSV file(s)<input type="file" id="bImp" accept=".xlsx,.xls,.csv" multiple></label>
+        <label>Update from Excel / CSV / Job Summary PDF<input type="file" id="bImp" accept=".xlsx,.xls,.csv,.pdf" multiple></label>
         <span style="font-size:12px;color:var(--muted)">Columns: System, Date, Status (Done / Not done / Partial), Remarks, Branch (optional, for new systems). Rows with blank Status are ignored.</span>
       </div>
       <table id="bLatest"></table></div>
+    <div class="history rep"><h3>Status history (date-wise, click a date to see its entries)</h3><table id="bHist" class="checks"></table></div>
+    <div class="history rep"><h3>Uploaded job report history</h3><table id="jrHist" class="checks"></table></div>
     <div class="bar noprint" style="margin:12px 0">
       <label>From<input type="date" id="bfFrom"></label>
       <label>To<input type="date" id="bfTo"></label>
@@ -866,7 +890,8 @@ const hm = m => m == null ? "—" : Math.floor(m / 60) + "h " + m % 60 + "m";
 const toGB = b => (+b.size || 0) * ({MB:1/1024, GB:1, TB:1024}[b.unit] || 1);
 const fmtGB = g => g >= 1024 ? (g / 1024).toFixed(2) + " TB" : g.toFixed(1) + " GB";
 const bSize = b => b.size === "" || b.size == null ? "—" : b.size + " " + b.unit;
-const newest = (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
+const stamp = b => b.at || +(String(b.id).match(/\d{13}/) || [0])[0];
+const newest = (a, b) => b.date.localeCompare(a.date) || stamp(b) - stamp(a) || b.id.localeCompare(a.id);
 let bEdit = null, bRows = [];
 
 function fillSelect(el, items) {
@@ -898,6 +923,7 @@ function latestInfo() {
 }
 
 function renderBackups() {
+  renderHistory();
   fillSelect("bsBranch", branches.map(b => [b.id, b.label]));
   options("bfBranch", branches.map(b => [b.id, b.label]));
   fillSelect("bSet", bcfg.sets.map(x => [x.id, x.label]));
@@ -1068,8 +1094,10 @@ async function readSheet(file) {
   return parseCsv(await file.text());
 }
 $("bImp").onchange = async () => {
-  const files = [...$("bImp").files];
-  if (!files.length) return;
+  const picked = [...$("bImp").files];
+  for (const f of picked.filter(f => /\.pdf$/i.test(f.name))) await jImport(f);
+  const files = picked.filter(f => !/\.pdf$/i.test(f.name));
+  if (!files.length) { $("bImp").value = ""; return; }
   try {
     const get = (row, names) => { const k = Object.keys(row).find(k => names.includes(normKey(k))); return k === undefined ? "" : row[k]; };
     const add = [], skipped = [], newNames = [];
@@ -1108,17 +1136,56 @@ $("bImp").onchange = async () => {
   $("bImp").value = "";
 };
 $("bTpl").onclick = () => {
-  const rows = [["System", "Date", "Status", "Remarks", "Branch"], ...bcfg.sets.map(x => [x.label, today(), "", "", brName(x.branch)])];
+  const rows = [["System", "Date", "Status", "Remarks", "Branch"], ...bcfg.sets.map(x => {
+    const b = backups.filter(b => b.set === x.id).sort(newest)[0];
+    // Filled from today's entry or an uploaded job report; other rows stay blank.
+    if (!b || (b.date !== today() && !b.id.startsWith("jr_"))) return [x.label, today(), "", "", brName(x.branch)];
+    return [x.label, b.date, b.status === "Success" ? "Done" : b.status === "Failed" ? "Not done" : b.status, b.remarks, brName(x.branch)];
+  })];
   if (window.XLSX) {
     const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = [{wch:30}, {wch:14}, {wch:16}, {wch:40}];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Backup status");
     XLSX.writeFile(wb, "Backup Status Update " + today() + ".xlsx");
   } else {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(v => '"' + v + '"').join(",")).join("\r\n")], {type:"text/csv"}));
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(",")).join("\r\n")], {type:"text/csv"}));
     a.download = "Backup Status Update " + today() + ".csv"; a.click();
   }
 };
+
+// ---- History: built from saved entries and uploaded reports, so it is kept automatically
+function renderHistory() {
+  const dates = [...new Set(backups.map(b => b.date))].sort().reverse();
+  table("bHist", ["Date", ...bcfg.sets.map(s => s.label)], dates.length ? dates.map(d => [nice(d), ...bcfg.sets.map(s => {
+    const b = backups.filter(x => x.set === s.id && x.date === d).sort(newest)[0];
+    return !b ? "—" : b.status === "Success" ? "Done" : b.status;
+  })]) : [["No entries yet", ...bcfg.sets.map(() => "")]]);
+  dates.forEach((d, n) => {
+    const row = $("bHist").tBodies[0].rows[n], a = document.createElement("a");
+    a.textContent = nice(d);
+    a.onclick = () => { $("bfFrom").value = d; $("bfTo").value = d; renderBackups(); $("bLog").scrollIntoView(); };
+    row.cells[0].replaceChildren(a);
+    bcfg.sets.forEach((s, k) => {
+      const b = backups.filter(x => x.set === s.id && x.date === d).sort(newest)[0], c = row.cells[k + 1];
+      if (b) { c.style.cssText = "font-weight:600;color:" + bColor(b.status); c.title = b.remarks; }
+    });
+  });
+
+  const keys = Object.keys(jReports).sort().reverse();
+  table("jrHist", ["Report date", "Uploaded on", "Uploaded by", "Jobs", "Completed", "Delayed", "Failed", "Problem clients", "Actions"],
+    keys.length ? keys.map(k => {
+      const r = jReports[k], s = jSummary(r);
+      return [nice(k), r.uploaded || "—", r.by || "—", s.client.length, s.count("Completed"), s.count("Delayed"), s.count("Failed"),
+        [...new Set(s.bad.map(j => j.client))].join(", ") || "None", ""];
+    }) : [["No report uploaded yet", "", "", "", "", "", "", "", ""]]);
+  keys.forEach((k, n) => {
+    const row = $("jrHist").tBodies[0].rows[n], b = document.createElement("button");
+    row.cells[7].style.whiteSpace = "normal";
+    b.type = "button"; b.textContent = "Open";
+    b.onclick = () => { renderJobReport(); $("jrDate").value = k; renderJobReport(); $("jrBox").scrollIntoView(); };
+    row.cells[8].append(b);
+  });
+}
 
 // ---- Branches
 function renderBranches() {
@@ -1168,7 +1235,7 @@ $("general").onsubmit = e => {
   store(GKEY, general); applyGeneral();
   alert("Settings saved.");
 };
-const KEYS = [KEY, TKEY, SKEY, FKEY, LKEY, GKEY, UKEY, MKEY, WKEY, BKEY, BCKEY, LOGOKEY, BRKEY];
+const KEYS = [KEY, TKEY, SKEY, FKEY, LKEY, GKEY, UKEY, MKEY, WKEY, BKEY, BCKEY, LOGOKEY, BRKEY, KEY + "JobReports"];
 $("backup").onclick = () => {
   const data = {};
   KEYS.forEach(k => { const v = localStorage.getItem(k); if (v) data[k] = v; });
@@ -1192,6 +1259,188 @@ $("restore").onchange = async () => {
   } catch (e) { alert("This is not a valid backup file."); }
   $("restore").value = "";
 };
+// ---- Job Summary Report (Commvault PDF) upload
+const JRKEY = KEY + "JobReports";
+const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+const JSTAT = {C:"Completed", CWE:"Completed with errors", CWW:"Completed with warnings", F:"Failed", D:"Delayed", K:"Killed", A:"Active", STK:"Stuck", NR:"No Run", SK:"Skipped", CMTD:"Committed"};
+let jReports = load(JRKEY, {});
+
+// PDF -> lines of {x, s} items, top to bottom, without page headers and footers.
+async function pdfLines(file) {
+  if (!window.pdfjsLib) await new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = PDFJS + "pdf.min.js"; s.onload = ok;
+    s.onerror = () => { s.remove(); fail(new Error("PDF reader could not load. Please check internet.")); };
+    document.head.append(s);
+  });
+  pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
+  const doc = await pdfjsLib.getDocument({data:await file.arrayBuffer(), isEvalSupported:false}).promise;
+  const lines = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const rows = new Map();
+    (await (await doc.getPage(n)).getTextContent()).items.forEach(i => {
+      if (!i.str.trim()) return;
+      const y = Math.round(i.transform[5]);
+      if (!rows.has(y)) rows.set(y, []);
+      rows.get(y).push({x:i.transform[4], s:i.str.trim()});
+    });
+    [...rows.keys()].sort((a, b) => b - a).forEach(y => {
+      const items = rows.get(y).sort((a, b) => a.x - b.x), text = items.map(i => i.s).join(" ");
+      if (/^file:\/\/|^https?:\/\/|^\d{1,2}\/\d{1,2}\/\d{2},/.test(text)) return;
+      lines.push({items, text});
+    });
+  }
+  return lines;
+}
+
+function parseJobReport(lines) {
+  const all = lines.map(l => l.text).join("\n");
+  const gen = all.match(/Report generated on (\d{1,2})\/(\d{1,2})\/(\d{4}) ([\d:]+)/);
+  if (!gen) throw new Error("This is not a Commvault Job Summary Report PDF.");
+  const iso8 = (m, d, y) => y + "-" + pad(+m) + "-" + pad(+d);
+  const isId = l => l.items.find(i => i.x < 160 && /^\d{5,8}\*?$/.test(i.s));
+  const stop = /^(Associated Events|Failure Reason|SubClient Description|Client Description|Job Options)/;
+  const dm = lines.findIndex(l => /^Data Management Job Summary/.test(l.text));
+  const starts = lines.map((l, n) => isId(l) ? n : -1).filter(n => n >= 0);
+  const jobs = starts.map((at, k) => {
+    const end = k + 1 < starts.length ? starts[k + 1] : lines.length;
+    const admin = dm < 0 || at < dm;
+    const head = [];
+    let n = at ? at - 1 : at;
+    for (; n < end && !(n > at && stop.test(lines[n].text)); n++) head.push(...lines[n].items);
+    const body = lines.slice(n, end).map(l => l.text);
+    const col = (a, b) => head.filter(i => i.x >= a && i.x < b).map(i => i.s);
+    const text = head.map(i => i.s).join(" ");
+    const code = (text.match(/\((C|CWE|CWW|F|D|K|A|STK|NR|SK|CMTD)\)/) || [])[1] || "?";
+    const date = text.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    const sizes = col(395, 484).join(" ").match(/[\d.]+ (?:[KMGT]B|B)\b/g) || [];
+    let reason = "";
+    const r = body.findIndex(t => /^Failure Reason/.test(t));
+    if (r >= 0) {
+      const part = [];
+      for (let j = r + 1; j < body.length && !stop.test(body[j]); j++) part.push(body[j]);
+      reason = part.join(" ");
+    }
+    if (!reason) {
+      const events = body.filter(t => /^\d+ \[/.test(t) && (code !== "C" || /error|fail/i.test(t)));
+      if (events.length) reason = events[events.length - 1].replace(/^\d+ \[[^\]]*\] \[[^\]]*\]:\s*/, "");
+    }
+    return {
+      id:isId(lines[at]).s.replace("*", ""), admin,
+      client:admin ? "CommServe" : col(70, 133).join("").replace(/\(.*$/, "").replace(/\*/g, ""),
+      type:admin ? col(165, 250).filter(s => s !== "*").join(" ") : (text.match(/\b(INCR|FULL|DIFF|SYN|SELFULL|OFFFULL)\b/) || [, "-"])[1],
+      date:date ? iso8(date[1], date[2], date[3]) : "",
+      status:JSTAT[code] || "Unknown",
+      app:admin ? "" : sizes[0] || "0", media:admin ? "" : sizes[1] || "0",
+      reason:reason.slice(0, 300)
+    };
+  });
+  if (!jobs.length) throw new Error("No jobs were found in this report.");
+  return {date:iso8(gen[1], gen[2], gen[3]), time:gen[4], jobs};
+}
+
+const jDone = j => /^(Completed|Committed)/.test(j.status);
+const jColor = s => /^Completed$|^Committed/.test(s) ? "#15803d" : /Failed|Killed|Stuck/.test(s) ? "#c62828" : "#b45309";
+const jShown = () => jReports[$("jrDate").value];
+const sizeGB = s => { const m = String(s).match(/([\d.]+) (TB|GB|MB|KB|B)/); return m ? +m[1] * {TB:1024, GB:1, MB:1/1024, KB:1/1048576, B:1/1073741824}[m[2]] : 0; };
+function jSummary(r) {
+  const client = r.jobs.filter(j => !j.admin);
+  const count = s => client.filter(j => j.status === s).length;
+  const bad = client.filter(j => !jDone(j));
+  const state = !client.some(jDone) ? "Failed" : bad.length || client.some(j => j.status !== "Completed") ? "Partial" : "Success";
+  const names = s => [...new Set(client.filter(j => j.status === s).map(j => j.client))].join(", ");
+  const kinds = [...new Set(client.map(j => j.status))];
+  const remarks = "Jobs " + client.length + ": " + kinds.map(s => s + " " + count(s)).join(", ")
+    + kinds.filter(s => s !== "Completed").map(s => ". " + s + ": " + names(s)).join("");
+  return {client, bad, state, kinds, count, remarks};
+}
+
+function renderJobReport() {
+  const keys = Object.keys(jReports).sort().reverse();
+  fillSelect("jrDate", keys.map(k => [k, nice(k)]));
+  fillSelect("jrSys", bcfg.sets.map(x => [x.id, x.label]));
+  if (!$("jrSys").dataset.set) {
+    const s = bcfg.sets.find(x => /evolvepack/i.test(x.label)); if (s) $("jrSys").value = s.id;
+    $("jrSys").dataset.set = "1";
+  }
+  const r = jShown();
+  $("jrOut").hidden = !r;
+  if (!r) return;
+  const s = jSummary(r);
+  $("jrTitle").textContent = "Job Summary Report · " + nice(r.date) + " " + r.time + " · Overall: " + (s.state === "Success" ? "Done" : s.state);
+  statBoxes("jrStats", [["Client backup jobs", s.client.length], ...s.kinds.map(k => [k, s.count(k), jColor(k)])]);
+  const paint = (id, rows, col) => rows.forEach((j, n) => {
+    const tr = $(id).tBodies[0].rows[n];
+    tr.cells[col].style.cssText = "font-weight:600;color:" + jColor(j.status);
+    tr.cells[tr.cells.length - 1].style.whiteSpace = "normal";
+  });
+  table("jrBad", ["Client", "Status", "Job ID", "Started", "Reason"], s.bad.length ? s.bad.map(j => [j.client, j.status, j.id, nice(j.date), j.reason || "—"]) : [["No problem found", "", "", "", ""]]);
+  paint("jrBad", s.bad, 1);
+  table("jrAll", ["Job ID", "Client", "Type", "Started", "Status", "Size of application", "Size on media", "Remarks"],
+    r.jobs.map(j => [j.id, j.client, j.type, j.date ? nice(j.date) : "—", j.status, j.app, j.media, j.reason]));
+  paint("jrAll", r.jobs, 4);
+}
+
+async function jImport(file) {
+  $("jrMsg").textContent = "Reading " + file.name + " ...";
+  try {
+    const r = parseJobReport(await pdfLines(file));
+    r.uploaded = new Date().toLocaleString("en-IN", {dateStyle:"medium", timeStyle:"short"}); r.by = userName(me);
+    jReports[r.date] = r; store(JRKEY, jReports);
+    renderJobReport(); $("jrDate").value = r.date; renderJobReport();
+    jSave();
+    $("jrMsg").textContent = r.jobs.length + " jobs read. " + $("jrMsg").textContent;
+  } catch (e) { $("jrMsg").textContent = ""; alert("Could not read " + file.name + ". " + (e.message || "")); }
+}
+$("jrFile").onchange = async () => {
+  const file = $("jrFile").files[0];
+  if (file) await jImport(file);
+  $("jrFile").value = "";
+};
+$("jrDate").onchange = renderJobReport;
+function jSave() {
+  const r = jShown(), set = $("jrSys").value;
+  if (!r) return;
+  let dest = bcfg.dests.find(d => d.label === "Commvault");
+  if (!dest) { dest = {id:"cv", label:"Commvault"}; bcfg.dests.push(dest); store(BCKEY, bcfg); }
+  const s = jSummary(r), id = "jr_" + set + "_" + r.date;
+  // Uploading the same day again replaces the earlier entry.
+  backups = backups.filter(b => b.id !== id);
+  backups.push({id, date:r.date, set, type:"Incremental", dest:dest.id, size:+s.client.reduce((a, j) => a + sizeGB(j.media), 0).toFixed(2), unit:"GB",
+    start:"", end:"", status:s.state, restore:"Not tested", by:userName(me), remarks:s.remarks, at:Date.now()});
+  store(BKEY, backups); renderBackups();
+  $("jrMsg").textContent = "Saved to backup status for " + bName(bcfg.sets, set) + " (" + nice(r.date) + ").";
+}
+// Press this again after choosing a different system.
+$("jrSave").onclick = jSave;
+$("jrXlsx").onclick = () => {
+  const r = jShown();
+  if (!r) return;
+  if (!window.XLSX) return alert("Excel library could not load. Please check internet.");
+  const s = jSummary(r), wb = XLSX.utils.book_new();
+  const add = (name, rows, widths) => { const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = widths.map(wch => ({wch})); XLSX.utils.book_append_sheet(wb, ws, name); };
+  add("Backup status", [["System", "Date", "Status", "Remarks", "Branch"],
+    [bName(bcfg.sets, $("jrSys").value), r.date, s.state === "Success" ? "Done" : s.state, s.remarks, brName((bcfg.sets.find(x => x.id === $("jrSys").value) || {}).branch)]], [28, 14, 14, 90, 20]);
+  add("Job details", [["Job ID", "Client", "Type", "Start date", "Status", "Size of application", "Size on media", "Remarks"],
+    ...r.jobs.map(j => [+j.id, j.client, j.type, j.date, j.status, j.app, j.media, j.reason])], [10, 34, 22, 13, 24, 18, 15, 90]);
+  XLSX.writeFile(wb, "Job Summary " + r.date + ".xlsx");
+};
+$("jrMail").onclick = () => {
+  const r = jShown();
+  if (!r) return;
+  const s = jSummary(r);
+  openGmail("Backup Job Summary - " + nice(r.date), ["Hello,", "", "Backup job summary for " + nice(r.date) + " (" + r.time + ")", "",
+    "Client backup jobs: " + s.client.length, ...s.kinds.map(k => k + ": " + s.count(k)), "", "Need attention:",
+    ...(s.bad.length ? s.bad.map(j => "- " + j.client + " | " + j.status + " since " + nice(j.date)) : ["- None"]), "", "Regards,", userName(me)].join("\n"));
+};
+$("jrPrint").onclick = () => { document.body.classList.add("jrprint"); window.print(); };
+addEventListener("afterprint", () => document.body.classList.remove("jrprint"));
+$("jrDel").onclick = () => {
+  const r = jShown();
+  if (!r || !confirm("Delete the uploaded report of " + nice(r.date) + "? Saved backup entries stay.")) return;
+  delete jReports[r.date]; store(JRKEY, jReports); renderJobReport(); renderHistory();
+};
+$("tabBackup").addEventListener("click", renderJobReport);
 applyGeneral();
 store(LKEY, lists);
 switchUser(me);
