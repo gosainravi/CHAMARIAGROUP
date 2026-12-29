@@ -71,7 +71,7 @@ const DW = (() => {
   /* ---------- System Check Dashboard backup ---------- */
   const CK = "itCheckDashboard";
   // Names used when the backup has no check list of its own (it was never edited there).
-  const CK_NAMES = ["Management systems check", "Board room IT equipment check", "Server room telephone and indicator check", "Data backup", "Second site data backup", "Antivirus status and protection check"];
+  const CK_NAMES = ["Management – System Check", "CG Board Room – System / IT Equipment Check", "Server Room Telephone & Red Light Indicator Check", "Data Backup – CG", "Evolvepack Data Backup Check", "Trend Micro Antivirus – Status & Protection Check"];
   function readChecks(data) {
     const get = (k, d) => typeof data[CK + k] === "string" ? JSON.parse(data[CK + k]) || d : d;
     if (typeof data[CK] !== "string" && typeof data[CK + "Lists"] !== "string") throw new Error("Not a System Check Dashboard backup");

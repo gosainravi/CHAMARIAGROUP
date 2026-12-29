@@ -28,7 +28,7 @@ function change(fn) {
   catch (e) { alert("This could not be saved because the browser's storage is full or blocked. Download a backup from Setup."); return false; }
   state = next; draw(); return true;
 }
-addEventListener("storage", e => { if (e.key === KEY) { state = read(); draw(); } });
+addEventListener("storage", e => { if (e.key === KEY || String(e.key).startsWith("itCheckDashboard")) { state = read(); draw(); } });
 
 const nameOf = (list, id) => (state[list].find(x => x.id === id) || {name:"-"}).name;
 const staffName = id => nameOf("staff", id), branchName = id => nameOf("branches", id), catName = id => nameOf("cats", id);
@@ -159,7 +159,14 @@ function guessPreset() {
   const month = f.from.slice(8) === "01" && DW.addDays(f.to, 1) === DW.addDays(f.from, 32).slice(0, 8) + "01";
   preset = f.from === f.to ? "Daily" : month ? "Monthly" : DW.daysBetween(f.from, f.to) === 6 ? "Weekly" : "Period";
 }
-const checkRows = f => Object.keys(state.checks).filter(d => d >= f.from && d <= f.to).sort().flatMap(d => state.checks[d].map(c => ({date:d, ...c})));
+// The System Check Dashboard (index.html) saves in this same browser, so its records are read directly.
+function dashboard() {
+  const data = {};
+  Object.keys(localStorage).filter(k => k.startsWith("itCheckDashboard")).forEach(k => data[k] = localStorage.getItem(k));
+  try { return DW.readChecks(data); } catch (e) { return {checks:{}, staff:[], branches:[], receivers:[]}; }
+}
+const allChecks = () => ({...state.checks, ...dashboard().checks});
+const checkRows = (f, all = allChecks()) => Object.keys(all).filter(d => d >= f.from && d <= f.to).sort().flatMap(d => all[d].map(c => ({date:d, ...c})));
 
 function setPeriod(q) {
   const t = DW.today(), m = t.slice(0, 8) + "01", last = DW.addDays(m, -1), w = DW.monday(t);
@@ -264,8 +271,8 @@ function drawSetup() {
   Object.keys(USED).forEach(k => $("l-" + k).innerHTML = state[k].filter(x => !x.off).map(x => `<li>${esc(x.name)}<button data-ren="${esc(x.id)}" data-k="${k}">Rename</button><button data-rem="${esc(x.id)}" data-k="${k}">Remove</button></li>`).join(""));
   $("l-rec").innerHTML = state.receivers.map(r => `<li>${esc(r.email)}<button data-rec="${esc(r.email)}">Remove</button></li>`).join("");
   if (document.activeElement !== $("company")) $("company").value = state.company || "";
-  const d = Object.keys(state.checks).sort();
-  $("ckInfo").textContent = d.length ? `Checks loaded for ${d.length} ${d.length === 1 ? "day" : "days"}, ${DW.nice(d[0])} to ${DW.nice(d[d.length - 1])}.` : "No checks loaded yet.";
+  const d = Object.keys(allChecks()).sort();
+  $("ckInfo").textContent = d.length ? `Checks found for ${d.length} ${d.length === 1 ? "day" : "days"}, ${DW.nice(d[0])} to ${DW.nice(d[d.length - 1])}.` : "No checks recorded yet.";
 }
 document.querySelectorAll("[data-list]").forEach(form => form.onsubmit = e => {
   e.preventDefault(); const input = form.querySelector("input");
@@ -287,18 +294,14 @@ $("v-setup").addEventListener("click", e => {
   const used = state.jobs.some(j => j[USED[d.k]] === x.id);
   if (confirm(`Remove "${x.name}" from the list?` + (used ? " Its past work stays in your reports." : ""))) change(s => { if (used) s[d.k].find(i => i.id === x.id).off = true; else s[d.k] = s[d.k].filter(i => i.id !== x.id); });
 });
-$("ckFile").onchange = async () => {
-  const file = $("ckFile").files[0]; if (!file) return;
-  try {
-    const got = DW.readChecks(JSON.parse(await file.text())), n = Object.keys(got.checks).length;
-    if (change(s => {
-      Object.assign(s.checks, got.checks); // days in the file replace the same days here; other days stay
-      if (!$("ckPeople").checked) return;
-      got.staff.forEach(x => addName(s, "staff", x)); got.branches.forEach(x => addName(s, "branches", x));
-      got.receivers.forEach(r => { if (!s.receivers.some(x => same(x.email, r.email))) s.receivers.push(r); });
-    })) toast(n ? `System checks loaded for ${n} ${n === 1 ? "day" : "days"}.` : "The file has no recorded checks.");
-  } catch (e) { alert("This is not a System Check Dashboard backup. Use the .json file from its Download backup button."); }
-  $("ckFile").value = "";
+$("ckPeople").onclick = () => {
+  const got = dashboard(); let n = 0;
+  change(s => {
+    n = got.staff.filter(x => addName(s, "staff", x)).length + got.branches.filter(x => addName(s, "branches", x)).length;
+    got.receivers.forEach(r => { if (!s.receivers.some(x => same(x.email, r.email))) { s.receivers.push(r); n++; } });
+    return n > 0;
+  });
+  toast(n ? `${n} ${n === 1 ? "name" : "names"} added.` : "Nothing new to add. People saved in the dashboard's Users tab are copied.");
 };
 $("bkSave").onclick = () => download("Daily IT Work Backup " + DW.today() + ".json", new Blob([JSON.stringify(state)], {type:"application/json"}));
 $("bkFile").onchange = async () => {
