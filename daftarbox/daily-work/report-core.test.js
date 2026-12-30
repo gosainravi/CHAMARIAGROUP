@@ -15,7 +15,7 @@ test("a day is counted: checks, lines and issues", () => {
 });
 test("an opened day with nothing in it is not a report, and gaps are named", () => {
   eq(R.hasData({rooms:{r1:{c:{}, r:{}}}, net:{}}), false); eq(R.hasData({av:{t:{found:"0"}}}), true);
-  eq(R.missing(cfg, {}, false), ["75 room checks", "3 internet lines", "antivirus threats", "Commvault report", "Acronis report"]);
+  eq(R.missing(cfg, {}, false), ["75 room checks", "3 internet lines", "3 WiFi checks", "antivirus threats", "Commvault report", "Acronis report"]);
 });
 test("no threats and not checked are different", () => { eq(R.threats({}).found, null); eq(R.threats({av:{t:{found:"0"}}}).found, 0); eq(R.threats({av:{users:[{u:"a", n:2}, {u:"b", n:""}]}}).found, 3); });
 test("three-day backup: the newest report decides a job, and old open jobs stay visible", () => {
@@ -87,4 +87,12 @@ test("Acronis list by user and content: date, size, error, longest wait first", 
   eq([r.rows[2].size, r.rows[2].time, r.rows[2].beforeOn, r.rows[2].before], [1, "17:43", "2026-12-17", "Old problem"]);
   eq(r.rows.map(x => x.total), [1, 2, 1, 2]);
   eq(r.users.map(u => u.u + " " + u.gap), ["Nina null", "Asha 4", "Ravi 1"]);
+});
+
+test("WiFi check: working, not working, still to fill, and not asked for before it started", () => {
+  const c = R.cfgOf({}), day = {wifi:{cg:{s:"ok"}, guest:{s:"bad", r:"No internet"}}}, s = R.summary(c, day);
+  eq([s.wifi, s.wifiUp, s.wifiDown, s.wifiTodo], [3, 1, 1, 1]);
+  eq(s.issues, [{place:"WiFi", what:"Guest WiFi: Internet not working", note:"No internet"}]);
+  ok(R.missing(c, day).includes("1 WiFi check")); ok(R.hasData(day));
+  eq(R.cfgAt(c, "2026-12-29").wifi, []); eq(R.cfgAt(c, "2026-12-30").wifi.length, 3);
 });

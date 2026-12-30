@@ -15,7 +15,7 @@ function toast(t) { const e = $("toast"); e.textContent = t; e.hidden = false; c
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast("This browser's storage is full, so the last change was not saved."); return false; } }
 function edit(date, fn) { const s = all(), d = s.days[date] = s.days[date] || {}; fn(d); return store(DR.KEY, s); }
 const SUBMITTERS = ["Vinay Kumar", "Ravi Gosain"]; // names offered in "Submitted by"; the signed-in account is saved beside the name
-const sigOf = d => SyncCore.hash({rooms:d.rooms || {}, net:d.net || {}, av:d.av || {}, ac:d.ac || {}, note:d.note || "", ...(Object.keys(d.fix || {}).length ? {fix:d.fix} : {})}); // reports submitted before "fix" existed keep their signature
+const sigOf = d => SyncCore.hash({rooms:d.rooms || {}, net:d.net || {}, av:d.av || {}, ac:d.ac || {}, note:d.note || "", ...(Object.keys(d.fix || {}).length ? {fix:d.fix} : {}), ...(Object.keys(d.wifi || {}).length ? {wifi:d.wifi} : {})}); // reports submitted before "fix" and "wifi" existed keep their signature
 const changed = d => !!d.sub && d.sub.sig !== sigOf(d);
 
 /* ---------- What the IT portal's collector stored ---------- */
@@ -134,6 +134,7 @@ function sections(x, form) {
     const n = (day.net || {})[l.id] || {}, st = DR.lineState(n);
     return [{v:l.name, b:1}, {v:l.no || "-", n:1}, st === "ok" ? pill("ok", "Working") : st === "bad" ? pill("bad", "Not working") : {v:"Not checked", m:1}, st !== "bad" ? "-" : n.c === "yes" ? pill("ok", "Made") : n.c === "no" ? pill("bad", "Not made") : {v:"Not answered", m:1}, n.r || ""];
   })});
+  if (list(cfg.wifi).length) out.push({id:"wifi", title:"WiFi check", head:["WiFi", "Internet", "Remarks"], rows:cfg.wifi.map(w => { const n = (day.wifi || {})[w.id] || {}, st = DR.lineState(n); return [{v:w.name, b:1}, st === "ok" ? pill("ok", "Working") : st === "bad" ? pill("bad", "Not working") : {v:"Not checked", m:1}, n.r || ""]; })});
   const m = x.avRead ? x.avRead.metrics : x.avAuto && x.avAuto.at.date === date ? x.avAuto.at.metrics : null, sum = [];
   if (x.av.found !== null) sum.push(["Threats found", String(x.av.found)], ["Threats handled", x.av.handled === null ? "-" : String(x.av.handled)]);
   if (m && num(m.threats_unresolved) !== null) sum.push(["Threats not resolved", num(m.threats_unresolved) ? pill("bad", String(m.threats_unresolved)) : pill("ok", "0")]);
@@ -173,7 +174,7 @@ function drawView(date) {
       <button class="btn ghost small" data-go="${add(date, -1)}">Previous day</button><input type="date" id="vDate" aria-label="Report date" value="${date}" max="${today()}">${date < today() ? `<button class="btn ghost small" data-go="${add(date, 1)}">Next day</button>` : ""}
       <a class="btn ghost small" href="#/fill/${date}">Edit</a><button class="btn small" id="print">Print or save PDF</button><button class="btn ghost small" id="excel">Excel</button><button class="btn ghost small" id="mail">Email</button></div></div>
     <p class="meta"><span>${pillHtml(status(day))}</span>${day.sub ? `<span>Submitted by <b>${esc(stamp(day))}</b></span>` : ""}${x.missing.length ? `<span>Not filled: ${esc(x.missing.join(", "))}</span>` : ""}</p>
-    <div class="stats">${stat(sum.ok + sum.bad ? sum.ok + " of " + (sum.total - sum.na) : "-", "Room checks OK", sum.bad ? sum.bad + " with an issue" : "")}${stat(sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", "Internet lines working")}${stat(x.avRead ? x.avRead.metrics.threats_unresolved ?? "-" : x.av.found ?? "-", x.avRead ? "Threats not resolved" : "Threats found")}${stat(x.cvDay ? notOk : "-", "Commvault users needing attention")}</div>
+    <div class="stats">${stat(sum.ok + sum.bad ? sum.ok + " of " + (sum.total - sum.na) : "-", "Room checks OK", sum.bad ? sum.bad + " with an issue" : "")}${stat(sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", "Internet lines working")}${sum.wifi - sum.wifiTodo ? stat(sum.wifiUp + " of " + sum.wifi, "WiFi working") : ""}${stat(x.avRead ? x.avRead.metrics.threats_unresolved ?? "-" : x.av.found ?? "-", x.avRead ? "Threats not resolved" : "Threats found")}${stat(x.cvDay ? notOk : "-", "Commvault users needing attention")}</div>
     ${sum.issues.length ? `<section class="box rep"><div class="box-h"><h2>Issues to act on</h2></div><div class="box-b">${table(["Place", "Issue", "Remarks"], sum.issues.map(i => [{v:i.place, b:1}, i.what, i.note]))}</div></section>` : ""}
     ${parts.map(p => `<section class="box rep"><div class="box-h"><h2>${esc(p[0].title)}</h2></div><div class="box-b">${bodyHtml(p[0])}${p.slice(1).map(s => `<h3>${esc(s.title)}</h3>${bodyHtml(s)}`).join("")}</div></section>`).join("")}`;
   $("vDate").onchange = e => { if (DW.isDate(e.target.value) && e.target.value <= today()) location.hash = "#/view/" + e.target.value; };
@@ -187,8 +188,8 @@ async function excel(date) {
   try {
     await loadXlsx();
     const x = look(date), X = window.XLSX, wb = X.utils.book_new(), put = (name, rows) => { const ws = X.utils.aoa_to_sheet(rows); ws["!cols"] = rows.reduce((w, r) => (r.forEach((v, i) => w[i] = Math.min(60, Math.max(w[i] || 10, String(v ?? "").length + 2))), w), []).map(wch => ({wch})); X.utils.book_append_sheet(wb, ws, name); };
-    put("Summary", [["Daily IT report", nice(date)], ["Status", status(x.day).v], ["Submitted by", stamp(x.day)], ["Room checks OK", x.sum.ok], ["Room checks with an issue", x.sum.bad], ["Room checks not done", x.sum.todo], ["Internet lines working", x.sum.up + " of " + x.sum.lines], [], ["Place", "Issue", "Remarks"], ...x.sum.issues.map(i => [i.place, i.what, i.note])]);
-    const names = {rooms:"Rooms", net:"Internet", av:"Antivirus", avu:"Threats by user", cv:"Commvault", ac:"Acronis"};
+    put("Summary", [["Daily IT report", nice(date)], ["Status", status(x.day).v], ["Submitted by", stamp(x.day)], ["Room checks OK", x.sum.ok], ["Room checks with an issue", x.sum.bad], ["Room checks not done", x.sum.todo], ["Internet lines working", x.sum.up + " of " + x.sum.lines], ...(x.sum.wifi ? [["WiFi working", x.sum.wifiUp + " of " + x.sum.wifi]] : []), [], ["Place", "Issue", "Remarks"], ...x.sum.issues.map(i => [i.place, i.what, i.note])]);
+    const names = {rooms:"Rooms", net:"Internet", wifi:"WiFi", av:"Antivirus", avu:"Threats by user", cv:"Commvault", ac:"Acronis"};
     sections(x).filter(s => names[s.id]).forEach(s => put(names[s.id], [...[s.info, s.warn].filter(Boolean).map(t => [t]), s.head, ...s.rows.map(r => r.map(plain))]));
     X.writeFile(wb, "Daily IT report " + date + ".xlsx");
   } catch (e) { toast(e.message); }
@@ -197,7 +198,7 @@ function mail(date) {
   const x = look(date), {sum} = x, to = list(get("daftarbox-dailywork").receivers).map(r => r.email).join(","), lim = (a, f) => [...a.slice(0, 25).map(f), ...(a.length > 25 ? ["- and " + (a.length - 25) + " more"] : [])];
   const open = x.cv.rows.filter(u => u.open), av = sections(x).find(s => s.id === "av").rows, ac = sections(x).find(s => s.id === "ac");
   const body = ["Hello,", "", "Daily IT report, " + nice(date), "Status: " + status(x.day).v + (x.day.sub ? ", " + stamp(x.day) : ""), "",
-    `Room checks: ${sum.ok} OK, ${sum.bad} with an issue, ${sum.todo} not checked`, `Internet lines: ${sum.up} of ${sum.lines} working`, "", "Issues:", ...(sum.issues.length ? lim(sum.issues, i => `- ${i.place}: ${i.what}${i.note ? " (" + i.note + ")" : ""}`) : ["- None"]),
+    `Room checks: ${sum.ok} OK, ${sum.bad} with an issue, ${sum.todo} not checked`, `Internet lines: ${sum.up} of ${sum.lines} working`, ...(sum.wifi ? [`WiFi: ${sum.wifiUp} of ${sum.wifi} working`] : []), "", "Issues:", ...(sum.issues.length ? lim(sum.issues, i => `- ${i.place}: ${i.what}${i.note ? " (" + i.note + ")" : ""}`) : ["- None"]),
     "", "Antivirus, Trend Micro:", ...(av.length ? av.map(r => "- " + r[0] + ": " + plain(r[1])) : ["- No figures"]), "", "Backup, Commvault:", ...(x.cvDay ? [`- ${x.cv.rows.length} users and computers, ${open.length} need attention`, ...lim(open, u => `- ${u.u}: last backup ${u.lastOk ? nice(u.lastOk) + ", " + plural(u.gap, "day") + " without backup" : "not found"}${fixOf(x.day, "cv", u.u).a ? ". Action: " + fixOf(x.day, "cv", u.u).a : ""}`)] : ["- No report"]),
     "", "Backup, Acronis:", "- " + (ac.info || (ac.rows.length ? ac.rows.length + " listed" : "No report")), ...lim(x.acStored ? x.acStored.rows.filter(r => r.error || r.gap === null || r.gap > DR.LATE) : [], r => `- ${r.u}, ${r.what}: last backup ${r.lastOk ? nice(r.lastOk) : "not found"}${r.error ? ". Error: " + r.error : ""}${fixOf(x.day, "ac", r.u + "|" + r.what).a ? ". Action: " + fixOf(x.day, "ac", r.u + "|" + r.what).a : ""}`), "", "Regards,", "IT Department"].join("\n");
   open_("https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to) + "&su=" + encodeURIComponent("Daily IT report, " + nice(date)) + "&body=" + encodeURIComponent(body.slice(0, 5000)));
@@ -220,7 +221,9 @@ function drawFill(date) {
     ${ITEMS.map(i => `<div class="item"><b>${i.name}</b><div class="cks">${i.checks.map(([k, label]) => `<div class="ck"><span id="l-${i.id}-${k}">${label}</span>${seg(`data-ck="${i.id}.${k}" aria-labelledby="l-${i.id}-${k}"`, c[i.id + "." + k], [["ok", "OK"], ["bad", "Issue"], ["na", "NA"]])}<textarea rows="2" data-rk="${i.id}.${k}" aria-label="${i.name}, ${label} remarks" placeholder="Remarks" maxlength="500">${esc(DR.remark(r, i, k))}</textarea></div>`).join("")}</div></div>`).join("")}</div></section>
   <section class="box"><div class="box-h"><h2>2. Office internet lines</h2></div><div class="box-b">
     ${lines.map(l => { const n = (day.net || {})[l.id] || {}; return `<div class="line"><div><b>${esc(l.name)}</b><div class="tel">${l.no ? "Phone " + esc(l.no) : '<a href="#/setup">Add the phone number in Setup</a>'}</div></div>${seg(`data-nets="${esc(l.id)}" aria-label="${esc(l.name)} status"`, n.s, [["ok", "Working"], ["bad", "Not working"]])}${n.s === "bad" ? `<div class="cmp"><span id="cm-${esc(l.id)}">Complaint made?</span>${seg(`data-netc="${esc(l.id)}" aria-labelledby="cm-${esc(l.id)}"`, n.c, [["yes", "Yes"], ["no", "No"]])}</div>` : ""}<label class="rem">Remarks<textarea rows="2" maxlength="500" data-net="${esc(l.id)}|r">${esc(n.r)}</textarea></label></div>`; }).join("")}</div></section>
-  <h2>3. Antivirus and backup</h2>
+  ${list(cfg.wifi).length ? `<section class="box"><div class="box-h"><h2>3. WiFi check</h2></div><div class="box-b">
+    ${cfg.wifi.map(w => { const n = (day.wifi || {})[w.id] || {}; return `<div class="line"><div><b>${esc(w.name)}</b><div class="muted small">Internet</div></div>${seg(`data-wf="${w.id}" aria-label="${esc(w.name)} internet"`, n.s, [["ok", "Working"], ["bad", "Not working"]])}<label class="rem">Remarks<textarea rows="2" maxlength="500" data-wr="${w.id}">${esc(n.r)}</textarea></label></div>`; }).join("")}</div></section>` : ""}
+  <h2>${list(cfg.wifi).length ? 4 : 3}. Antivirus and backup</h2>
   <label class="drop" id="drop"><input type="file" id="files" accept=".pdf,.xlsx,.xls,.csv" multiple><span class="btn small">Upload reports</span><span class="muted small">Trend Micro, Commvault and Acronis reports in PDF, Excel or CSV. Several files can be added together, or dropped here.</span><ul role="status">${said.map(s => `<li>${esc(s)}</li>`).join("")}</ul></label>
   <section class="box"><div class="box-h"><h2>Antivirus: Trend Micro</h2>${x.avRead ? `<span class="sub">IT portal data at ${esc(x.avRead.time.slice(0, 5))}</span>` : ""}</div><div class="box-b">${bodyHtml(secs.find(s => s.id === "av"))}
     ${(s => s ? `<h3>${esc(s.title)}</h3>${bodyHtml(s)}` : "")(secs.find(s => s.id === "avu"))}
@@ -244,6 +247,7 @@ main.addEventListener("input", e => {
   const v = el.type === "number" ? (el.value === "" ? "" : +el.value) : el.value, D = el.dataset;
   if (D.rk) edit(date, d => { const r = roomRec(d); if (v) r.r[D.rk] = v; else delete r.r[D.rk]; const [id, c] = D.rk.split("."); if (ITEMS.find(i => i.id === id).checks[0][0] === c) delete r.r[id]; });
   else if (D.net) { const [id, k] = D.net.split("|"); edit(date, d => { d.net = d.net || {}; setIn(d.net, id + "." + k, v); }); }
+  else if (D.wr) edit(date, d => { d.wifi = d.wifi || {}; setIn(d.wifi, D.wr + ".r", v); });
   else if (D.av) edit(date, d => { d.av = d.av || {}; setIn(d.av, D.av, v); });
   else if (D.fix) edit(date, d => { d.fix = d.fix || {}; const both = D.fix.startsWith("av|"), f = d.fix[D.fix] = d.fix[D.fix] || {}; if (both) el.closest("tr").querySelectorAll("[data-fix]").forEach(o => f[o.dataset.fk] = o.value); else if (v.trim()) f[D.fk] = v; else delete f[D.fk]; if (!Object.keys(f).length) delete d.fix[D.fix]; });
   else if (D.u) saveUsers(date);
@@ -262,9 +266,10 @@ main.addEventListener("click", e => {
   if (s) {
     const v = b.getAttribute("aria-pressed") === "true" ? "" : b.dataset.v, D = s.dataset; // a second click clears the choice
     if (D.ck) edit(date, d => { const r = roomRec(d); if (v) r.c[D.ck] = v; else delete r.c[D.ck]; });
+    else if (D.wf) edit(date, d => { d.wifi = d.wifi || {}; setIn(d.wifi, D.wf + ".s", v); });
     else if (D.netc) edit(date, d => { d.net = d.net || {}; setIn(d.net, D.netc + ".c", v); });
     else edit(date, d => { d.net = d.net || {}; setIn(d.net, D.nets + ".s", v); if (v !== "bad") setIn(d.net, D.nets + ".c", ""); });
-    redraw(D.ck ? `[data-ck="${D.ck}"] [data-v="${b.dataset.v}"]` : D.netc ? `[data-netc="${CSS.escape(D.netc)}"] [data-v="${b.dataset.v}"]` : `[data-nets="${CSS.escape(D.nets)}"] [data-v="${b.dataset.v}"]`);
+    redraw(D.ck ? `[data-ck="${D.ck}"] [data-v="${b.dataset.v}"]` : D.wf ? `[data-wf="${D.wf}"] [data-v="${b.dataset.v}"]` : D.netc ? `[data-netc="${CSS.escape(D.netc)}"] [data-v="${b.dataset.v}"]` : `[data-nets="${CSS.escape(D.nets)}"] [data-v="${b.dataset.v}"]`);
   } else if (b.dataset.room) { room = b.dataset.room; redraw(`[data-room="${CSS.escape(room)}"]`); }
   else if (b.id === "restOk") { edit(date, d => { const r = roomRec(d); DR.CHECKS.forEach(k => r.c[k] = r.c[k] || "ok"); }); redraw("#restOk"); }
   else if (b.id === "addUser") { $("avUsers").insertAdjacentHTML("beforeend", userRow({})); $("avUsers").lastElementChild.querySelector("input").focus(); }
@@ -348,13 +353,13 @@ function bars(o) {
 const count = (m, k, n = 1) => m.set(k, (m.get(k) || 0) + n);
 const ranked = (m, unit) => [...m].filter(([, n]) => n).map(([name, n]) => ({name, n, text:unit ? plural(n, unit) : ""})).sort((x, y) => y.n - x.n || x.name.localeCompare(y.name));
 const pct = (n, of) => of ? Math.round(n / of * 100) + "%" : "-";
-const PARTS = [["d-rooms", "Room checks"], ["d-net", "Internet lines"], ["d-av", "Antivirus"], ["d-cv", "Commvault backup"], ["d-ac", "Acronis backup"]];
+const PARTS = [["d-rooms", "Room checks"], ["d-net", "Internet and WiFi"], ["d-av", "Antivirus"], ["d-cv", "Commvault backup"], ["d-ac", "Acronis backup"]];
 const gapBars = (t, none) => bars({title:"Days without backup, by user", sub:"Days since each user's last completed backup, up to today", wide:1, none, top:15,
   rows:lateOf(t).map(u => ({name:u.u, n:u.gap === null ? 0 : u.gap, text:u.gap === null ? "No backup" : plural(u.gap, "day"), tip:u.u + "\nLast backup: " + (u.lastOk ? nice(u.lastOk) : "none found") + (u.open && u.open.reason ? "\n" + u.open.reason : "")}))});
 function drawDash() {
   const now = today(); loadDetail(now);
   const s = all(), cfg = DR.cfgOf(s), days = Array.from({length:range}, (_, i) => add(now, i - range + 1)), jobs = get(DR.JOBS), D = d => s.days[d] || {}, x = look(now);
-  const filled = Object.keys(s.days).filter(d => d <= now && DR.hasData(s.days[d])).sort(), last = filled.filter(d => Object.keys(D(d).rooms || {}).length || Object.keys(D(d).net || {}).length).pop();
+  const filled = Object.keys(s.days).filter(d => d <= now && DR.hasData(s.days[d])).sort(), last = filled.filter(d => Object.keys(D(d).rooms || {}).length || Object.keys(D(d).net || {}).length || Object.keys(D(d).wifi || {}).length).pop();
   const sum = last ? DR.summary(DR.cfgAt(cfg, last), D(last)) : null, lastOf = src => lastReading(src, now), cv = lastOf("commvault"), ac = lastOf("acronis"), tm = lastOf("trendmicro"), tmD = lastOf("trendmicro_detail");
   const c1 = "var(--c1)", c2 = "var(--c2)", on = src => new Map(feed.filter(r => r.source === src).map(r => [r.date, r.metrics])), cvM = on("commvault"), acM = on("acronis"), tmM = on("trendmicro"), tdM = on("trendmicro_detail");
   const checked = d => { const n = DR.summary(DR.cfgAt(cfg, d), D(d)); return n.ok + n.bad + n.up + n.down ? n : null; }, sums = days.map(checked), tot = f => sums.reduce((n, q) => n + (q ? f(q) : 0), 0);
@@ -391,6 +396,7 @@ function drawDash() {
     + bars({title:"Issues by location", sub:"Checks with an issue in this period", rows:ranked(byRoom), none:"No room issues in this period."}) + bars({title:"Issues by equipment", sub:"Which checks failed most often", rows:ranked(byItem), none:"No room issues in this period."}))}
   ${part(1, "Checked in person each day", stat(pct(lineDays - lineBad, lineDays), "Line checks working") + stat(lineBad, "Line checks not working") + stat(sumL("yes"), "Complaints made") + stat(sumL("no") + sumL("open"), "Not working, no complaint recorded"),
     `<section class="box wide"><div class="box-b">${table(["Line", "Phone number", "Days checked", "Working", "Not working", "Complaint made", "Complaint not made"], lines.map(q => [{v:q.l.name, b:1}, {v:q.l.no || "-", n:1}, String(q.days), String(q.ok), q.bad ? pill("bad", String(q.bad)) : "0", String(q.yes), q.no ? pill("bad", String(q.no)) : "0"]))}</div></section>`
+    + `<section class="box wide"><div class="box-b">${table(["WiFi", "Days checked", "Working", "Not working"], cfg.wifi.map(w => { const st = days.map(d => DR.lineState((D(d).wifi || {})[w.id])), up = st.filter(v => v === "ok").length, no = st.filter(v => v === "bad").length; return [{v:w.name, b:1}, String(up + no), String(up), no ? pill("bad", String(no)) : "0"]; }))}</div></section>`
     + chart({title:"Internet lines each day", sub:"Lines working and not working", days, whole:1, wide:1, series:[{name:"Working", color:c1, vals:perDay("ok")}, {name:"Not working", color:c2, vals:perDay("bad")}], none:"No internet checks in this period yet."}))}
   ${part(2, "Trend Micro" + (tmD || tm ? ", last reading " + at((tmD && (!tm || tmD.date >= tm.date) ? tmD : tm).date) : ""), stat(avAny ? avN : "-", "Threats found") + stat(avAny ? pct(avH, avN) : "-", "Threats handled") + stat(avAny ? byUser.size : "-", "Users with a threat") + stat(pcNow ? pcNow.metrics.online + " of " + pcNow.metrics.endpoints : "-", "Computers online", pcNow ? ago(pcNow.date) : "") + stat(num(lic.total) === null ? "-" : (lic.used ?? "-") + " of " + lic.total, "Licences used", [num(lic.used) !== null && +lic.used > +lic.total ? lic.used - lic.total + " more than purchased" : "", lic.from ? "As of " + nice(lic.from) : ""].filter(Boolean).join(". ")),
     chart({title:"Threats each day", sub:open.some(v => v !== null) ? "Handled and not handled. Older days show the threats the IT portal had open" : "Handled and not handled", days, whole:1, wide:1, series:[{name:"Handled", color:c1, vals:avs.map(a => a.found === null ? null : Math.min(a.handled || 0, a.found))}, {name:"Not handled", color:c2, vals:avs.map((a, i) => a.found === null ? open[i] : Math.max(0, a.found - (a.handled || 0)))}], none:"No Trend Micro data in this period."})
@@ -413,9 +419,9 @@ let past = {from:add(today(), -30), to:today()};
 function drawPast() {
   const s = all(), cfg = DR.cfgOf(s), jobs = get(DR.JOBS), days = [...new Set([...Object.keys(s.days).filter(d => DR.hasData(s.days[d])), ...Object.keys(jobs), ...feed.map(r => r.date)])].filter(d => d >= past.from && d <= past.to).sort().reverse();
   main.innerHTML = `<div class="ph"><div><h1>Past reports</h1><p>${days.length} days with a report or backup data</p></div><div class="acts"><label>From <input type="date" id="pFrom" value="${past.from}" max="${today()}"></label><label>To <input type="date" id="pTo" value="${past.to}" max="${today()}"></label></div></div>
-  <section class="box"><div class="box-b">${days.length ? `<div class="scroll"><table class="t"><thead><tr>${["Date", "Status", "Submitted by", "Room checks", "Internet lines", "Threats", "Commvault jobs", "Report"].map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${days.map(d => {
+  <section class="box"><div class="box-b">${days.length ? `<div class="scroll"><table class="t"><thead><tr>${["Date", "Status", "Submitted by", "Room checks", "Internet lines", "WiFi", "Threats", "Commvault jobs", "Report"].map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${days.map(d => {
     const day = s.days[d] || {}, n = DR.summary(DR.cfgAt(cfg, d), day), any = DR.hasData(day), m = reading("commvault", d), t = reading("trendmicro", d), r = jobs[d];
-    return `<tr>${[{v:nice(d), n:1, b:1}, any ? status(day) : {v:"Portal data only", m:1}, stamp(day) || "-", n.ok + n.bad ? (n.bad ? pill("bad", n.bad + " with an issue", n.ok + " OK") : pill("ok", n.ok + " OK")) : "-", n.lines - n.linesTodo ? pill(n.down ? "bad" : "ok", n.up + " of " + n.lines) : "-", String(DR.threats(day, autoAv(d)).found ?? (t ? t.metrics.threats_unresolved : "-")), m ? m.metrics.succeeded + " of " + m.metrics.jobs_24h : r ? "PDF, " + list(r.jobs).length + " jobs" : "-"].map(cellHtml).join("")}<td><a href="#/view/${d}">Open</a></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="nodata">No reports between these dates.</div>`}</div></section>`;
+    return `<tr>${[{v:nice(d), n:1, b:1}, any ? status(day) : {v:"Portal data only", m:1}, stamp(day) || "-", n.ok + n.bad ? (n.bad ? pill("bad", n.bad + " with an issue", n.ok + " OK") : pill("ok", n.ok + " OK")) : "-", n.lines - n.linesTodo ? pill(n.down ? "bad" : "ok", n.up + " of " + n.lines) : "-", n.wifi - n.wifiTodo ? pill(n.wifiDown ? "bad" : "ok", n.wifiUp + " of " + n.wifi) : "-", String(DR.threats(day, autoAv(d)).found ?? (t ? t.metrics.threats_unresolved : "-")), m ? m.metrics.succeeded + " of " + m.metrics.jobs_24h : r ? "PDF, " + list(r.jobs).length + " jobs" : "-"].map(cellHtml).join("")}<td><a href="#/view/${d}">Open</a></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="nodata">No reports between these dates.</div>`}</div></section>`;
   ["pFrom", "pTo"].forEach((id, i) => $(id).onchange = e => { if (DW.isDate(e.target.value)) { past[i ? "to" : "from"] = e.target.value; draw(); } });
 }
 
