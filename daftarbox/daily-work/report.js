@@ -118,8 +118,8 @@ function acronisSection(x, info, form) {
   const {rows, on} = x.acStored, wrong = rows.filter(r => r.error).length, late = rows.filter(r => r.gap === null || r.gap > DR.LATE).length, date = d => d === x.date ? "" : short(d) + ": ";
   const said = [plural(rows.length, "backup") + " of " + plural(x.acStored.users.length, "user") + ".", late ? plural(late, "backup") + " not done for 2 days or more." : "All were backed up in the last day.", wrong ? plural(wrong, "backup") + " with an error." : "No errors in the last run."].join(" ");
   return {id:"ac", title:"Backup: Acronis, by user", info:[info, said].filter(Boolean).join(" "), warn:on !== x.date ? "No Acronis list has arrived for this day. This table uses the one of " + nice(on) + "." : "",
-    head:["User", "Backup of", "Last backup date", "Size of data", "Added in last backup", "Days without backup", "Error", "Action required", "Remarks"],
-    rows:rows.map(r => [{v:r.u, b:1}, r.what, r.lastOk ? {v:day3(r.lastOk) + ", " + r.time, n:1} : "None found", {v:DR.size(r.size), n:1}, r.added ? {v:r.added.split(", ")[0], s:r.added.split(", ")[1] || "", n:1} : "-", gapCell(r),
+    head:["User", "Backup of", "Last backup date", "Size of data", "Total size of user", "Days without backup", "Error", "Action required", "Remarks"],
+    rows:rows.map(r => [{v:r.u, b:1}, r.what, r.lastOk ? {v:day3(r.lastOk), s:r.time + (r.added ? ", " + (r.added === "Nothing new" ? "nothing new" : r.added.split(", ")[0] + " added") : ""), n:1} : "None found", {v:DR.size(r.size), n:1}, {v:DR.size(r.total), b:1, n:1}, gapCell(r),
       {...(r.error ? pill(r.failed ? "bad" : "warn", r.failed ? "Failed" : "Part backed up", date(r.errorOn) + r.error) : pill("ok", "No error", r.before ? "Earlier, " + short(r.beforeOn) + ": " + r.before : "")), why:1},
       ...fixCells(x.day, "ac", r.u + "|" + r.what, acHint(r), form)])};
 }

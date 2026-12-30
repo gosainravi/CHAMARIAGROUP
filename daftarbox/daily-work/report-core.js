@@ -138,6 +138,7 @@ const DR = (() => {
   function acronisStored(contents, on) {
     const DAY = 864e5, gap = d => d ? Math.max(0, Math.round((Date.parse(on) - Date.parse(d)) / DAY)) : null;
     const rows = list(contents).map(c => { const last = String(c.last || ""), failed = !!c.status && !/^(ok|warning)$/.test(c.status); return {u:c.u, what:c.what, lastOk:last.slice(0, 10), time:last.slice(11), size:(num(c.bytes) || 0) / 1073741824, added:c.added || "", gap:gap(last.slice(0, 10)), known:true, failed, error:c.error || (failed ? "The backup failed" : ""), errorOn:String(c.run || "").slice(0, 10), before:String(c.before || "").slice(11), beforeOn:String(c.before || "").slice(0, 10)}; });
+    const total = new Map(); rows.forEach(r => total.set(r.u, (total.get(r.u) || 0) + r.size)); rows.forEach(r => r.total = total.get(r.u));
     const far = r => r.gap === null ? 1e6 : r.gap > LATE ? r.gap : 0;
     rows.sort((a, b) => far(b) - far(a) || b.failed - a.failed || !!b.error - !!a.error || a.u.localeCompare(b.u) || a.what.localeCompare(b.what));
     // One line per user for the dashboard: the content that has waited longest counts.
