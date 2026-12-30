@@ -1,5 +1,5 @@
 /* Daily IT Report: rules and file readers only, no page code. Also loaded by report-core.test.js.
-   Saved as {cfg:{rooms, lines}, days:{"2026-12-30":{rooms:{id:{c:{"cpu.power":"ok"}, r:{cpu:"remark"}}},
+   Saved as {cfg:{rooms, lines}, days:{"2026-12-30":{rooms:{id:{c:{"cpu.power":"ok"}, r:{"cpu.power":"remark"}}},
    net:{id:{s, down, up, ping, r}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, note, sub:{by, at, sig}}}}
    Commvault reports are kept where the System Check Dashboard keeps them, so either page can upload them. */
 "use strict";
@@ -34,6 +34,8 @@ const DR = (() => {
     CHECKS.forEach(k => n[c[k] in n && c[k] !== "todo" ? c[k] : "todo"]++);
     return n;
   }
+  // One remark for each check. Older entries had one for the whole item, shown at its first check.
+  const remark = (r, item, c) => { const n = (r && r.r) || {}; return n[item.id + "." + c] || (c === item.checks[0][0] && n[item.id]) || ""; };
   function itemState(r, item) {
     const v = item.checks.map(([c]) => (r && r.c && r.c[item.id + "." + c]) || "");
     return v.includes("bad") ? "bad" : v.includes("") ? (v.every(x => !x) ? "" : "part") : v.every(x => x === "na") ? "na" : "ok";
@@ -45,7 +47,7 @@ const DR = (() => {
   }
   function issues(cfg, day) {
     const out = [];
-    used(cfg.rooms, day.rooms).forEach(room => { const r = (day.rooms || {})[room.id]; ITEMS.forEach(i => i.checks.forEach(([c, label]) => { if (r && r.c && r.c[i.id + "." + c] === "bad") out.push({place:room.name, room:room.id, what:i.name + ": " + label, note:(r.r && r.r[i.id]) || ""}); })); });
+    used(cfg.rooms, day.rooms).forEach(room => { const r = (day.rooms || {})[room.id]; ITEMS.forEach(i => i.checks.forEach(([c, label]) => { if (r && r.c && r.c[i.id + "." + c] === "bad") out.push({place:room.name, room:room.id, what:i.name + ": " + label, note:remark(r, i, c) || (r.r && r.r[i.id]) || ""}); })); });
     used(cfg.lines, day.net).forEach(l => { const n = (day.net || {})[l.id], s = lineState(l, n); if (s === "bad" || s === "slow") out.push({place:"Internet", what:l.name + (s === "bad" ? ": Not working" : ": Slow, " + n.down + " of " + l.mbps + " Mbps"), note:n.r || ""}); });
     return out;
   }
@@ -238,6 +240,6 @@ const DR = (() => {
     if ((l && l.users.length) || lic) return {kind:l && l.users.length ? l.kind : "lic", date:"", users:l ? l.users : [], lic};
     throw new Error("This report's layout is not known yet. Enter its figures by hand below.");
   }
-  return {KEY, JOBS, CFG, ITEMS, CHECKS, SLOW, list, num, cfgOf, cfgAt, used, roomState, itemState, lineState, issues, threats, summary, hasData, missing, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, date, readPdf, readList, readLicence};
+  return {KEY, JOBS, CFG, ITEMS, CHECKS, SLOW, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, issues, threats, summary, hasData, missing, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, date, readPdf, readList, readLicence};
 })();
 if (typeof module !== "undefined") module.exports = DR;

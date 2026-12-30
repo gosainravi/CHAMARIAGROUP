@@ -59,3 +59,9 @@ test("a place added later is not asked for on earlier days", () => {
   const c = {rooms:[{id:"r1", name:"A"}, {id:"r2", name:"B", since:"2026-12-30"}], lines:[]};
   eq([R.cfgAt(c, "2026-12-29").rooms.length, R.cfgAt(c, "2026-12-30").rooms.length], [1, 2]);
 });
+
+test("each check has its own remark, and an older item remark is kept", () => {
+  const i = R.ITEMS[0], r = {c:{"cpu.power":"bad", "cpu.win":"bad"}, r:{cpu:"old", "cpu.win":"new"}};
+  eq([R.remark(r, i, "power"), R.remark(r, i, "win"), R.remark(r, i, "soft")], ["old", "new", ""]);
+  eq(R.issues({rooms:[{id:"r1", name:"A"}], lines:[]}, {rooms:{r1:r}}).map(x => x.note), ["old", "new"]);
+});
