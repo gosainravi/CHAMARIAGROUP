@@ -20,8 +20,8 @@ test("three-day backup: the newest report decides a job, and old open jobs stay 
   const j = (id, client, date, status, app) => ({id, client, date, status, app, what:"Windows files", reason:"r"});
   const reps = {"2026-12-28":{jobs:[j("1", "a", "2026-12-28", "Active", "0"), j("9", "gone", "2026-12-10", "Delayed", "0")]}, "2026-12-29":{jobs:[j("1", "a", "2026-12-28", "Completed", "2 GB"), j("2", "a", "2026-12-29", "Failed", "0"), j("3", "b", "2026-12-15", "Delayed", "0"), j("4", "c", "2026-12-29", "Completed", "512 MB")]}};
   const c = R.commvault(reps, "2026-12-29"), t = R.byUser(c.entries, "2026-12-29", W.addDays, c.last);
-  eq(t.days, ["2026-12-27", "2026-12-28", "2026-12-29"]); eq(t.rows.map(r => r.u), ["a", "b", "c"]);
-  const a = t.rows[0]; eq([R.cell(a.days["2026-12-28"]), R.cell(a.days["2026-12-29"]), a.lastOk, a.size], ["ok", "bad", "2026-12-28", 2]); eq(t.rows[1].open.date, "2026-12-15");
+  eq(t.days, ["2026-12-27", "2026-12-28", "2026-12-29"]); eq(t.rows.map(r => r.u), ["b", "a", "c"]); // no backup found comes first
+  const a = t.rows[1]; eq([R.cell(a.days["2026-12-28"]), R.cell(a.days["2026-12-29"]), a.lastOk, a.size], ["ok", "bad", "2026-12-28", 2]); eq(t.rows[0].open.date, "2026-12-15");
   eq(R.byUser(R.commvault(reps, "2026-12-28").entries, "2026-12-28", W.addDays, c0(reps)).rows.find(r => r.u === "a").days["2026-12-28"].wait, 1);
 });
 test("Acronis activities cross midnight and repeat uploads are counted once", () => {
@@ -64,4 +64,15 @@ test("each check has its own remark, and an older item remark is kept", () => {
   const i = R.ITEMS[0], r = {c:{"cpu.power":"bad", "cpu.win":"bad"}, r:{cpu:"old", "cpu.win":"new"}};
   eq([R.remark(r, i, "power"), R.remark(r, i, "win"), R.remark(r, i, "soft")], ["old", "new", ""]);
   eq(R.issues({rooms:[{id:"r1", name:"A"}], lines:[]}, {rooms:{r1:r}}).map(x => x.note), ["old", "new"]);
+});
+
+test("last backup date and days without backup, also for users outside the three days", () => {
+  const e = (u, date, s) => ({id:u + date, u, what:"Windows files", date, s, size:1, reason:"x", seen:"x"});
+  const t = R.byUser([e("asha", "2026-12-30", "ok"), e("ravi", "2026-12-29", "bad"), e("nina", "2026-12-29", "bad")], "2026-12-30", W.addDays, "x", {RAVI:{last:"2026-10-18"}, old:{last:"2026-12-25", what:"Mailbox"}, never:{last:""}, later:{last:"2027-01-02"}});
+  const g = Object.fromEntries(t.rows.map(u => [u.u, u.gap])); eq(g, {nina:null, never:null, later:null, ravi:73, old:5, asha:0}); eq(t.rows.slice(-3).map(u => u.u), ["ravi", "old", "asha"]); eq(t.rows.find(u => u.u === "old").what, "Mailbox");
+});
+
+test("threats come from Trend Micro unless someone entered figures", () => {
+  const auto = {found:3, handled:2, users:[{u:"PC1", n:3}]};
+  eq(R.threats({}, auto), {found:3, handled:2, users:[{u:"PC1", n:3}], auto:true}); eq(R.threats({av:{t:{found:1}}}, auto), {found:1, handled:null, users:[]}); eq(R.threats({}).found, null);
 });

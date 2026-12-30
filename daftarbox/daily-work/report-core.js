@@ -18,6 +18,7 @@ const DR = (() => {
     {id:"cubby", name:"Cable Cubby", checks:[["work", "Working"]]}];
   const CHECKS = ITEMS.flatMap(i => i.checks.map(([c]) => i.id + "." + c));
   const SLOW = .5; // a line is slow below half of its plan speed
+  const LATE = 1; // a backup is overdue after this many days
   const list = v => Array.isArray(v) ? v : [];
   const num = v => v === "" || v === null || v === undefined || isNaN(+v) ? null : +v;
   const pad = n => String(n).padStart(2, "0");
@@ -51,9 +52,12 @@ const DR = (() => {
     used(cfg.lines, day.net).forEach(l => { const n = (day.net || {})[l.id], s = lineState(l, n); if (s === "bad" || s === "slow") out.push({place:"Internet", what:l.name + (s === "bad" ? ": Not working" : ": Slow, " + n.down + " of " + l.mbps + " Mbps"), note:n.r || ""}); });
     return out;
   }
-  function threats(day) {
+  // auto: the day's figures read from Trend Micro. Anything entered by hand or uploaded comes first.
+  function threats(day, auto) {
     const av = day.av || {}, users = list(av.users), t = av.t || {};
     const sum = users.reduce((n, u) => n + (num(u.n) === null ? 1 : num(u.n)), 0), found = num(t.found);
+    const mine = found !== null || users.length > 0;
+    if (!mine && auto) return {found:num(auto.found), handled:num(t.handled) === null ? num(auto.handled) : num(t.handled), users:list(auto.users), auto:true};
     return {found:found === null ? (users.length ? sum : null) : found, handled:num(t.handled), users};
   }
   function summary(cfg, day, jobs) {
@@ -91,7 +95,8 @@ const DR = (() => {
     return {entries:[...byId.values()], last:use.length ? use[use.length - 1].key : ""};
   }
   const brief = r => /^Another backup job/i.test(r) ? "An earlier backup job is still running." : String(r || "").replace(/\s*(<br\/?>)?\s*Source: .*$/i, "").split(/\.\s+(?=[A-Z])/)[0].replace(/[\s,.]*$/, "") + (r ? "." : "");
-  function byUser(entries, upTo, addDays, last) {
+  // known: {name: {last, what}}, each user's last completed backup as read from the backup system itself.
+  function byUser(entries, upTo, addDays, last, known) {
     const days = [addDays(upTo, -2), addDays(upTo, -1), upTo], users = new Map();
     entries.filter(e => e.date && e.date <= upTo).forEach(e => {
       const recent = days.includes(e.date), open = e.s !== "ok" && (!last || e.seen === last);
@@ -104,10 +109,17 @@ const DR = (() => {
       }
       if (open) u.opens.push(e);
     });
+    const names = new Map([...users.keys()].map(k => [k.toLowerCase(), k]));
+    Object.entries(known || {}).forEach(([name, k]) => {
+      let u = users.get(names.get(name.toLowerCase())); if (!u) users.set(name, u = {u:name, what:"", days:{}, size:0, lastOk:"", open:null, show:false, okBy:{}, opens:[]});
+      u.show = true; u.known = true; if (!u.what) u.what = k.what || ""; if (k.last && k.last <= upTo && k.last > u.lastOk) u.lastOk = k.last;
+    });
+    users.forEach(u => u.gap = u.lastOk ? Math.round((Date.parse(upTo) - Date.parse(u.lastOk)) / 864e5) : null);
     // A failed job needs attention only while no later backup of the same content has completed.
     users.forEach(u => u.opens.filter(e => e.date > (u.okBy[e.what] || "")).forEach(e => { u.show = true; if (!u.open || e.date < u.open.date) u.open = {date:e.date, reason:brief(e.reason), s:e.s}; }));
+    const far = u => u.gap === null ? 1e6 : u.gap > LATE ? u.gap : 0; // longest without a backup first
     const bad = u => { const c = u.days[upTo]; return (u.open ? 2 : 0) + (c && !c.ok ? 1 : 0); };
-    return {days, rows:[...users.values()].filter(u => u.show).sort((a, b) => bad(b) - bad(a) || a.u.localeCompare(b.u))};
+    return {days, rows:[...users.values()].filter(u => u.show).sort((a, b) => far(b) - far(a) || bad(b) - bad(a) || a.u.localeCompare(b.u))};
   }
   const cell = c => !c ? "" : c.ok && !c.bad && !c.wait ? "ok" : c.ok ? "part" : c.bad ? "bad" : "wait";
 
@@ -240,6 +252,6 @@ const DR = (() => {
     if ((l && l.users.length) || lic) return {kind:l && l.users.length ? l.kind : "lic", date:"", users:l ? l.users : [], lic};
     throw new Error("This report's layout is not known yet. Enter its figures by hand below.");
   }
-  return {KEY, JOBS, CFG, ITEMS, CHECKS, SLOW, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, issues, threats, summary, hasData, missing, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, date, readPdf, readList, readLicence};
+  return {KEY, JOBS, CFG, ITEMS, CHECKS, SLOW, LATE, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, issues, threats, summary, hasData, missing, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, date, readPdf, readList, readLicence};
 })();
 if (typeof module !== "undefined") module.exports = DR;

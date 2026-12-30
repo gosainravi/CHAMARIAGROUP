@@ -26,8 +26,9 @@ async function loadFeed() {
   if (!DWSync.online() || feedState === "loading" || (feedState !== "off" && Date.now() - feedAt < (feedState === "ok" ? 6e5 : 6e4))) return;
   feedState = "loading";
   try {
-    const from = new Date(Date.now() - 400 * 864e5).toISOString(), to = new Date(Date.now() + 864e5).toISOString();
-    feed = (await DWSync.readings([...Object.keys(SRC), "commvault_detail"], from, to) || []).map(local); feedState = "ok";
+    const ago = n => new Date(Date.now() - n * 864e5).toISOString(), to = ago(-1);
+    const parts = await Promise.all([DWSync.readings([...Object.keys(SRC), "trendmicro_detail"], ago(400), to), DWSync.readings(["commvault_detail", "acronis_detail"], ago(100), to)]);
+    feed = parts.flatMap(p => p || []).map(local); feedState = "ok";
   } catch (e) { console.error(e); feedState = "bad"; }
   feedAt = Date.now(); later();
 }
@@ -37,37 +38,55 @@ async function loadDetail(date) {
   const old = details.get(date); if (old && (old.busy || Date.now() - old.at < 6e5)) return;
   details.set(date, {rows:old ? old.rows : [], at:Date.now(), busy:true});
   try {
-    const rows = await DWSync.readings(["commvault_detail", "acronis_detail", "trendmicro"], new Date(add(date, -3) + "T00:00:00").toISOString(), new Date(date + "T23:59:59").toISOString(), true);
+    const rows = await DWSync.readings(["commvault_detail", "acronis_detail", "trendmicro_detail"], new Date(add(date, -3) + "T00:00:00").toISOString(), new Date(add(date, 1) + "T23:59:59").toISOString(), true);
     details.set(date, {rows:(rows || []).map(local), at:Date.now()});
   } catch (e) { console.error(e); details.set(date, {rows:[], at:Date.now()}); }
   later();
 }
 const reading = (src, date) => feed.filter(r => r.source === src && r.date === date).pop();
 const lastReading = (src, date) => feed.filter(r => r.source === src && r.date <= date).pop();
-const detailOf = (src, date) => ((details.get(date) || {}).rows || []).filter(r => r.source === src);
+const detailOf = (src, date) => ((details.get(date) || {}).rows || []).filter(r => r.source === src && r.date <= date);
+const knownUsers = (src, date) => { const r = detailOf(src, date).filter(q => q.metrics.users).pop(); return r ? r.metrics.users : {}; };
+// Threats of one day as Trend Micro reported them. The next day's reading also covers that evening, so the newest one counts.
+function autoAv(date) {
+  const has = r => r.source === "trendmicro_detail" && (r.metrics.by_date || {})[date], r = feed.filter(has).pop(); if (!r) return null;
+  const n = r.metrics.by_date[date], full = ((details.get(date) || {}).rows || []).filter(has).pop();
+  return {found:n.found, handled:n.handled, at:r, threats:n.threats || {}, users:full ? list(full.items).filter(i => i.date === date) : Object.entries(n.users || {}).map(([u, c]) => ({u, n:c}))};
+}
+// The newest licence figures up to a date: entered by hand, or read by the IT portal.
+function lastLicence(s, date) {
+  const d = Object.keys(s.days).filter(k => k <= date && num((((s.days[k] || {}).av || {}).lic || {}).total) !== null).sort().pop(), r = feed.filter(q => q.source === "trendmicro" && q.date <= date && num(q.metrics.seats_purchased) !== null).pop();
+  if (d && (!r || d >= r.date)) return {...s.days[d].av.lic, date:d};
+  return r ? {total:r.metrics.seats_purchased, used:r.metrics.seats_in_use, expiry:num(r.metrics.licence_days_left) === null ? "" : add(r.date, r.metrics.licence_days_left), date:r.date} : null;
+}
 
 /* ---------- One day, with uploads and portal readings put together ---------- */
 function look(date) {
   const s = all(), cfg = DR.cfgAt(DR.cfgOf(s), date), day = s.days[date] || {}, reports = get(DR.JOBS);
   const cvList = [...Object.keys(reports).map(d => ({d, t:reports[d].time, jobs:reports[d].jobs})), ...detailOf("commvault_detail", date).map(r => ({d:r.date, t:r.time, jobs:r.items}))];
-  const cv = DR.commvault(cvList, date), cvTable = DR.byUser(cv.entries, date, add, cv.last), cvDay = cv.last.slice(0, 10);
-  const acDetail = detailOf("acronis_detail", date).pop(), acUsers = DR.byUser(DR.acronisUsers(s.days, date, acDetail && acDetail.items), date, add), acPlans = DR.acronisPlans(s.days, date, add);
-  const acRead = reading("acronis", date), av = DR.threats(day), avRead = reading("trendmicro", date);
+  const cv = DR.commvault(cvList, date), cvTable = DR.byUser(cv.entries, date, add, cv.last, knownUsers("commvault_detail", date)), cvDay = cv.last.slice(0, 10);
+  const acDetail = detailOf("acronis_detail", date).pop(), acUsers = DR.byUser(DR.acronisUsers(s.days, date, acDetail && acDetail.items), date, add, "", knownUsers("acronis_detail", date)), acPlans = DR.acronisPlans(s.days, date, add);
+  const acRead = reading("acronis", date), avAuto = autoAv(date), av = DR.threats(day, avAuto), avRead = reading("trendmicro", date);
   const lic = {...((day.av || {}).lic || {})}, m = avRead ? avRead.metrics : {};
   if (num(lic.total) === null && num(m.seats_purchased) !== null) lic.total = m.seats_purchased;
   if (num(lic.used) === null && num(m.seats_in_use) !== null) lic.used = m.seats_in_use;
   if (!lic.expiry && num(m.licence_days_left) !== null) lic.expiry = add(date, m.licence_days_left);
+  if (num(lic.total) === null && num(lic.used) === null) { const old = lastLicence(s, date); if (old) { lic.total = old.total; lic.used = old.used; lic.expiry = lic.expiry || old.expiry; lic.from = old.date; } }
   const hasCv = cvDay === date || !!reading("commvault", date), hasAc = !!acRead || !!acDetail && acDetail.date === date;
-  const missing = DR.missing(cfg, day, hasCv, hasAc).filter(x => !(x === "antivirus threats" && avRead));
-  return {s, cfg, day, date, sum:DR.summary(cfg, day), av, avRead, lic, cv:cvTable, cvDay, cvRead:reading("commvault", date), acUsers, acPlans, acRead, acStore:(day.ac || {}).store, missing};
+  const missing = DR.missing(cfg, day, hasCv, hasAc).filter(x => !(x === "antivirus threats" && (avRead || avAuto)));
+  return {s, cfg, day, date, sum:DR.summary(cfg, day), av, avRead, avAuto, lic, cv:cvTable, cvDay, cvRead:reading("commvault", date), acUsers, acPlans, acRead, acStore:(day.ac || {}).store, missing};
 }
 
 /* ---------- Sections: used for the screen, print, Excel and email. A cell is text or {v, p: pill, s: small text} ---------- */
 const day3 = d => short(d) + " " + d.slice(0, 4);
 const pill = (p, v, s) => ({p, v, s});
 const dayCell = c => { const k = DR.cell(c); return !k ? "-" : k === "ok" ? pill("ok", DR.size(c.size)) : k === "part" ? pill("warn", DR.size(c.size), (c.bad + c.wait) + " not completed") : k === "bad" ? pill("bad", "Failed") : pill("warn", "Waiting"); };
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
+const gapCell = u => u.gap === null ? (u.known ? pill("bad", "No backup") : "-") : pill(u.gap <= DR.LATE ? "ok" : u.gap <= 3 ? "warn" : "bad", plural(u.gap, "day"));
+const lateOf = t => t.rows.filter(u => u.gap === null ? u.known : u.gap > DR.LATE);
+const lateText = t => { const n = lateOf(t).length; return !t.rows.length ? "" : n ? n + " of " + t.rows.length + " have had no backup for 2 days or more." : "All " + t.rows.length + " were backed up in the last day."; };
 function userRows(t, date) {
-  return t.rows.map(u => [{v:u.u, b:1}, u.what || "-", ...t.days.map(d => dayCell(u.days[d])), DR.size(u.size), u.lastOk ? {v:day3(u.lastOk), n:1} : "-",
+  return t.rows.map(u => [{v:u.u, b:1}, u.what || "-", ...t.days.map(d => dayCell(u.days[d])), DR.size(u.size), u.lastOk ? {v:day3(u.lastOk), n:1} : u.known ? "None found" : "Not in these reports", gapCell(u),
     {v:u.open ? (u.open.date < date ? "Not completed since " + short(u.open.date) + ". " : "") + (u.open.reason || "") : "", why:1}]);
 }
 function sections(x) {
@@ -81,28 +100,29 @@ function sections(x) {
     const n = (day.net || {})[l.id] || {}, st = DR.lineState(l, n), u = (v, t) => num(v) === null ? "-" : v + " " + t;
     return [{v:l.name, b:1}, l.no || "-", u(l.mbps, "Mbps"), st === "ok" ? pill("ok", "Working") : st === "slow" ? pill("warn", "Working, slow") : st === "bad" ? pill("bad", "Not working") : {v:"Not checked", m:1}, u(n.down, "Mbps"), u(n.up, "Mbps"), u(n.ping, "ms"), n.r || ""];
   })});
-  const m = x.avRead ? x.avRead.metrics : null, sum = [];
+  const m = x.avRead ? x.avRead.metrics : x.avAuto && x.avAuto.at.date === date ? x.avAuto.at.metrics : null, sum = [];
   if (x.av.found !== null) sum.push(["Threats found", String(x.av.found)], ["Threats handled", x.av.handled === null ? "-" : String(x.av.handled)]);
-  if (m) sum.push(["Threats not resolved", num(m.threats_unresolved) ? pill("bad", String(m.threats_unresolved)) : pill("ok", "0")], ["Computers online", (m.online ?? "-") + " of " + (m.endpoints ?? "-")], ["Computers with old updates", String(m.outdated ?? "-")]);
-  if (num(x.lic.total) !== null || num(x.lic.used) !== null) { const over = num(x.lic.used) !== null && num(x.lic.total) !== null && +x.lic.used > +x.lic.total; sum.push(["Licences used", over ? pill("bad", x.lic.used + " of " + x.lic.total, (x.lic.used - x.lic.total) + " more than purchased") : (x.lic.used ?? "-") + " of " + (x.lic.total ?? "-")]); }
+  if (m && num(m.threats_unresolved) !== null) sum.push(["Threats not resolved", num(m.threats_unresolved) ? pill("bad", String(m.threats_unresolved)) : pill("ok", "0")]);
+  if (m && num(m.endpoints) !== null) sum.push(["Computers online", (m.online ?? "-") + " of " + (m.endpoints ?? "-")], ["Computers with old updates", String(m.outdated ?? "-")]);
+  if (num(x.lic.total) !== null || num(x.lic.used) !== null) { const asOf = x.lic.from && x.lic.from !== date ? "As of " + nice(x.lic.from) : "", over = num(x.lic.used) !== null && num(x.lic.total) !== null && +x.lic.used > +x.lic.total; sum.push(["Licences used", over ? pill("bad", x.lic.used + " of " + x.lic.total, [(x.lic.used - x.lic.total) + " more than purchased", asOf].filter(Boolean).join(". ")) : {v:(x.lic.used ?? "-") + " of " + (x.lic.total ?? "-"), s:asOf}]); }
   if (x.lic.expiry) sum.push(["Licence valid until", nice(x.lic.expiry)]);
   const avLast = lastReading("trendmicro", date);
-  out.push({id:"av", title:"Antivirus: Trend Micro", head:["Detail", "Value"], rows:sum, empty:"No antivirus figures for this day.", warn:!m && avLast && x.av.found === null ? "The IT portal last received Trend Micro data on " + nice(avLast.date) + "." : ""});
-  if (x.av.users.length || x.av.found) out.push({id:"avu", sub:1, title:"Threats by user", head:["User or computer", "Threat", "Count", "Action taken"], rows:x.av.users.map(u => [{v:u.u, b:1}, u.threat || "-", String(num(u.n) ?? 1), u.action || "-"]), empty:"No user names were given for these threats."});
+  out.push({id:"av", title:"Antivirus: Trend Micro", head:["Detail", "Value"], rows:sum, empty:"No antivirus figures for this day.", info:x.avAuto ? "Recorded automatically from Trend Micro, " + nice(x.avAuto.at.date) + " at " + x.avAuto.at.time.slice(0, 5) + "." + (x.av.auto ? "" : " Figures entered by hand are shown instead.") : "", warn:!m && !x.avAuto && avLast && x.av.found === null ? "The IT portal last received Trend Micro data on " + nice(avLast.date) + "." : ""});
+  if (x.av.users.length || x.av.found !== null) out.push({id:"avu", sub:1, title:"Threats by user", head:["User or computer", "Threat", "Count", "Action taken"], rows:x.av.users.map(u => [{v:u.u, b:1}, u.threat || "-", String(num(u.n) ?? 1), u.action || "-"]), empty:x.av.found ? "No user names were given for these threats." : "No threats were found on any user's computer."});
   if ((day.av || {}).note) out.push({id:"avn", sub:1, title:"Antivirus remarks", text:day.av.note});
-  const c = x.cvRead && x.cvRead.metrics, heads = t => ["User or computer", "Content", ...t.days.map(short), "Total size", "Last completed", "Reason"];
+  const c = x.cvRead && x.cvRead.metrics, heads = t => ["User or computer", "Content", ...t.days.map(short), "Total size", "Last backup date", "Days without backup", "Reason"];
   out.push({id:"cv", title:"Backup: Commvault, last three days", head:heads(x.cv), rows:x.cvDay ? userRows(x.cv, date) : [], empty:"No user-wise Commvault report for this day. Upload the Job Summary Report PDF.",
-    info:c ? "Last 24 hours: " + c.jobs_24h + " jobs, " + c.succeeded + " completed, " + c.failed + " failed." : "", warn:x.cvDay && x.cvDay !== date ? "No user-wise report has arrived for this day. This table uses the one of " + nice(x.cvDay) + "." : ""});
+    info:c ? "Last 24 hours: " + c.jobs_24h + " jobs, " + c.succeeded + " completed, " + c.failed + " failed. " + lateText(x.cv) : lateText(x.cv), warn:x.cvDay && x.cvDay !== date ? "No user-wise report has arrived for this day. This table uses the one of " + nice(x.cvDay) + "." : ""});
   const a = x.acRead && x.acRead.metrics, st = x.acStore, acInfo = a ? [num(a.storage_tb) !== null ? a.storage_tb + " TB in cloud storage" : "", num(a.mailbox_gb) !== null ? "mailboxes " + DR.size(a.mailbox_gb) : "", num(a.onedrive_gb) !== null ? "OneDrive " + DR.size(a.onedrive_gb) : "", num(a.m365_seats) !== null ? a.m365_seats + " Microsoft 365 users protected" : "", (a.active_alerts || 0) + " active alerts"].filter(Boolean).join(", ") + "." : st ? st.size + " in cloud storage, " + st.n + " backups." : "";
   const plan = !x.acUsers.rows.length;
   if (plan && x.acPlans.rows.length) out.push({id:"ac", title:"Backup: Acronis, last three days", info:acInfo, head:["Backup plan", ...x.acPlans.days.map(short), "Last completed"],
     rows:x.acPlans.rows.map(p => [{v:p.u, b:1}, ...x.acPlans.days.map(d => { const q = p.days[d]; return !q ? "-" : q.bad ? pill(q.ok ? "warn" : "bad", q.ok + " completed", q.bad + " not completed") : pill("ok", q.ok + " completed"); }), p.last ? {v:nice(p.last.slice(0, 10)) + ", " + p.last.slice(11), n:1} : "-"])});
-  else out.push({id:"ac", title:"Backup: Acronis, last three days", info:acInfo, head:heads(x.acUsers), rows:plan ? [] : userRows(x.acUsers, date), empty:acInfo ? "User-wise details have not been received for these days." : "No Acronis report for this day."});
+  else out.push({id:"ac", title:"Backup: Acronis, last three days", info:[acInfo, lateText(x.acUsers)].filter(Boolean).join(" "), head:heads(x.acUsers), rows:plan ? [] : userRows(x.acUsers, date), empty:acInfo ? "The user-wise list has not arrived for these days. It comes from the collector on the server, or from an Acronis user list uploaded here." : "No Acronis report for this day."});
   if (day.note) out.push({id:"note", title:"Remarks", text:day.note});
   return out;
 }
 const cellHtml = c => { if (typeof c !== "object") return `<td>${esc(c)}</td>`; const v = c.p !== undefined ? `<span class="pill ${c.p}">${esc(c.v)}</span>` : c.b ? `<b>${esc(c.v)}</b>` : c.m ? `<span class="muted">${esc(c.v)}</span>` : esc(c.v); return `<td class="${c.why ? "why" : c.n ? "nw" : ""}">${v}${c.s ? `<span class="s">${esc(c.s)}</span>` : ""}</td>`; };
-const table = (head, rows) => `<div class="scroll"><table class="t"><thead><tr>${head.map(h => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(cellHtml).join("")}</tr>`).join("")}</tbody></table></div>`;
+const table = (head, rows) => `<div class="scroll"><table class="t ${head.includes("Days without backup") ? "users" : ""}"><thead><tr>${head.map(h => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(cellHtml).join("")}</tr>`).join("")}</tbody></table></div>`;
 const bodyHtml = s => (s.info ? `<p class="small">${esc(s.info)}</p>` : "") + (s.warn ? `<p class="warn">${esc(s.warn)}</p>` : "") + (s.text ? `<p>${esc(s.text)}</p>` : s.rows.length ? table(s.head, s.rows) : `<p class="muted">${esc(s.empty)}</p>`);
 
 /* ---------- Report for a date ---------- */
@@ -143,7 +163,7 @@ function mail(date) {
   const open = x.cv.rows.filter(u => u.open), av = sections(x).find(s => s.id === "av").rows, ac = sections(x).find(s => s.id === "ac");
   const body = ["Hello,", "", "Daily IT report, " + nice(date), "Status: " + status(x.day).v + (x.day.sub ? ", " + stamp(x.day) : ""), "",
     `Room checks: ${sum.ok} OK, ${sum.bad} with an issue, ${sum.todo} not checked`, `Internet lines: ${sum.up} of ${sum.lines} working`, "", "Issues:", ...(sum.issues.length ? lim(sum.issues, i => `- ${i.place}: ${i.what}${i.note ? " (" + i.note + ")" : ""}`) : ["- None"]),
-    "", "Antivirus, Trend Micro:", ...(av.length ? av.map(r => "- " + r[0] + ": " + plain(r[1])) : ["- No figures"]), "", "Backup, Commvault:", ...(x.cvDay ? [`- ${x.cv.rows.length} users and computers, ${open.length} need attention`, ...lim(open, u => `- ${u.u}: last completed ${u.lastOk ? nice(u.lastOk) : "not in these reports"}`)] : ["- No report"]),
+    "", "Antivirus, Trend Micro:", ...(av.length ? av.map(r => "- " + r[0] + ": " + plain(r[1])) : ["- No figures"]), "", "Backup, Commvault:", ...(x.cvDay ? [`- ${x.cv.rows.length} users and computers, ${open.length} need attention`, ...lim(open, u => `- ${u.u}: last backup ${u.lastOk ? nice(u.lastOk) + ", " + plural(u.gap, "day") + " without backup" : "not found"}`)] : ["- No report"]),
     "", "Backup, Acronis:", "- " + (ac.info || (ac.rows.length ? ac.rows.length + " listed" : "No report")), "", "Regards,", "IT Department"].join("\n");
   open_("https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to) + "&su=" + encodeURIComponent("Daily IT report, " + nice(date)) + "&body=" + encodeURIComponent(body.slice(0, 5000)));
 }
@@ -154,7 +174,7 @@ let room = "", said = [];
 const seg = (attr, value, opts) => `<span class="seg" role="group" ${attr}>${opts.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${value === v}">${t}</button>`).join("")}</span>`;
 function drawFill(date) {
   loadDetail(date);
-  const x = look(date), {cfg, day} = x, rooms = DR.used(cfg.rooms, day.rooms), lines = DR.used(cfg.lines, day.net), av = day.av || {}, t = av.t || {}, lic = av.lic || {}, secs = sections(x), m = x.avRead ? x.avRead.metrics : {};
+  const x = look(date), {cfg, day} = x, rooms = DR.used(cfg.rooms, day.rooms), lines = DR.used(cfg.lines, day.net), av = day.av || {}, t = av.t || {}, lic = av.lic || {}, secs = sections(x);
   if (!rooms.some(r => r.id === room)) room = rooms.length ? rooms[0].id : "";
   const r = (day.rooms || {})[room] || {}, c = r.c || {}, users = [...list(av.users), {}];
   const f = (k, label, v, ph, type = "number") => `<label class="fld">${label}<input type="${type}" ${type === "number" ? 'min="0" inputmode="numeric"' : ""} data-av="${k}" value="${esc(v ?? "")}" placeholder="${esc(ph ?? "")}"></label>`;
@@ -168,8 +188,9 @@ function drawFill(date) {
   <h2>3. Antivirus and backup</h2>
   <label class="drop" id="drop"><input type="file" id="files" accept=".pdf,.xlsx,.xls,.csv" multiple><span class="btn small">Upload reports</span><span class="muted small">Trend Micro, Commvault and Acronis reports in PDF, Excel or CSV. Several files can be added together, or dropped here.</span><ul role="status">${said.map(s => `<li>${esc(s)}</li>`).join("")}</ul></label>
   <section class="box"><div class="box-h"><h2>Antivirus: Trend Micro</h2>${x.avRead ? `<span class="sub">IT portal data at ${esc(x.avRead.time.slice(0, 5))}</span>` : ""}</div><div class="box-b">${bodyHtml(secs.find(s => s.id === "av"))}
-    <h3>Enter or correct figures</h3><div class="flds">${f("t.found", "Threats found", t.found)}${f("t.handled", "Threats handled", t.handled)}${f("lic.total", "Licences purchased", lic.total, m.seats_purchased)}${f("lic.used", "Licences used", lic.used, m.seats_in_use)}${f("lic.expiry", "Licence valid until", lic.expiry, "", "date")}</div>
-    <h3>Threats by user</h3><div id="avUsers">${users.map(userRow).join("")}</div><button type="button" class="btn ghost small" id="addUser">Add a row</button>
+    ${x.av.users.length && x.av.auto ? `<h3>Threats by user</h3>${bodyHtml(secs.find(s => s.id === "avu"))}` : ""}
+    <details class="more" ${x.avAuto ? "" : "open"}><summary>Enter or correct figures</summary><div class="flds">${f("t.found", "Threats found", t.found)}${f("t.handled", "Threats handled", t.handled)}${f("lic.total", "Licences purchased", lic.total, x.lic.total)}${f("lic.used", "Licences used", lic.used, x.lic.used)}${f("lic.expiry", "Licence valid until", lic.expiry, "", "date")}</div>
+    <h3>Threats by user, entered by hand</h3><div id="avUsers">${users.map(userRow).join("")}</div><button type="button" class="btn ghost small" id="addUser">Add a row</button></details>
     <label class="fld" style="margin-top:14px">Antivirus remarks<input type="text" data-av="note" maxlength="500" value="${esc(av.note)}"></label></div></section>
   ${["cv", "ac"].map(id => { const s = secs.find(q => q.id === id); return `<section class="box"><div class="box-h"><h2>${esc(s.title)}</h2></div><div class="box-b">${bodyHtml(s)}</div></section>`; }).join("")}
   <section class="box"><div class="box-h"><h2>Remarks and submission</h2></div><div class="box-b"><label class="fld">Remarks for the day<textarea id="note" rows="3" maxlength="2000">${esc(day.note)}</textarea></label>
@@ -198,6 +219,7 @@ main.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const [view, date] = where();
   if (b.dataset.go) { location.hash = "#/" + view + "/" + b.dataset.go; return; }
+  if (b.dataset.jump) { $(b.dataset.jump).scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth"}); return; }
   if (view === "dash" && b.dataset.r) { range = +b.dataset.r; draw(); return; }
   if (view !== "fill") return;
   const s = b.closest(".seg");
@@ -281,32 +303,71 @@ function chart(o) {
   const rows = o.days.map((d, i) => [nice(d), ...vals[i].map(v => v === null ? "-" : nf(v) + unit)]).filter((r, i) => vals[i].some(v => v !== null)).reverse();
   return box(key + `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.title)}">${g}</svg><details><summary>Show numbers</summary>${table(["Date", ...o.series.map(s => s.name)], rows)}</details>`);
 }
+// Bars across: rows are {name, n, text, tip}, longest first.
+function bars(o) {
+  const rows = o.rows.slice(0, o.top || 12), most = Math.max(1, ...rows.map(r => r.n)), more = o.rows.length - rows.length;
+  return `<section class="box chart ${o.wide ? "wide" : ""}"><div class="box-b"><h3>${esc(o.title)}</h3><p>${esc(o.sub)}</p>${rows.length ? rows.map(r => `<div class="hb" data-tip="${esc(r.tip || r.name + "\n" + (r.text || r.n))}"><span class="nm">${esc(r.name)}</span><span><i style="width:${r.n / most * 100}%"></i></span><b>${esc(r.text || nf(r.n))}</b></div>`).join("") + (more > 0 ? `<p>And ${more} more.</p>` : "") : `<div class="nodata">${esc(o.none)}</div>`}</div></section>`;
+}
+const count = (m, k, n = 1) => m.set(k, (m.get(k) || 0) + n);
+const ranked = (m, unit) => [...m].filter(([, n]) => n).map(([name, n]) => ({name, n, text:unit ? plural(n, unit) : ""})).sort((x, y) => y.n - x.n || x.name.localeCompare(y.name));
+const pct = (n, of) => of ? Math.round(n / of * 100) + "%" : "-";
+const PARTS = [["d-rooms", "Room checks"], ["d-net", "Internet lines"], ["d-av", "Antivirus"], ["d-cv", "Commvault backup"], ["d-ac", "Acronis backup"]];
+const gapBars = (t, none) => bars({title:"Days without backup, by user", sub:"Days since each user's last completed backup, up to today", wide:1, none, top:15,
+  rows:lateOf(t).map(u => ({name:u.u, n:u.gap === null ? 0 : u.gap, text:u.gap === null ? "No backup" : plural(u.gap, "day"), tip:u.u + "\nLast backup: " + (u.lastOk ? nice(u.lastOk) : "none found") + (u.open && u.open.reason ? "\n" + u.open.reason : "")}))});
 function drawDash() {
-  const s = all(), cfg = DR.cfgOf(s), now = today(), days = Array.from({length:range}, (_, i) => add(now, i - range + 1)), jobs = get(DR.JOBS), D = d => s.days[d] || {};
+  const now = today(); loadDetail(now);
+  const s = all(), cfg = DR.cfgOf(s), days = Array.from({length:range}, (_, i) => add(now, i - range + 1)), jobs = get(DR.JOBS), D = d => s.days[d] || {}, x = look(now);
   const filled = Object.keys(s.days).filter(d => d <= now && DR.hasData(s.days[d])).sort(), last = filled.filter(d => Object.keys(D(d).rooms || {}).length || Object.keys(D(d).net || {}).length).pop();
-  const sum = last ? DR.summary(DR.cfgAt(cfg, last), D(last)) : null, lastOf = src => lastReading(src, now), cv = lastOf("commvault"), ac = lastOf("acronis"), tm = lastOf("trendmicro");
-  const c1 = "var(--c1)", c2 = "var(--c2)", on = src => new Map(feed.filter(r => r.source === src).map(r => [r.date, r.metrics])), cvM = on("commvault"), acM = on("acronis"), tmM = on("trendmicro");
-  const checked = d => { const n = DR.summary(DR.cfgAt(cfg, d), D(d)); return n.ok + n.bad + n.up + n.down ? n : null; }, sums = days.map(checked);
+  const sum = last ? DR.summary(DR.cfgAt(cfg, last), D(last)) : null, lastOf = src => lastReading(src, now), cv = lastOf("commvault"), ac = lastOf("acronis"), tm = lastOf("trendmicro"), tmD = lastOf("trendmicro_detail");
+  const c1 = "var(--c1)", c2 = "var(--c2)", on = src => new Map(feed.filter(r => r.source === src).map(r => [r.date, r.metrics])), cvM = on("commvault"), acM = on("acronis"), tmM = on("trendmicro"), tdM = on("trendmicro_detail");
+  const checked = d => { const n = DR.summary(DR.cfgAt(cfg, d), D(d)); return n.ok + n.bad + n.up + n.down ? n : null; }, sums = days.map(checked), tot = f => sums.reduce((n, q) => n + (q ? f(q) : 0), 0);
   const cvDay = d => { const m = cvM.get(d); if (m && num(m.jobs_24h) !== null) return [m.succeeded || 0, Math.max(0, m.jobs_24h - (m.succeeded || 0))]; const r = jobs[d]; if (!r) return [null, null]; const l = list(r.jobs).filter(j => !j.admin && j.date === d), ok = l.filter(j => /^Comp/.test(j.status)).length; return [ok, l.length - ok]; };
   const gbs = new Map(); Object.keys(jobs).sort().forEach(d => { const t = new Map(); list(jobs[d].jobs).forEach(j => { if (!j.admin && /^Comp/.test(j.status)) t.set(j.date, (t.get(j.date) || 0) + DR.gb(j.app)); }); t.forEach((v, k) => gbs.set(k, Math.max(gbs.get(k) || 0, v))); });
   feed.filter(r => r.source === "commvault_detail").forEach(r => Object.entries(r.metrics.gb_by_date || {}).forEach(([k, v]) => gbs.set(k, Math.max(gbs.get(k) || 0, v))));
-  const found = d => { const t = DR.threats(D(d)).found; return t !== null ? t : tmM.has(d) ? num(tmM.get(d).threats_unresolved) : null; };
-  const byRoom = cfg.rooms.map(r => ({name:r.name, n:days.reduce((n, d) => n + DR.roomState((D(d).rooms || {})[r.id]).bad, 0)})).filter(r => r.n).sort((a, b) => b.n - a.n), most = Math.max(1, ...byRoom.map(r => r.n));
-  const stale = Object.keys(SRC).map(k => [SRC[k], lastOf(k)]).filter(([, r]) => r && r.date < add(now, -2)), subs = days.filter(d => D(d).sub).length, t = D(now), ago = d => d === now ? "Today" : nice(d);
+  const stale = [[SRC.trendmicro, [tm, tmD].filter(Boolean).sort((a, b) => a.date < b.date ? -1 : 1).pop()], [SRC.commvault, cv], [SRC.acronis, ac]].filter(([, r]) => r && r.date < add(now, -2)), subs = days.filter(d => D(d).sub).length, t = D(now), ago = d => d === now ? "Today" : nice(d), at = d => d === now ? "today" : nice(d);
+
+  // Room checks
+  const byRoom = new Map(cfg.rooms.map(r => [r.name, days.reduce((n, d) => n + DR.roomState((D(d).rooms || {})[r.id]).bad, 0)])), byItem = new Map();
+  days.forEach(d => Object.values(D(d).rooms || {}).forEach(r => ITEMS.forEach(i => i.checks.forEach(([c, label]) => { if ((r.c || {})[i.id + "." + c] === "bad") count(byItem, i.name + ": " + label); }))));
+  const rOk = tot(q => q.ok), rBad = tot(q => q.bad), roomDays = sums.filter(q => q && q.ok + q.bad).length;
+  // Internet lines
+  const lines = cfg.lines.filter(l => !l.off).map(l => { const rec = days.map(d => (D(d).net || {})[l.id] || {}), st = rec.map(n => DR.lineState(l, n)), sp = rec.map(n => num(n.down)).filter(v => v !== null), avg = sp.length ? sp.reduce((a, b) => a + b, 0) / sp.length : null; return {l, rec, sp, avg, days:st.filter(Boolean).length, ok:st.filter(q => q === "ok").length, slow:st.filter(q => q === "slow").length, bad:st.filter(q => q === "bad").length}; });
+  const lineDays = lines.reduce((n, l) => n + l.days, 0), lineBad = lines.reduce((n, l) => n + l.bad, 0), speeds = lines.some(l => l.sp.length);
+  // Antivirus. A day without counts of its own shows the threats the IT portal had open.
+  const avs = days.map(d => DR.threats(D(d), autoAv(d))), open = days.map((d, i) => avs[i].found === null && tmM.has(d) ? num(tmM.get(d).threats_unresolved) : null), byUser = new Map(), byThreat = new Map();
+  avs.forEach((a, i) => { const named = a.users.some(u => u.threat); a.users.forEach(u => { const n = num(u.n) ?? 1; count(byUser, u.u || "Not named", n); if (u.threat) count(byThreat, u.threat, n); }); if (a.auto && !named) Object.entries(autoAv(days[i]).threats).forEach(([k, n]) => count(byThreat, k, n)); });
+  const avN = avs.reduce((n, a) => n + (a.found || 0), 0), avH = avs.reduce((n, a) => n + Math.min(a.handled || 0, a.found || 0), 0), avAny = avs.some(a => a.found !== null), pcs = d => tdM.get(d) && num(tdM.get(d).endpoints) !== null ? tdM.get(d) : tmM.get(d) || {}, pcNow = [tmD, tm].find(r => r && num(r.metrics.endpoints) !== null), lic = x.lic;
+  // Backups
+  const cvAll = days.map(cvDay), cvOk = cvAll.reduce((n, v) => n + (v[0] || 0), 0), cvNo = cvAll.reduce((n, v) => n + (v[1] || 0), 0), worst = q => q.rows.filter(u => u.gap !== null).sort((a, b) => b.gap - a.gap)[0], cvW = worst(x.cv), acW = worst(x.acUsers);
+  const runs = DR.acronisRuns(s.days, days[0], now), acDays = new Map(); runs.forEach(r => { const v = acDays.get(r.date) || [0, 0]; v[r.ok ? 0 : 1]++; acDays.set(r.date, v); });
+  feed.filter(r => r.source === "acronis_detail").forEach(r => Object.entries(r.metrics.runs_by_date || {}).forEach(([k, v]) => acDays.set(k, v)));
+  const acS = ac ? ac.metrics : {}, two = (m, i) => days.map(d => m.has(d) ? m.get(d)[i] : null);
+  const part = (i, note, stats, body) => `<section class="rtype" id="${PARTS[i][0]}" aria-labelledby="${PARTS[i][0]}-h"><div class="rtype-h"><h2 id="${PARTS[i][0]}-h">${PARTS[i][1]}</h2><span class="muted small">${esc(note)}</span></div><div class="stats">${stats}</div><div class="charts">${body}</div></section>`;
   main.innerHTML = `<div class="ph"><div><h1>Daily IT report</h1><p>${nice(now)}</p></div><div class="acts"><span class="seg" role="group" aria-label="Period">${[7, 30, 90].map(n => `<button type="button" data-r="${n}" aria-pressed="${range === n}">${n} days</button>`).join("")}</span><a class="btn small" href="#/fill">${t.sub ? "Edit today's report" : "Fill today's report"}</a></div></div>
   ${stale.map(([n, r]) => `<p class="warn">The IT portal has not received ${esc(n)} data since ${nice(r.date)}. Later days need an uploaded report.</p>`).join("")}${feedState === "bad" ? `<p class="warn">The IT portal's backup and antivirus data could not be read. Entries and uploaded reports are still shown.</p>` : ""}
-  <div class="stats">${stat(t.sub ? "Submitted" : "Pending", "Today's report", t.sub ? stamp(t) : "")}${stat(sum ? sum.bad : "-", "Room checks with an issue", last ? ago(last) : "No report yet")}${stat(sum && sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", "Internet lines working", last ? ago(last) : "")}${stat(cv ? cv.metrics.succeeded + " of " + cv.metrics.jobs_24h : "-", "Commvault jobs completed", cv ? ago(cv.date) : "")}${stat(tm ? tm.metrics.threats_unresolved ?? "-" : "-", "Threats not resolved", tm ? ago(tm.date) : "")}${stat(ac ? ac.metrics.storage_tb + " TB" : "-", "Acronis cloud storage", ac ? ago(ac.date) : "")}</div>
+  <div class="stats">${stat(t.sub ? "Submitted" : "Pending", "Today's report", t.sub ? stamp(t) : "")}${stat(sum ? sum.bad : "-", "Room checks with an issue", last ? ago(last) : "No report yet")}${stat(sum && sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", "Internet lines working", last ? ago(last) : "")}${stat(avAny ? avN : tm ? tm.metrics.threats_unresolved ?? "-" : "-", avAny ? "Threats found" : "Threats not resolved", avAny ? "Last " + range + " days" : tm ? ago(tm.date) : "")}${stat(x.cv.rows.length ? lateOf(x.cv).length : "-", "Commvault users without backup", x.cv.rows.length ? "For 2 days or more" : "")}${stat(x.acUsers.rows.length ? lateOf(x.acUsers).length : acS.storage_tb ? acS.storage_tb + " TB" : "-", x.acUsers.rows.length ? "Acronis users without backup" : "Acronis cloud storage", x.acUsers.rows.length ? "For 2 days or more" : ac ? ago(ac.date) : "")}</div>
   ${sum && sum.issues.length ? `<section class="box"><div class="box-h"><h2>Issues in the latest report</h2><span class="sub">${nice(last)}</span></div><div class="box-b">${table(["Place", "Issue", "Remarks"], sum.issues.map(i => [{v:i.place, b:1}, i.what, i.note]))}</div></section>` : ""}
   <section class="box"><div class="box-h"><h2>Submitted reports</h2><span class="sub">${subs} of ${range} days</span></div><div class="box-b"><div class="key"><span><i style="background:var(--ok)"></i>Submitted</span><span><i style="background:var(--warn)"></i>Started, not submitted</span><span><i style="background:var(--line)"></i>No report</span></div><div class="cal">${days.map(d => { const v = D(d), k = v.sub ? "sub" : DR.hasData(v) ? "part" : ""; return `<a class="${k}" href="#/view/${d}" aria-label="${nice(d)}, ${k === "sub" ? "submitted" : k ? "started, not submitted" : "no report"}"><b>${+d.slice(8)}</b>${short(d).split(" ")[1]}</a>`; }).join("")}</div></div></section>
-  <div class="charts">
-  ${chart({title:"Issues found", sub:"Room checks and internet lines with an issue, each day", days, whole:1, series:[{name:"Issues", color:c1, vals:sums.map(n => n ? n.issues.length : null)}], none:"No daily reports in this period yet."})}
-  <section class="box chart"><div class="box-b"><h3>Issues by location</h3><p>Room checks with an issue in this period</p>${byRoom.length ? byRoom.map(r => `<div class="hb" data-tip="${esc(r.name + "\n" + r.n + " checks with an issue")}">${esc(r.name)}<span><i style="width:${r.n / most * 100}%"></i></span><b>${r.n}</b></div>`).join("") : `<div class="nodata">No room issues in this period.</div>`}</div></section>
-  ${chart({title:"Commvault backup jobs", sub:"Jobs in the 24 hours before each day's last reading", days, whole:1, wide:1, series:[{name:"Completed", color:c1, vals:days.map(d => cvDay(d)[0])}, {name:"Not completed", color:c2, vals:days.map(d => cvDay(d)[1])}]})}
-  ${chart({title:"Commvault backup size", sub:"GB in completed backups, by start date", days, unit:"GB", series:[{name:"Size", color:c1, vals:days.map(d => gbs.has(d) ? gbs.get(d) : null)}]})}
-  ${chart({title:"Acronis cloud storage", sub:"TB stored at the last reading of each day", days, unit:"TB", line:1, series:[{name:"Stored", color:c1, vals:days.map(d => acM.has(d) ? num(acM.get(d).storage_tb) : null)}]})}
-  ${chart({title:"Trend Micro threats", sub:"Found in the daily report, or not resolved in the IT portal's reading", days, whole:1, series:[{name:"Threats", color:c1, vals:days.map(found)}], none:"No Trend Micro data in this period."})}
-  ${cfg.lines.filter(l => !l.off).map(l => chart({title:l.name + " speed", sub:"Mbps, from the speed test in the daily report", days, unit:"Mbps", line:1, ref:num(l.mbps), series:[{name:"Download", color:c1, vals:days.map(d => num(((D(d).net || {})[l.id] || {}).down))}, {name:"Upload", color:c2, vals:days.map(d => num(((D(d).net || {})[l.id] || {}).up))}], none:"No speed tests in this period yet."})).join("")}
-  </div>`;
+  <div class="jump" role="group" aria-label="Go to a report type">${PARTS.map(([id, n]) => `<button type="button" data-jump="${id}">${n}</button>`).join("")}</div>
+  ${part(0, "Checked in person each day", stat(roomDays + " of " + range, "Days checked") + stat(pct(rOk, rOk + rBad), "Checks that were OK") + stat(rBad, "Checks with an issue") + stat((ranked(byRoom)[0] || {name:"-"}).name, "Most issues"),
+    chart({title:"Room checks each day", sub:"Checks marked OK and checks with an issue", days, whole:1, wide:1, series:[{name:"OK", color:c1, vals:sums.map(n => n && n.ok + n.bad ? n.ok : null)}, {name:"Issue", color:c2, vals:sums.map(n => n && n.ok + n.bad ? n.bad : null)}], none:"No room checks in this period yet."})
+    + bars({title:"Issues by location", sub:"Checks with an issue in this period", rows:ranked(byRoom), none:"No room issues in this period."}) + bars({title:"Issues by equipment", sub:"Which checks failed most often", rows:ranked(byItem), none:"No room issues in this period."}))}
+  ${part(1, "Checked in person each day", stat(pct(lineDays - lineBad, lineDays), "Line checks working") + stat(lineBad, "Line checks not working") + lines.map(q => stat(q.avg === null ? "-" : nf(Math.round(q.avg)) + " Mbps", q.l.name + " average", q.avg === null || !num(q.l.mbps) ? "" : pct(q.avg, q.l.mbps) + " of plan speed")).join(""),
+    `<section class="box wide"><div class="box-b">${table(["Line", "Days checked", "Working", "Slow", "Not working", "Average download", "Lowest download", "Plan speed"], lines.map(q => [{v:q.l.name, b:1}, String(q.days), String(q.ok), q.slow ? pill("warn", String(q.slow)) : "0", q.bad ? pill("bad", String(q.bad)) : "0", q.avg === null ? "-" : nf(q.avg) + " Mbps", q.sp.length ? nf(Math.min(...q.sp)) + " Mbps" : "-", num(q.l.mbps) === null ? "-" : q.l.mbps + " Mbps"]))}</div></section>`
+    + (speeds ? lines.map(q => chart({title:q.l.name + " speed", sub:"Mbps, from the speed test in the daily report", days, unit:"Mbps", line:1, ref:num(q.l.mbps), series:[{name:"Download", color:c1, vals:q.rec.map(n => num(n.down))}, {name:"Upload", color:c2, vals:q.rec.map(n => num(n.up))}], none:"No speed tests in this period yet."})).join("") : `<section class="box chart wide"><div class="box-b"><div class="nodata">Speed charts appear here once speed tests are entered in the daily report.</div></div></section>`))}
+  ${part(2, "Trend Micro" + (tmD || tm ? ", last reading " + at((tmD && (!tm || tmD.date >= tm.date) ? tmD : tm).date) : ""), stat(avAny ? avN : "-", "Threats found") + stat(avAny ? pct(avH, avN) : "-", "Threats handled") + stat(avAny ? byUser.size : "-", "Users with a threat") + stat(pcNow ? pcNow.metrics.online + " of " + pcNow.metrics.endpoints : "-", "Computers online", pcNow ? ago(pcNow.date) : "") + stat(num(lic.total) === null ? "-" : (lic.used ?? "-") + " of " + lic.total, "Licences used", [num(lic.used) !== null && +lic.used > +lic.total ? lic.used - lic.total + " more than purchased" : "", lic.from ? "As of " + nice(lic.from) : ""].filter(Boolean).join(". ")),
+    chart({title:"Threats each day", sub:open.some(v => v !== null) ? "Handled and not handled. Older days show the threats the IT portal had open" : "Handled and not handled", days, whole:1, wide:1, series:[{name:"Handled", color:c1, vals:avs.map(a => a.found === null ? null : Math.min(a.handled || 0, a.found))}, {name:"Not handled", color:c2, vals:avs.map((a, i) => a.found === null ? open[i] : Math.max(0, a.found - (a.handled || 0)))}], none:"No Trend Micro data in this period."})
+    + bars({title:"Threats by user", sub:"User or computer, in this period", rows:ranked(byUser), none:"No user-wise threats in this period."}) + bars({title:"Threats by name", sub:"The threats found most often", rows:ranked(byThreat), none:"No threat names in this period."})
+    + chart({title:"Computers online", sub:"Computers with antivirus, at the last reading of each day", days, whole:1, line:1, wide:1, series:[{name:"Online", color:c1, vals:days.map(d => num(pcs(d).online))}, {name:"Old updates", color:c2, vals:days.map(d => num(pcs(d).outdated))}], none:"No Trend Micro data in this period."}))}
+  ${part(3, cv ? "Last reading " + at(cv.date) : "", stat(pct(cvOk, cvOk + cvNo), "Jobs completed", "Last " + range + " days") + stat(cvNo, "Jobs not completed", "Last " + range + " days") + stat(x.cv.rows.length ? lateOf(x.cv).length + " of " + x.cv.rows.length : "-", "Users without backup", "For 2 days or more") + stat(cvW ? plural(cvW.gap, "day") : "-", "Longest without backup", cvW ? cvW.u + ", last on " + nice(cvW.lastOk) : ""),
+    gapBars(x.cv, x.cv.rows.length ? "Every user was backed up in the last day." : "No user-wise report in the last three days.")
+    + chart({title:"Backup jobs", sub:"Jobs in the 24 hours before each day's last reading", days, whole:1, wide:1, series:[{name:"Completed", color:c1, vals:cvAll.map(v => v[0])}, {name:"Not completed", color:c2, vals:cvAll.map(v => v[1])}]})
+    + chart({title:"Backup size", sub:"GB in completed backups, by start date", days, unit:"GB", series:[{name:"Size", color:c1, vals:days.map(d => gbs.has(d) ? gbs.get(d) : null)}]}) + bars({title:"Largest backups by user", sub:"Data in completed backups of the last three days", rows:x.cv.rows.filter(u => u.size).sort((a, b) => b.size - a.size).map(u => ({name:u.u, n:u.size, text:DR.size(u.size)})), top:8, none:"No user-wise report in the last three days."}))}
+  ${part(4, ac ? "Last reading " + at(ac.date) : "", stat(num(acS.storage_tb) === null ? "-" : acS.storage_tb + " TB", "Cloud storage") + stat(acS.m365_seats ?? "-", "Microsoft 365 users protected") + stat(acS.active_alerts ?? "-", "Active alerts") + stat(x.acUsers.rows.length ? lateOf(x.acUsers).length + " of " + x.acUsers.rows.length : "-", "Users without backup", x.acUsers.rows.length ? "For 2 days or more" : "List not received yet") + (acW ? stat(plural(acW.gap, "day"), "Longest without backup", acW.u) : ""),
+    gapBars(x.acUsers, x.acUsers.rows.length ? "Every user was backed up in the last day." : "The user-wise Acronis list has not arrived yet.")
+    + chart({title:"Backup runs", sub:"Runs of Acronis backup plans each day", days, whole:1, series:[{name:"Completed", color:c1, vals:two(acDays, 0)}, {name:"Not completed", color:c2, vals:two(acDays, 1)}], none:"No Acronis activity report in this period."})
+    + chart({title:"Cloud storage", sub:"TB stored at the last reading of each day", days, unit:"TB", line:1, series:[{name:"Stored", color:c1, vals:days.map(d => acM.has(d) ? num(acM.get(d).storage_tb) : null)}]})
+    + bars({title:"Storage by type", sub:"At the last reading", wide:1, rows:[["OneDrive", acS.onedrive_gb], ["Mailboxes", acS.mailbox_gb]].filter(q => num(q[1])).map(([name, n]) => ({name, n, text:DR.size(n)})), none:"No storage figures yet."}))}`;
 }
 document.addEventListener("pointermove", e => { const h = e.target.closest && e.target.closest("[data-tip]"); tip.hidden = !h; if (!h) return; tip.textContent = h.dataset.tip; const w = tip.offsetWidth; tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, e.clientX + 14)) + "px"; tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 12) + "px"; });
 
@@ -317,7 +378,7 @@ function drawPast() {
   main.innerHTML = `<div class="ph"><div><h1>Past reports</h1><p>${days.length} days with a report or backup data</p></div><div class="acts"><label>From <input type="date" id="pFrom" value="${past.from}" max="${today()}"></label><label>To <input type="date" id="pTo" value="${past.to}" max="${today()}"></label></div></div>
   <section class="box"><div class="box-b">${days.length ? `<div class="scroll"><table class="t"><thead><tr>${["Date", "Status", "Submitted by", "Room checks", "Internet lines", "Threats", "Commvault jobs", "Report"].map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${days.map(d => {
     const day = s.days[d] || {}, n = DR.summary(DR.cfgAt(cfg, d), day), any = DR.hasData(day), m = reading("commvault", d), t = reading("trendmicro", d), r = jobs[d];
-    return `<tr>${[{v:nice(d), n:1, b:1}, any ? status(day) : {v:"Portal data only", m:1}, stamp(day) || "-", n.ok + n.bad ? (n.bad ? pill("bad", n.bad + " with an issue", n.ok + " OK") : pill("ok", n.ok + " OK")) : "-", n.lines - n.linesTodo ? pill(n.down ? "bad" : "ok", n.up + " of " + n.lines) : "-", String(n.threats ?? (t ? t.metrics.threats_unresolved : "-")), m ? m.metrics.succeeded + " of " + m.metrics.jobs_24h : r ? "PDF, " + list(r.jobs).length + " jobs" : "-"].map(cellHtml).join("")}<td><a href="#/view/${d}">Open</a></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="nodata">No reports between these dates.</div>`}</div></section>`;
+    return `<tr>${[{v:nice(d), n:1, b:1}, any ? status(day) : {v:"Portal data only", m:1}, stamp(day) || "-", n.ok + n.bad ? (n.bad ? pill("bad", n.bad + " with an issue", n.ok + " OK") : pill("ok", n.ok + " OK")) : "-", n.lines - n.linesTodo ? pill(n.down ? "bad" : "ok", n.up + " of " + n.lines) : "-", String(DR.threats(day, autoAv(d)).found ?? (t ? t.metrics.threats_unresolved : "-")), m ? m.metrics.succeeded + " of " + m.metrics.jobs_24h : r ? "PDF, " + list(r.jobs).length + " jobs" : "-"].map(cellHtml).join("")}<td><a href="#/view/${d}">Open</a></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="nodata">No reports between these dates.</div>`}</div></section>`;
   ["pFrom", "pTo"].forEach((id, i) => $(id).onchange = e => { if (DW.isDate(e.target.value)) { past[i ? "to" : "from"] = e.target.value; draw(); } });
 }
 
