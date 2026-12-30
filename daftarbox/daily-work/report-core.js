@@ -1,6 +1,6 @@
 /* Daily IT Report: rules and file readers only, no page code. Also loaded by report-core.test.js.
    Saved as {cfg:{rooms, lines}, days:{"2026-12-30":{rooms:{id:{c:{"cpu.power":"ok"}, r:{"cpu.power":"remark"}}},
-   net:{id:{s, c:complaint "yes" or "no", r}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, note, sub:{by, at, sig}}}}
+   net:{id:{s, c:complaint "yes" or "no", r}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, fix:{"cv|user", "ac|user" or "av|date|user|threat":{a:action required, r:remarks}}, note, sub:{by, acct, at, sig}}}}
    Commvault reports are kept where the System Check Dashboard keeps them, so either page can upload them. */
 "use strict";
 const DR = (() => {
@@ -65,7 +65,7 @@ const DR = (() => {
       threats:t.found, issues:issues(cfg, day), jobs:jobs || null};
   }
   // Anything a person or a file has put in, so an opened but empty day is not listed as a report.
-  const hasData = d => !!d && !!(Object.values(d.rooms || {}).some(r => Object.values(r.c || {}).some(Boolean)) || Object.values(d.net || {}).some(n => n.s || n.down) || (d.av && (num((d.av.t || {}).found) !== null || list(d.av.users).length || num((d.av.lic || {}).total) !== null)) || (d.ac && (d.ac.act || d.ac.store || list(d.ac.users).length)) || d.note || d.sub);
+  const hasData = d => !!d && !!(Object.keys(d.fix || {}).length || Object.values(d.rooms || {}).some(r => Object.values(r.c || {}).some(Boolean)) || Object.values(d.net || {}).some(n => n.s || n.down) || (d.av && (num((d.av.t || {}).found) !== null || list(d.av.users).length || num((d.av.lic || {}).total) !== null)) || (d.ac && (d.ac.act || d.ac.store || list(d.ac.users).length)) || d.note || d.sub);
   function missing(cfg, day, hasJobs, hasAcronis) {
     const s = summary(cfg, day), out = [];
     if (s.todo) out.push(s.todo + " room " + (s.todo === 1 ? "check" : "checks"));
