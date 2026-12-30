@@ -30,6 +30,12 @@ a{text-underline-offset:3px}
 @media (max-width:900px){.board{grid-template-columns:minmax(0,1fr)}.today{gap:6px}.today .btn{margin-top:8px!important}}@media (max-width:600px){.cells{grid-template-columns:repeat(2,minmax(0,1fr))}.cells button{padding:13px 14px}}
 .stat{padding:12px 16px}.stat b{font-size:1.45rem}
 table.t th{background:var(--sunk)}
+.thr{padding:14px 0;border-top:1px solid var(--line)}.thr:first-child{border-top:0;padding-top:2px}.thr-h{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}.thr .link{margin-left:auto;border:0;background:none;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:.86rem;padding:4px}.thr .link:hover{color:var(--danger)}
+.said{margin:6px 0 4px;white-space:pre-wrap;overflow-wrap:anywhere}.thr p.small{margin:0 0 4px}.rply{margin:10px 0 0 18px;padding:8px 12px;background:var(--sunk);border-radius:9px}.rply .said{margin:2px 0 0}
+.answer,.write{display:grid;gap:10px;margin-top:12px}.write{justify-items:start;border-top:1px solid var(--line);padding-top:16px}.write:first-child{border-top:0;padding-top:0;margin-top:0}.write>.fld,.answer>.fld{width:100%}.answer .acts,.write .acts{align-items:flex-end}.answer select,.write select{display:block;margin-top:4px;font-weight:400;color:var(--ink)}.thr details{margin-top:8px}.thr summary{cursor:pointer;font-weight:600;font-size:.9rem}
+.job{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}.job:first-child{border-top:0;padding-top:0}.job:last-child{padding-bottom:0}.job:hover b{text-decoration:underline}.job>span:last-child{min-width:0;overflow-wrap:anywhere}.job b{font-weight:650}.job small{display:block;color:var(--muted);font-size:.86rem}
+#talk{scroll-margin-top:10px}@media (max-width:760px){#talk{scroll-margin-top:36px}}
+.ih{margin:0 0 4px;font-size:.98rem}.iss{padding:14px 0;border-top:1px solid var(--line);display:grid;gap:10px}.iss:first-child,.ih+.iss{border-top:0;padding-top:4px}.iss+.ih{margin-top:16px}.iss-t{display:flex;justify-content:space-between;align-items:flex-start;gap:10px 18px;flex-wrap:wrap}.iss-t>div{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}.iss small{display:block;color:var(--muted);font-size:.88rem;font-weight:400}.iss-g{display:grid;grid-template-columns:170px minmax(0,1fr) 190px;gap:10px 14px}.iss-g.two{grid-template-columns:repeat(2,minmax(0,1fr))}.iss select{display:block;width:100%;margin-top:4px;font-weight:400;color:var(--ink)}@media (max-width:700px){.iss-g,.iss-g.two{grid-template-columns:minmax(0,1fr)}}#addIss{margin-top:10px}
 .printhead{display:none}
 .ph{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:28px 0 18px}
 .ph h1{font-stretch:115%;font-weight:850;font-size:clamp(1.6rem,3.4vw,2.2rem);letter-spacing:-.025em;line-height:1.05;margin:0 0 6px}
@@ -98,9 +104,9 @@ table.t td .s{display:block;color:var(--muted);font-size:.84rem;font-weight:400}
 <div class="toast" id="toast" role="status" hidden></div>
 <footer class="site noprint"><div>Sign in to save the report online.</div></footer>
 <script src="sync-core.js?v=20261230"></script>
-<script src="sync.js?v=20261230"></script>
+<script src="sync.js?v=20261230n"></script>
 <script src="core.js?v=20261230"></script>
-<script src="report-core.js?v=20261230m"></script>
-<script src="report.js?v=20261230m"></script>
+<script src="report-core.js?v=20261230n"></script>
+<script src="report.js?v=20261230n"></script>
 </body>
 </html>

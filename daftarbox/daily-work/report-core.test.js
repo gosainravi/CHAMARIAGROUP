@@ -96,3 +96,24 @@ test("WiFi check: working, not working, still to fill, and not asked for before 
   ok(R.missing(c, day).includes("1 WiFi check")); ok(R.hasData(day));
   eq(R.cfgAt(c, "2026-12-29").wifi, []); eq(R.cfgAt(c, "2026-12-30").wifi.length, 3);
 });
+
+test("Comments and work: replies, done and opened again, overdue, open work by due date", () => {
+  const w = (at, x) => ({at:"2026-12-30T1" + at + ":00:00Z", by:"A", text:"x", ...x});
+  const day = {talk:{b:w(1, {k:"work", to:"V", due:"2026-12-31"}), c:w(0, {k:"comment"}), r1:w(2, {k:"done", re:"b"}), r2:w(3, {k:"open", re:"b"})}};
+  eq(R.talk(day, "2026-12-30").map(e => [e.id, e.done, e.late, e.replies.length]), [["c", false, false, 0], ["b", false, false, 2]]);
+  ok(R.talk(day, "2027-01-01")[1].late);
+  day.talk.r3 = w(4, {k:"done", re:"b"}); ok(R.talk(day, "2027-01-01")[1].done); ok(!R.talk(day, "2027-01-01")[1].late);
+  eq(R.talk({}, "2026-12-30"), []);
+  const days = {"2026-12-28":{talk:{p:w(1, {k:"work"})}}, "2026-12-29":{talk:{q:w(1, {k:"work", due:"2027-01-02"})}}, "2026-12-30":day};
+  eq(R.openWork(days, "2026-12-30").map(e => e.id + e.date), ["q2026-12-29", "p2026-12-28"]);
+});
+
+test("Daily issues: pending ones carry forward until solved, old start date, empty rows ignored", () => {
+  const days = {"2026-12-28":{iss:{a:{t:"complaint", who:"Printer", what:"Not printing", s:"open", since:"2026-12-20"}, b:{t:"trouble", what:"Slow PC", s:"done"}, c:{t:"trouble", at:"x"}}}, "2026-12-29":{iu:{a:{r:"Vendor called"}}}, "2026-12-30":{iu:{a:{s:"done", r:"Fixed"}}}};
+  const at = d => R.dailyIssues(days, d);
+  eq(at("2026-12-28").map(e => [e.id, e.done, e.age, e.old]), [["a", false, 8, false], ["b", true, 0, false]]);
+  eq(at("2026-12-29").map(e => [e.id, e.done, e.age, e.old, e.now.r]), [["a", false, 9, true, "Vendor called"]]);
+  eq(at("2026-12-30").map(e => [e.id, e.done, e.type]), [["a", true, "Complaint"]]);
+  eq(at("2026-12-31"), []);
+  ok(!R.hasData({iss:{c:{t:"trouble"}}})); ok(R.hasData({iss:{c:{what:"x"}}})); ok(R.hasData({iu:{a:{r:"x"}}}));
+});

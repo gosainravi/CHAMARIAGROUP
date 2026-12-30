@@ -1,6 +1,8 @@
 /* Daily IT Report: rules and file readers only, no page code. Also loaded by report-core.test.js.
    Saved as {cfg:{rooms, lines}, days:{"2026-12-30":{rooms:{id:{c:{"cpu.power":"ok"}, r:{"cpu.power":"remark"}}},
-   net:{id:{s, c:complaint "yes" or "no", r}}, wifi:{id:{s, r}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, fix:{"cv|user", "ac|user" or "av|date|user|threat":{a:action required, r:remarks}}, note, sub:{by, acct, at, sig}}}}
+   net:{id:{s, c:complaint "yes" or "no", r}}, wifi:{id:{s, r}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, fix:{"cv|user", "ac|user" or "av|date|user|threat":{a:action required, r:remarks}}, note, sub:{by, acct, at, sig},
+   talk:{id:{k:"comment", "work", "reply", "done" or "open", re:id it answers, by, acct, at, text, to, due}},
+   iss:{id:{t:type, who, what, act:what was done, s:"open" or "done", since}}, iu:{id of an earlier day's issue:{s, r:update}}}}}
    Commvault reports are kept where the System Check Dashboard keeps them, so either page can upload them. */
 "use strict";
 const DR = (() => {
@@ -67,7 +69,33 @@ const DR = (() => {
       threats:t.found, issues:issues(cfg, day), jobs:jobs || null};
   }
   // Anything a person or a file has put in, so an opened but empty day is not listed as a report.
-  const hasData = d => !!d && !!(Object.keys(d.fix || {}).length || Object.values(d.rooms || {}).some(r => Object.values(r.c || {}).some(Boolean)) || Object.values(d.net || {}).some(n => n.s || n.down) || Object.values(d.wifi || {}).some(n => n.s || n.r) || (d.av && (num((d.av.t || {}).found) !== null || list(d.av.users).length || num((d.av.lic || {}).total) !== null)) || (d.ac && (d.ac.act || d.ac.store || list(d.ac.users).length)) || d.note || d.sub);
+  const hasData = d => !!d && !!(Object.keys(d.fix || {}).length || Object.values(d.rooms || {}).some(r => Object.values(r.c || {}).some(Boolean)) || Object.values(d.net || {}).some(n => n.s || n.down) || Object.values(d.wifi || {}).some(n => n.s || n.r) || Object.values(d.iss || {}).some(written) || Object.values(d.iu || {}).some(u => u.s || u.r) || (d.av && (num((d.av.t || {}).found) !== null || list(d.av.users).length || num((d.av.lic || {}).total) !== null)) || (d.ac && (d.ac.act || d.ac.store || list(d.ac.users).length)) || d.note || d.sub);
+  // Daily issues in one day's report: the day's own, and earlier ones that were still pending when the day began.
+  const TYPES = [["trouble", "Troubleshooting"], ["complaint", "Complaint"], ["other", "Other"]];
+  const written = e => !!e && !!(e.who || e.what || e.act);
+  function dailyIssues(days, date) {
+    const upto = Object.keys(days || {}).filter(d => d <= date).sort(), out = [];
+    upto.forEach(d => Object.entries((days[d] || {}).iss || {}).forEach(([id, e]) => {
+      if (!written(e)) return;
+      const ups = upto.filter(k => k > d && ((days[k] || {}).iu || {})[id]).map(k => ({...days[k].iu[id], date:k})).filter(u => u.s || u.r);
+      if (d < date && (e.s === "done" || ups.some(u => u.date < date && u.s === "done"))) return;
+      const last = ups[ups.length - 1] || null, since = e.since && e.since < d ? e.since : d;
+      out.push({...e, id, date:d, since, old:d < date, last, now:last && last.date === date ? last : null, done:d === date ? e.s === "done" : !!last && last.date === date && last.s === "done",
+        age:Math.round((Date.parse(date) - Date.parse(since)) / 864e5), type:(TYPES.find(t => t[0] === e.t) || TYPES[0])[1]});
+    }));
+    return out.sort((a, b) => a.since < b.since ? -1 : a.since > b.since ? 1 : 0);
+  }
+  // Comments and work on a report. Each entry is saved on its own and never changed, so two people writing together lose nothing.
+  // The newest "done" or "open" entry decides whether the work is finished.
+  function talk(day, now) {
+    const all = Object.entries((day && day.talk) || {}).filter(([, e]) => e && e.at).map(([id, e]) => ({...e, id})).sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+    return all.filter(e => e.k === "comment" || e.k === "work").map(e => {
+      const replies = all.filter(r => r.re === e.id), last = replies.filter(r => r.k === "done" || r.k === "open").pop(), done = e.k === "work" && !!last && last.k === "done";
+      return {...e, replies, done, late:e.k === "work" && !done && !!e.due && e.due < now};
+    });
+  }
+  // Unfinished work from every day's report, the one to finish first on top.
+  const openWork = (days, now) => Object.keys(days || {}).sort().flatMap(date => talk(days[date], now).filter(e => e.k === "work" && !e.done).map(e => ({...e, date}))).sort((a, b) => (a.due || "9") < (b.due || "9") ? -1 : (a.due || "9") > (b.due || "9") ? 1 : 0);
   function missing(cfg, day, hasJobs, hasAcronis) {
     const s = summary(cfg, day), out = [];
     if (s.todo) out.push(s.todo + " room " + (s.todo === 1 ? "check" : "checks"));
@@ -266,6 +294,6 @@ const DR = (() => {
     if ((l && l.users.length) || lic) return {kind:l && l.users.length ? l.kind : "lic", date:"", users:l ? l.users : [], lic};
     throw new Error("This report's layout is not known yet. Enter its figures by hand below.");
   }
-  return {KEY, JOBS, CFG, ITEMS, CHECKS, LATE, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, complaint, issues, threats, summary, hasData, missing, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, acronisStored, date, readPdf, readList, readLicence};
+  return {KEY, JOBS, CFG, ITEMS, CHECKS, LATE, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, complaint, issues, threats, summary, hasData, TYPES, dailyIssues, talk, openWork, missing, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, acronisStored, date, readPdf, readList, readLicence};
 })();
 if (typeof module !== "undefined") module.exports = DR;

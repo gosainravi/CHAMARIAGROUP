@@ -15,7 +15,7 @@ function toast(t) { const e = $("toast"); e.textContent = t; e.hidden = false; c
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast("This browser's storage is full, so the last change was not saved."); return false; } }
 function edit(date, fn) { const s = all(), d = s.days[date] = s.days[date] || {}; fn(d); return store(DR.KEY, s); }
 const SUBMITTERS = ["Vinay Kumar", "Ravi Gosain"]; // names offered in "Submitted by"; the signed-in account is saved beside the name
-const sigOf = d => SyncCore.hash({rooms:d.rooms || {}, net:d.net || {}, av:d.av || {}, ac:d.ac || {}, note:d.note || "", ...(Object.keys(d.fix || {}).length ? {fix:d.fix} : {}), ...(Object.keys(d.wifi || {}).length ? {wifi:d.wifi} : {})}); // reports submitted before "fix" and "wifi" existed keep their signature
+const sigOf = d => SyncCore.hash({rooms:d.rooms || {}, net:d.net || {}, av:d.av || {}, ac:d.ac || {}, note:d.note || "", ...(Object.keys(d.fix || {}).length ? {fix:d.fix} : {}), ...(Object.keys(d.wifi || {}).length ? {wifi:d.wifi} : {}), ...(Object.keys(d.iss || {}).length ? {iss:d.iss} : {}), ...(Object.keys(d.iu || {}).length ? {iu:d.iu} : {})}); // reports submitted before "fix", "wifi" and daily issues existed keep their signature
 const changed = d => !!d.sub && d.sub.sig !== sigOf(d);
 
 /* ---------- What the IT portal's collector stored ---------- */
@@ -135,6 +135,8 @@ function sections(x, form) {
     return [{v:l.name, b:1}, {v:l.no || "-", n:1}, st === "ok" ? pill("ok", "Working") : st === "bad" ? pill("bad", "Not working") : {v:"Not checked", m:1}, st !== "bad" ? "-" : n.c === "yes" ? pill("ok", "Made") : n.c === "no" ? pill("bad", "Not made") : {v:"Not answered", m:1}, n.r || ""];
   })});
   if (list(cfg.wifi).length) out.push({id:"wifi", title:"WiFi check", head:["WiFi", "Internet", "Remarks"], rows:cfg.wifi.map(w => { const n = (day.wifi || {})[w.id] || {}, st = DR.lineState(n); return [{v:w.name, b:1}, st === "ok" ? pill("ok", "Working") : st === "bad" ? pill("bad", "Not working") : {v:"Not checked", m:1}, n.r || ""]; })});
+  const di = DR.dailyIssues(all().days, date);
+  if (di.length || date >= "2026-12-30") out.push({id:"iss", title:"Daily issues", empty:"No issues recorded for this day.", head:["Issue", "User or place", "What was done", "Status"], rows:di.map(e => [{v:e.what || "-", b:1, s:e.type + (e.since < date ? ", since " + nice(e.since) : "")}, e.who || "-", e.now && e.now.r ? {v:e.now.r, s:"Update this day"} : e.last && e.last.r ? {v:e.last.r, s:nice(e.last.date)} : e.old && e.act ? {v:e.act, s:nice(e.date)} : e.act || "-", issPill(e)])});
   const m = x.avRead ? x.avRead.metrics : x.avAuto && x.avAuto.at.date === date ? x.avAuto.at.metrics : null, sum = [];
   if (x.av.found !== null) sum.push(["Threats found", String(x.av.found)], ["Threats handled", x.av.handled === null ? "-" : String(x.av.handled)]);
   if (m && num(m.threats_unresolved) !== null) sum.push(["Threats not resolved", num(m.threats_unresolved) ? pill("bad", String(m.threats_unresolved)) : pill("ok", "0")]);
@@ -176,11 +178,58 @@ function drawView(date) {
     <p class="meta"><span>${pillHtml(status(day))}</span>${day.sub ? `<span>Submitted by <b>${esc(stamp(day))}</b></span>` : ""}${x.missing.length ? `<span>Not filled: ${esc(x.missing.join(", "))}</span>` : ""}</p>
     <div class="stats">${stat(sum.ok + sum.bad ? sum.ok + " of " + (sum.total - sum.na) : "-", "Room checks OK", sum.bad ? sum.bad + " with an issue" : "")}${stat(sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", "Internet lines working")}${sum.wifi - sum.wifiTodo ? stat(sum.wifiUp + " of " + sum.wifi, "WiFi working") : ""}${stat(x.avRead ? x.avRead.metrics.threats_unresolved ?? "-" : x.av.found ?? "-", x.avRead ? "Threats not resolved" : "Threats found")}${stat(x.cvDay ? notOk : "-", "Commvault users needing attention")}</div>
     ${sum.issues.length ? `<section class="box rep"><div class="box-h"><h2>Issues to act on</h2></div><div class="box-b">${table(["Place", "Issue", "Remarks"], sum.issues.map(i => [{v:i.place, b:1}, i.what, i.note]))}</div></section>` : ""}
+    ${talkHtml(date, day)}
     ${parts.map(p => `<section class="box rep"><div class="box-h"><h2>${esc(p[0].title)}</h2></div><div class="box-b">${bodyHtml(p[0])}${p.slice(1).map(s => `<h3>${esc(s.title)}</h3>${bodyHtml(s)}`).join("")}</div></section>`).join("")}`;
   $("vDate").onchange = e => { if (DW.isDate(e.target.value) && e.target.value <= today()) location.hash = "#/view/" + e.target.value; };
   $("print").onclick = () => { const t = document.title; document.title = "Daily IT report " + date; print(); document.title = t; };
   $("excel").onclick = () => excel(date); $("mail").onclick = () => mail(date);
 }
+/* ---------- Comments and work on a submitted report ---------- */
+const drafts = {}; // unsent text, kept while new data redraws the page
+const manager = () => !!(DWSync.manager && DWSync.manager());
+// The signed-in person's name: from the account, or from the names above when the email matches one.
+const myName = () => { const u = DWSync.user() || "", k = s => s.toLowerCase().replace(/[^a-z]/g, ""); return u.includes("@") ? SUBMITTERS.find(n => k(n) === k(u.split("@")[0])) || u : u; };
+const when = at => new Date(at).toLocaleString("en-IN", {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"});
+const dueText = e => e.due ? (e.late ? "Was due " : "Finish by ") + nice(e.due) : "";
+const talkPill = e => e.k === "comment" ? pill("", "Comment") : e.done ? pill("ok", "Work done") : e.late ? pill("bad", "Work overdue") : pill("warn", "Work to do");
+const pick = (attr, names, on, empty) => `<select ${attr}>${[...(empty ? [""] : []), ...names].map(n => `<option value="${esc(n)}"${n === on ? " selected" : ""}>${esc(n || empty)}</option>`).join("")}</select>`;
+function talkHtml(date, day) {
+  const rows = DR.talk(day, today()), boss = manager(), n = drafts[date] || {}, work = n.k !== "comment";
+  if (!day.sub && !rows.length) return "";
+  const thread = e => { const d = drafts[date + "|" + e.id] || {}, need = e.k === "work" && !e.done;
+    const form = `<div class="answer noprint"><label class="fld">${need ? "What was done, or a reply" : "Reply"}<textarea rows="2" maxlength="1000" data-dr="${date}|${esc(e.id)}" data-f="text">${esc(d.text)}</textarea></label><div class="acts"><label class="fld">Your name${pick(`data-dr="${date}|${esc(e.id)}" data-f="by"`, SUBMITTERS, d.by || (boss ? "" : myName()), "Choose a name")}</label><button type="button" class="btn ghost small" data-say="reply" data-re="${esc(e.id)}">Send reply</button>${need ? `<button type="button" class="btn small" data-say="done" data-re="${esc(e.id)}">Mark as done</button>` : ""}${e.done && boss ? `<button type="button" class="btn ghost small" data-say="open" data-re="${esc(e.id)}">Not done, open again</button>` : ""}</div></div>`;
+    return `<article class="thr"><div class="thr-h">${pillHtml(talkPill(e))}<b>${esc(e.by)}</b><span class="muted small">${when(e.at)}</span>${boss ? `<button type="button" class="link noprint" data-drop="${esc(e.id)}">Remove</button>` : ""}</div><p class="said">${esc(e.text)}</p>${e.k === "work" ? `<p class="small muted">For ${esc([e.to, dueText(e)].filter(Boolean).join(". "))}</p>` : ""}
+      ${e.replies.map(r => `<div class="rply"><b>${esc(r.by)}</b> <span class="muted small">${r.k === "done" ? "marked this done, " : r.k === "open" ? "opened this again, " : ""}${when(r.at)}</span>${r.text ? `<p class="said">${esc(r.text)}</p>` : ""}</div>`).join("")}
+      ${need ? form : `<details class="noprint" ${d.text ? "open" : ""}><summary>Reply</summary>${form}</details>`}</article>`; };
+  const add_ = !boss || !day.sub ? "" : `<div class="write noprint"><span class="seg" role="group" aria-label="What to add">${[["work", "Give work"], ["comment", "Comment only"]].map(([k, t]) => `<button type="button" data-kind="${k}" data-r aria-pressed="${work === (k === "work")}">${t}</button>`).join("")}</span>
+    <label class="fld">${work ? "Work to be done" : "Comment"}<textarea rows="3" maxlength="1000" data-dr="${date}" data-f="text">${esc(n.text)}</textarea></label>
+    <div class="acts">${work ? `<label class="fld">For${pick(`data-dr="${date}" data-f="to"`, SUBMITTERS, n.to || SUBMITTERS[0])}</label><label class="fld">Finish by (optional)<input type="date" min="${today()}" data-dr="${date}" data-f="due" value="${esc(n.due)}"></label>` : ""}<button type="button" class="btn small" data-say="new">${work ? "Give work" : "Add comment"}</button></div></div>`;
+  return `<section class="box rep ${rows.length ? "" : "noprint"}" id="talk"><div class="box-h"><h2>Comments and work</h2></div><div class="box-b">${rows.map(thread).join("") || (boss ? "" : `<p class="muted">No comments on this report.</p>`)}${add_}</div></section>`;
+}
+const workHtml = s => { const rows = DR.openWork(s.days, today()); return !rows.length ? "" : `<section class="box todo"><div class="box-h"><h2>Work to do</h2><span class="sub">${rows.length} open</span></div><div class="box-b">${rows.map(e => `<a class="job" href="#/view/${e.date}" data-talk>${pillHtml(talkPill(e))}<span><b>${esc(e.text)}</b><small>${esc(["From " + e.by, "For " + e.to, "Report of " + nice(e.date), dueText(e)].filter(Boolean).join(". "))}</small></span></a>`).join("")}</div></section>`; };
+function say(date, kind, re) {
+  const key = date + (re ? "|" + re : ""), d = drafts[key] || {}, text = (d.text || "").trim(), focus = f => document.querySelector(`[data-dr="${CSS.escape(key)}"][data-f="${f}"]`);
+  const k = re ? kind : d.k === "comment" ? "comment" : "work", by = re ? (focus("by") || {}).value : myName();
+  if (!re && !manager()) return toast("Sign in with an owner or admin account to add a comment.");
+  if (!text && k !== "open") { toast(k === "work" ? "Write the work to be done." : k === "done" ? "Write what was done." : "Write the " + k + " first."); focus("text").focus(); return; }
+  if (!by) { toast("Choose your name."); focus("by").focus(); return; }
+  const e = {k, by, acct:DWSync.user() || "", at:new Date().toISOString(), text};
+  if (re) e.re = re;
+  if (k === "work") { e.to = focus("to").value; if (d.due) e.due = d.due; }
+  if (!edit(date, day => { day.talk = day.talk || {}; day.talk["t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)] = e; })) return;
+  delete drafts[key]; redraw(); toast({work:"Work given to " + e.to + ".", comment:"Comment added.", reply:"Reply sent.", done:"Marked as done.", open:"Opened again."}[k]);
+}
+main.addEventListener("input", e => { const D = e.target.dataset; if (D.dr) (drafts[D.dr] = drafts[D.dr] || {})[D.f] = e.target.value; });
+main.addEventListener("click", e => {
+  const b = e.target.closest("button,a[data-talk]"), [view, date] = where(); if (!b) return;
+  if (b.matches("a")) { toTalk = true; return; }
+  if (view !== "view") return;
+  if (b.dataset.say) say(date, b.dataset.say, b.dataset.re);
+  else if (b.dataset.kind) { (drafts[date] = drafts[date] || {}).k = b.dataset.kind; redraw(`[data-kind="${b.dataset.kind}"]`); }
+  else if (b.dataset.drop && confirm("Remove this and its replies?")) { const id = b.dataset.drop; edit(date, d => { Object.keys(d.talk || {}).forEach(k => { if (k === id || d.talk[k].re === id) delete d.talk[k]; }); if (!Object.keys(d.talk || {}).length) delete d.talk; }); redraw(); }
+});
+let toTalk = false; // a link from "Work to do" opens the report at its comments
+const talkRows = (day, f) => DR.talk(day, today()).flatMap(e => [f(e, talkPill(e).v, [e.to && "For " + e.to, dueText(e)].filter(Boolean).join(". ")), ...e.replies.map(r => f(r, {reply:"Reply", done:"Done", open:"Opened again"}[r.k], ""))]);
 const script = (src, has) => has() ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error("The file reader could not load. Check the internet and try again.")); }; document.head.append(s); });
 const loadXlsx = () => script("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js", () => window.XLSX);
 const plain = c => typeof c === "object" ? [c.v, c.s].filter(Boolean).join(". ") : c;
@@ -189,8 +238,9 @@ async function excel(date) {
     await loadXlsx();
     const x = look(date), X = window.XLSX, wb = X.utils.book_new(), put = (name, rows) => { const ws = X.utils.aoa_to_sheet(rows); ws["!cols"] = rows.reduce((w, r) => (r.forEach((v, i) => w[i] = Math.min(60, Math.max(w[i] || 10, String(v ?? "").length + 2))), w), []).map(wch => ({wch})); X.utils.book_append_sheet(wb, ws, name); };
     put("Summary", [["Daily IT report", nice(date)], ["Status", status(x.day).v], ["Submitted by", stamp(x.day)], ["Room checks OK", x.sum.ok], ["Room checks with an issue", x.sum.bad], ["Room checks not done", x.sum.todo], ["Internet lines working", x.sum.up + " of " + x.sum.lines], ...(x.sum.wifi ? [["WiFi working", x.sum.wifiUp + " of " + x.sum.wifi]] : []), [], ["Place", "Issue", "Remarks"], ...x.sum.issues.map(i => [i.place, i.what, i.note])]);
-    const names = {rooms:"Rooms", net:"Internet", wifi:"WiFi", av:"Antivirus", avu:"Threats by user", cv:"Commvault", ac:"Acronis"};
+    const names = {rooms:"Rooms", net:"Internet", wifi:"WiFi", iss:"Daily issues", av:"Antivirus", avu:"Threats by user", cv:"Commvault", ac:"Acronis"};
     sections(x).filter(s => names[s.id]).forEach(s => put(names[s.id], [...[s.info, s.warn].filter(Boolean).map(t => [t]), s.head, ...s.rows.map(r => r.map(plain))]));
+    const said_ = talkRows(x.day, (e, what, more) => [what, e.by, when(e.at), e.text, more]); if (said_.length) put("Comments", [["Type", "By", "Time", "Text", "Details"], ...said_]);
     X.writeFile(wb, "Daily IT report " + date + ".xlsx");
   } catch (e) { toast(e.message); }
 }
@@ -199,13 +249,30 @@ function mail(date) {
   const open = x.cv.rows.filter(u => u.open), av = sections(x).find(s => s.id === "av").rows, ac = sections(x).find(s => s.id === "ac");
   const body = ["Hello,", "", "Daily IT report, " + nice(date), "Status: " + status(x.day).v + (x.day.sub ? ", " + stamp(x.day) : ""), "",
     `Room checks: ${sum.ok} OK, ${sum.bad} with an issue, ${sum.todo} not checked`, `Internet lines: ${sum.up} of ${sum.lines} working`, ...(sum.wifi ? [`WiFi: ${sum.wifiUp} of ${sum.wifi} working`] : []), "", "Issues:", ...(sum.issues.length ? lim(sum.issues, i => `- ${i.place}: ${i.what}${i.note ? " (" + i.note + ")" : ""}`) : ["- None"]),
+    ...(di => di.length ? ["", "Daily issues:", ...lim(di, e => `- ${e.what || e.act}${e.who ? ", " + e.who : ""}: ${e.done ? "solved" : "pending"}${e.since < date ? ", since " + nice(e.since) : ""}${e.last && e.last.r ? ". " + e.last.r : e.act && e.what ? ". " + e.act : ""}`)] : [])(DR.dailyIssues(all().days, date)),
     "", "Antivirus, Trend Micro:", ...(av.length ? av.map(r => "- " + r[0] + ": " + plain(r[1])) : ["- No figures"]), "", "Backup, Commvault:", ...(x.cvDay ? [`- ${x.cv.rows.length} users and computers, ${open.length} need attention`, ...lim(open, u => `- ${u.u}: last backup ${u.lastOk ? nice(u.lastOk) + ", " + plural(u.gap, "day") + " without backup" : "not found"}${fixOf(x.day, "cv", u.u).a ? ". Action: " + fixOf(x.day, "cv", u.u).a : ""}`)] : ["- No report"]),
-    "", "Backup, Acronis:", "- " + (ac.info || (ac.rows.length ? ac.rows.length + " listed" : "No report")), ...lim(x.acStored ? x.acStored.rows.filter(r => r.error || r.gap === null || r.gap > DR.LATE) : [], r => `- ${r.u}, ${r.what}: last backup ${r.lastOk ? nice(r.lastOk) : "not found"}${r.error ? ". Error: " + r.error : ""}${fixOf(x.day, "ac", r.u + "|" + r.what).a ? ". Action: " + fixOf(x.day, "ac", r.u + "|" + r.what).a : ""}`), "", "Regards,", "IT Department"].join("\n");
+    "", "Backup, Acronis:", "- " + (ac.info || (ac.rows.length ? ac.rows.length + " listed" : "No report")), ...lim(x.acStored ? x.acStored.rows.filter(r => r.error || r.gap === null || r.gap > DR.LATE) : [], r => `- ${r.u}, ${r.what}: last backup ${r.lastOk ? nice(r.lastOk) : "not found"}${r.error ? ". Error: " + r.error : ""}${fixOf(x.day, "ac", r.u + "|" + r.what).a ? ". Action: " + fixOf(x.day, "ac", r.u + "|" + r.what).a : ""}`), ...(DR.talk(x.day, today()).length ? ["", "Comments and work:", ...talkRows(x.day, (e, what, more) => `- ${what}, ${e.by}: ${e.text}${more ? " (" + more + ")" : ""}`)] : []), "", "Regards,", "IT Department"].join("\n");
   open_("https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to) + "&su=" + encodeURIComponent("Daily IT report, " + nice(date)) + "&body=" + encodeURIComponent(body.slice(0, 5000)));
 }
 const open_ = u => window.open(u, "_blank", "noopener");
 
 /* ---------- Daily report form ---------- */
+const pend = e => plural(e.age, "day") + " pending", issPill = e => e.done ? pill("ok", "Solved") : pill("warn", "Pending", e.age ? "For " + plural(e.age, "day") : "");
+function issuesForm(date, day, n) {
+  const mine = Object.entries(day.iss || {}).sort((a, b) => (a[1].at || "") < (b[1].at || "") ? -1 : 1), old = DR.dailyIssues(all().days, date).filter(e => e.old), PS = [["open", "Pending"], ["done", "Solved"]];
+  return `<section class="box" id="f-iss"><div class="box-h"><h2>${n}. Daily issues</h2><span class="sub">Troubleshooting, complaints and old pending matters</span></div><div class="box-b">
+    ${old.length ? `<h3 class="ih">Pending from earlier days</h3>${old.map(e => `<div class="iss"><div class="iss-t"><div><b>${esc(e.what || e.act)}</b><small>${esc([e.type, e.who, "Since " + nice(e.since), pend(e)].filter(Boolean).join(". "))}</small>${e.last && !e.now && e.last.r ? `<small>Last update, ${nice(e.last.date)}: ${esc(e.last.r)}</small>` : e.act && e.what ? `<small>Done so far: ${esc(e.act)}</small>` : ""}</div>${seg(`data-isu="${esc(e.id)}" aria-label="Status today"`, (e.now || {}).s, PS)}</div>
+      <label class="fld">Update for this day<textarea rows="2" maxlength="1000" data-iur="${esc(e.id)}">${esc((e.now || {}).r)}</textarea></label></div>`).join("")}` : ""}
+    ${old.length && mine.length ? `<h3 class="ih">New in this report</h3>` : ""}
+    ${mine.map(([id, e]) => { const f = k => `data-iss="${esc(id)}|${k}"`; return `<div class="iss"><div class="iss-g"><label class="fld">Type<select ${f("t")}>${DR.TYPES.map(([k, t]) => `<option value="${k}"${k === e.t ? " selected" : ""}>${t}</option>`).join("")}</select></label><label class="fld">User, computer or place<input type="text" maxlength="120" ${f("who")} value="${esc(e.who)}"></label><label class="fld">Pending since, if older<input type="date" max="${date}" ${f("since")} value="${esc(e.since)}"></label></div>
+      <div class="iss-g two"><label class="fld">Issue<textarea rows="2" maxlength="1000" ${f("what")}>${esc(e.what)}</textarea></label><label class="fld">What was done<textarea rows="2" maxlength="1000" ${f("act")}>${esc(e.act)}</textarea></label></div>
+      <div class="acts">${seg(`data-isn="${esc(id)}" aria-label="Status"`, e.s, PS)}<button type="button" class="btn ghost small" data-issdel="${esc(id)}">Remove</button></div></div>`; }).join("")}
+    ${old.length || mine.length ? "" : `<p class="muted">Nothing added for this day.</p>`}<button type="button" class="btn ghost small" id="addIss">Add an issue</button></div></section>`;
+}
+function pendingHtml(s) {
+  const rows = DR.dailyIssues(s.days, today()).filter(e => !e.done);
+  return !rows.length ? "" : `<section class="box"><div class="box-h"><h2>Pending issues</h2><span class="sub">${rows.length} pending</span></div><div class="box-b">${table(["Issue", "User or place", "Pending since", "Last update"], rows.map(e => [{v:e.what || e.act, b:1, s:e.type}, e.who || "-", {v:nice(e.since), n:1, s:e.age ? plural(e.age, "day") : "Today"}, e.last && e.last.r ? {v:e.last.r, s:nice(e.last.date)} : e.act && e.what ? {v:e.act, s:nice(e.date)} : {v:"No update yet", m:1}]))}</div></section>`;
+}
 let room = "", said = [];
 const seg = (attr, value, opts) => `<span class="seg" role="group" ${attr}>${opts.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${value === v}">${t}</button>`).join("")}</span>`;
 function drawFill(date) {
@@ -216,6 +283,7 @@ function drawFill(date) {
   const f = (k, label, v, ph, type = "number") => `<label class="fld">${label}<input type="${type}" ${type === "number" ? 'min="0" inputmode="numeric"' : ""} data-av="${k}" value="${esc(v ?? "")}" placeholder="${esc(ph ?? "")}"></label>`;
   main.innerHTML = `<div class="ph"><div><h1>Daily report</h1><p>${nice(date)}. Entries save as you make them.</p></div><div class="acts"><button class="btn ghost small" data-go="${add(date, -1)}">Previous day</button><input type="date" id="fDate" aria-label="Report date" value="${date}" max="${today()}">${date < today() ? `<button class="btn ghost small" data-go="${add(date, 1)}">Next day</button>` : ""}<a class="btn ghost small" href="#/view/${date}">View report</a></div></div>
   <div id="fStatus">${fillStatus(x)}</div>
+  ${workHtml(all())}
   <section class="box"><div class="box-h"><h2>1. Daily checking by location</h2><button type="button" class="btn ghost small" id="restOk">Mark the rest of this room OK</button></div><div class="box-b">
     <div class="rooms" role="group" aria-label="Location">${rooms.map(q => { const n = DR.roomState((day.rooms || {})[q.id]); return `<button type="button" data-room="${esc(q.id)}" aria-pressed="${q.id === room}">${esc(q.name)}<small>${n.bad ? n.bad + (n.bad === 1 ? " issue" : " issues") + (n.todo ? ", " + n.todo + " left" : "") : n.todo ? n.todo + " left" : "Done"}</small></button>`; }).join("")}</div>
     ${ITEMS.map(i => `<div class="item"><b>${i.name}</b><div class="cks">${i.checks.map(([k, label]) => `<div class="ck"><span id="l-${i.id}-${k}">${label}</span>${seg(`data-ck="${i.id}.${k}" aria-labelledby="l-${i.id}-${k}"`, c[i.id + "." + k], [["ok", "OK"], ["bad", "Issue"], ["na", "NA"]])}<textarea rows="2" data-rk="${i.id}.${k}" aria-label="${i.name}, ${label} remarks" placeholder="Remarks" maxlength="500">${esc(DR.remark(r, i, k))}</textarea></div>`).join("")}</div></div>`).join("")}</div></section>
@@ -223,7 +291,8 @@ function drawFill(date) {
     ${lines.map(l => { const n = (day.net || {})[l.id] || {}; return `<div class="line"><div><b>${esc(l.name)}</b><div class="tel">${l.no ? "Phone " + esc(l.no) : '<a href="#/setup">Add the phone number in Setup</a>'}</div></div>${seg(`data-nets="${esc(l.id)}" aria-label="${esc(l.name)} status"`, n.s, [["ok", "Working"], ["bad", "Not working"]])}${n.s === "bad" ? `<div class="cmp"><span id="cm-${esc(l.id)}">Complaint made?</span>${seg(`data-netc="${esc(l.id)}" aria-labelledby="cm-${esc(l.id)}"`, n.c, [["yes", "Yes"], ["no", "No"]])}</div>` : ""}<label class="rem">Remarks<textarea rows="2" maxlength="500" data-net="${esc(l.id)}|r">${esc(n.r)}</textarea></label></div>`; }).join("")}</div></section>
   ${list(cfg.wifi).length ? `<section class="box"><div class="box-h"><h2>3. WiFi check</h2></div><div class="box-b">
     ${cfg.wifi.map(w => { const n = (day.wifi || {})[w.id] || {}; return `<div class="line"><div><b>${esc(w.name)}</b><div class="muted small">Internet</div></div>${seg(`data-wf="${w.id}" aria-label="${esc(w.name)} internet"`, n.s, [["ok", "Working"], ["bad", "Not working"]])}<label class="rem">Remarks<textarea rows="2" maxlength="500" data-wr="${w.id}">${esc(n.r)}</textarea></label></div>`; }).join("")}</div></section>` : ""}
-  <h2>${list(cfg.wifi).length ? 4 : 3}. Antivirus and backup</h2>
+  ${issuesForm(date, day, list(cfg.wifi).length ? 4 : 3)}
+  <h2>${list(cfg.wifi).length ? 5 : 4}. Antivirus and backup</h2>
   <label class="drop" id="drop"><input type="file" id="files" accept=".pdf,.xlsx,.xls,.csv" multiple><span class="btn small">Upload reports</span><span class="muted small">Trend Micro, Commvault and Acronis reports in PDF, Excel or CSV. Several files can be added together, or dropped here.</span><ul role="status">${said.map(s => `<li>${esc(s)}</li>`).join("")}</ul></label>
   <section class="box"><div class="box-h"><h2>Antivirus: Trend Micro</h2>${x.avRead ? `<span class="sub">IT portal data at ${esc(x.avRead.time.slice(0, 5))}</span>` : ""}</div><div class="box-b">${bodyHtml(secs.find(s => s.id === "av"))}
     ${(s => s ? `<h3>${esc(s.title)}</h3>${bodyHtml(s)}` : "")(secs.find(s => s.id === "avu"))}
@@ -247,6 +316,8 @@ main.addEventListener("input", e => {
   const v = el.type === "number" ? (el.value === "" ? "" : +el.value) : el.value, D = el.dataset;
   if (D.rk) edit(date, d => { const r = roomRec(d); if (v) r.r[D.rk] = v; else delete r.r[D.rk]; const [id, c] = D.rk.split("."); if (ITEMS.find(i => i.id === id).checks[0][0] === c) delete r.r[id]; });
   else if (D.net) { const [id, k] = D.net.split("|"); edit(date, d => { d.net = d.net || {}; setIn(d.net, id + "." + k, v); }); }
+  else if (D.iss) { const [id, k] = D.iss.split("|"); edit(date, d => { if (d.iss && d.iss[id]) setIn(d.iss[id], k, v); }); }
+  else if (D.iur) edit(date, d => { d.iu = d.iu || {}; setIn(d.iu, D.iur + ".r", v); });
   else if (D.wr) edit(date, d => { d.wifi = d.wifi || {}; setIn(d.wifi, D.wr + ".r", v); });
   else if (D.av) edit(date, d => { d.av = d.av || {}; setIn(d.av, D.av, v); });
   else if (D.fix) edit(date, d => { d.fix = d.fix || {}; const both = D.fix.startsWith("av|"), f = d.fix[D.fix] = d.fix[D.fix] || {}; if (both) el.closest("tr").querySelectorAll("[data-fix]").forEach(o => f[o.dataset.fk] = o.value); else if (v.trim()) f[D.fk] = v; else delete f[D.fk]; if (!Object.keys(f).length) delete d.fix[D.fix]; });
@@ -266,14 +337,18 @@ main.addEventListener("click", e => {
   if (s) {
     const v = b.getAttribute("aria-pressed") === "true" ? "" : b.dataset.v, D = s.dataset; // a second click clears the choice
     if (D.ck) edit(date, d => { const r = roomRec(d); if (v) r.c[D.ck] = v; else delete r.c[D.ck]; });
+    else if (D.isn) edit(date, d => { if (d.iss && d.iss[D.isn]) setIn(d.iss[D.isn], "s", v); });
+    else if (D.isu) edit(date, d => { d.iu = d.iu || {}; setIn(d.iu, D.isu + ".s", v); });
     else if (D.wf) edit(date, d => { d.wifi = d.wifi || {}; setIn(d.wifi, D.wf + ".s", v); });
     else if (D.netc) edit(date, d => { d.net = d.net || {}; setIn(d.net, D.netc + ".c", v); });
     else edit(date, d => { d.net = d.net || {}; setIn(d.net, D.nets + ".s", v); if (v !== "bad") setIn(d.net, D.nets + ".c", ""); });
-    redraw(D.ck ? `[data-ck="${D.ck}"] [data-v="${b.dataset.v}"]` : D.wf ? `[data-wf="${D.wf}"] [data-v="${b.dataset.v}"]` : D.netc ? `[data-netc="${CSS.escape(D.netc)}"] [data-v="${b.dataset.v}"]` : `[data-nets="${CSS.escape(D.nets)}"] [data-v="${b.dataset.v}"]`);
+    redraw(D.ck ? `[data-ck="${D.ck}"] [data-v="${b.dataset.v}"]` : D.isn ? `[data-isn="${D.isn}"] [data-v="${b.dataset.v}"]` : D.isu ? `[data-isu="${D.isu}"] [data-v="${b.dataset.v}"]` : D.wf ? `[data-wf="${D.wf}"] [data-v="${b.dataset.v}"]` : D.netc ? `[data-netc="${CSS.escape(D.netc)}"] [data-v="${b.dataset.v}"]` : `[data-nets="${CSS.escape(D.nets)}"] [data-v="${b.dataset.v}"]`);
   } else if (b.dataset.room) { room = b.dataset.room; redraw(`[data-room="${CSS.escape(room)}"]`); }
   else if (b.id === "restOk") { edit(date, d => { const r = roomRec(d); DR.CHECKS.forEach(k => r.c[k] = r.c[k] || "ok"); }); redraw("#restOk"); }
   else if (b.id === "addUser") { $("avUsers").insertAdjacentHTML("beforeend", userRow({})); $("avUsers").lastElementChild.querySelector("input").focus(); }
   else if ("del" in b.dataset) { b.closest(".urow").remove(); saveUsers(date); redraw("#addUser"); }
+  else if (b.id === "addIss") { const id = "i" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); edit(date, d => { d.iss = d.iss || {}; d.iss[id] = {t:"trouble", at:new Date().toISOString()}; }); redraw(`[data-iss="${id}|who"]`); }
+  else if (b.dataset.issdel) { const id = b.dataset.issdel, e = (look(date).day.iss || {})[id] || {}; if ((e.who || e.what || e.act) && !confirm("Remove this issue?")) return; edit(date, d => { delete (d.iss || {})[id]; if (!Object.keys(d.iss || {}).length) delete d.iss; }); redraw("#addIss"); }
   else if (b.id === "submit") submit(date);
 });
 function redraw(focus) { const y = scrollY; draw(); scrollTo(0, y); const f = focus && document.querySelector(focus); if (f) f.focus({preventScroll:true}); }
@@ -353,7 +428,7 @@ function bars(o) {
 const count = (m, k, n = 1) => m.set(k, (m.get(k) || 0) + n);
 const ranked = (m, unit) => [...m].filter(([, n]) => n).map(([name, n]) => ({name, n, text:unit ? plural(n, unit) : ""})).sort((x, y) => y.n - x.n || x.name.localeCompare(y.name));
 const pct = (n, of) => of ? Math.round(n / of * 100) + "%" : "-";
-const PARTS = [["d-rooms", "Room checks"], ["d-net", "Internet and WiFi"], ["d-av", "Antivirus"], ["d-cv", "Commvault backup"], ["d-ac", "Acronis backup"]];
+const PARTS = [["d-rooms", "Room checks"], ["d-net", "Internet and WiFi"], ["d-av", "Antivirus"], ["d-cv", "Commvault backup"], ["d-ac", "Acronis backup"], ["d-iss", "Daily issues"]];
 const gapBars = (t, none) => bars({title:"Days without backup, by user", sub:"Days since each user's last completed backup, up to today", wide:1, none, top:15,
   rows:lateOf(t).map(u => ({name:u.u, n:u.gap === null ? 0 : u.gap, text:u.gap === null ? "No backup" : plural(u.gap, "day"), tip:u.u + "\nLast backup: " + (u.lastOk ? nice(u.lastOk) : "none found") + (u.open && u.open.reason ? "\n" + u.open.reason : "")}))});
 // One figure on the board at the top. ok is true, false, or null when there is nothing to judge.
@@ -386,11 +461,15 @@ function drawDash() {
   const runs = DR.acronisRuns(s.days, days[0], now), acDays = new Map(); runs.forEach(r => { const v = acDays.get(r.date) || [0, 0]; v[r.ok ? 0 : 1]++; acDays.set(r.date, v); });
   feed.filter(r => r.source === "acronis_detail").forEach(r => Object.entries(r.metrics.runs_by_date || {}).forEach(([k, v]) => acDays.set(k, v)));
   const acS = ac ? ac.metrics : {}, two = (m, i) => days.map(d => m.has(d) ? m.get(d)[i] : null);
+  // Daily issues
+  const isDay = days.map(d => DR.dailyIssues(s.days, d)), isNew = isDay.flatMap(r => r.filter(e => !e.old)), isAdd = isDay.map(r => r.filter(e => !e.old).length), isEnd = isDay.map(r => r.filter(e => e.done).length), isOpen = isDay[isDay.length - 1].filter(e => !e.done);
   const part = (i, note, stats, body) => `<section class="rtype" id="${PARTS[i][0]}" aria-labelledby="${PARTS[i][0]}-h"><div class="rtype-h"><h2 id="${PARTS[i][0]}-h">${PARTS[i][1]}</h2><span class="muted small">${esc(note)}</span></div><div class="stats">${stats}</div><div class="charts">${body}</div></section>`;
   main.innerHTML = `<div class="ph"><div><h1>Daily IT report</h1><p>${nice(now)}</p></div><div class="acts"><span class="seg" role="group" aria-label="Period">${[7, 30, 90].map(n => `<button type="button" data-r="${n}" aria-pressed="${range === n}">${n} days</button>`).join("")}</span></div></div>
   ${stale.map(([n, r]) => `<p class="warn">The IT portal has not received ${esc(n)} data since ${nice(r.date)}. Later days need an uploaded report.</p>`).join("")}${feedState === "bad" ? `<p class="warn">The IT portal's backup and antivirus data could not be read. Entries and uploaded reports are still shown.</p>` : ""}
   <div class="board"><div class="today ${t.sub ? "done" : ""}"><span class="small">Today's report</span><b>${t.sub ? "Submitted" : "Pending"}</b><p>${t.sub ? esc(stamp(t)) : DR.hasData(t) ? "Started, not submitted yet" : "Not started yet"}</p><a class="btn small" href="#/fill">${t.sub ? "Edit today's report" : "Fill today's report"}</a></div>
   <div class="cells">${cell("d-rooms", "Room checks with an issue", sum && sum.ok + sum.bad ? sum.bad : "-", !sum || !(sum.ok + sum.bad) ? "Not checked yet" : ago(last), sum && sum.ok + sum.bad ? !sum.bad : null)}${cell("d-net", "Internet lines working", sum && sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", sum && sum.lines - sum.linesTodo ? ago(last) : "Not checked yet", sum && sum.lines - sum.linesTodo ? !sum.down : null)}${cell("d-net", "WiFi working", sum && sum.wifi - sum.wifiTodo ? sum.wifiUp + " of " + sum.wifi : "-", sum && sum.wifi - sum.wifiTodo ? ago(last) : "Not checked yet", sum && sum.wifi - sum.wifiTodo ? !sum.wifiDown : null)}${avAny ? cell("d-av", "Threats found", avN, (avN > avH ? avN - avH + " not handled" : avN ? "All handled" : "None") + ". Last " + range + " days", avN <= avH) : cell("d-av", "Threats not resolved", tm ? tm.metrics.threats_unresolved ?? "-" : "-", tm ? ago(tm.date) : "No reading yet", tm && num(tm.metrics.threats_unresolved) !== null ? !+tm.metrics.threats_unresolved : null)}${cell("d-cv", "Commvault users without backup", x.cv.rows.length ? lateOf(x.cv).length : "-", x.cv.rows.length ? "For 2 days or more" : "No reading yet", x.cv.rows.length ? !lateOf(x.cv).length : null)}${x.acUsers.rows.length || !acS.storage_tb ? cell("d-ac", "Acronis users without backup", x.acUsers.rows.length ? lateOf(x.acUsers).length : "-", x.acUsers.rows.length ? "For 2 days or more" : "No reading yet", x.acUsers.rows.length ? !lateOf(x.acUsers).length : null) : cell("d-ac", "Acronis cloud storage", acS.storage_tb + " TB", ago(ac.date), null)}</div></div>
+  ${workHtml(s)}
+  ${pendingHtml(s)}
   ${sum && sum.issues.length ? `<section class="box"><div class="box-h"><h2>Issues in the latest report</h2><span class="sub">${nice(last)}</span></div><div class="box-b">${table(["Place", "Issue", "Remarks"], sum.issues.map(i => [{v:i.place, b:1}, i.what, i.note]))}</div></section>` : ""}
   <section class="box"><div class="box-h"><h2>Submitted reports</h2><span class="sub">${subs} of ${range} days</span></div><div class="box-b"><div class="key"><span><i style="background:var(--ok)"></i>Submitted</span><span><i style="background:var(--warn)"></i>Started, not submitted</span><span><i style="background:var(--line)"></i>No report</span></div><div class="cal" style="--n:${{7:7, 30:15, 90:18}[range]}">${days.map(d => { const v = D(d), k = v.sub ? "sub" : DR.hasData(v) ? "part" : ""; return `<a class="${k}" href="#/view/${d}" aria-label="${nice(d)}, ${k === "sub" ? "submitted" : k ? "started, not submitted" : "no report"}"><b>${+d.slice(8)}</b>${short(d).split(" ")[1]}</a>`; }).join("")}</div></div></section>
   <div class="jump" role="group" aria-label="Go to a report type">${PARTS.map(([id, n]) => `<button type="button" data-jump="${id}">${n}</button>`).join("")}</div>
@@ -413,7 +492,10 @@ function drawDash() {
     gapBars(x.acUsers, x.acUsers.rows.length ? "Every user was backed up in the last day." : "The user-wise Acronis list has not arrived yet.")
     + chart({title:"Backup runs", sub:"Runs of Acronis backup plans each day", days, whole:1, series:[{name:"Completed", color:c1, vals:two(acDays, 0)}, {name:"Not completed", color:c2, vals:two(acDays, 1)}], none:"No Acronis activity report in this period."})
     + chart({title:"Cloud storage", sub:"TB stored at the last reading of each day", days, unit:"TB", line:1, series:[{name:"Stored", color:c1, vals:days.map(d => acM.has(d) ? num(acM.get(d).storage_tb) : null)}]})
-    + bars({title:"Storage by type", sub:"At the last reading", wide:1, rows:[["OneDrive", acS.onedrive_gb], ["Mailboxes", acS.mailbox_gb]].filter(q => num(q[1])).map(([name, n]) => ({name, n, text:DR.size(n)})), none:"No storage figures yet."}))}`;
+    + bars({title:"Storage by type", sub:"At the last reading", wide:1, rows:[["OneDrive", acS.onedrive_gb], ["Mailboxes", acS.mailbox_gb]].filter(q => num(q[1])).map(([name, n]) => ({name, n, text:DR.size(n)})), none:"No storage figures yet."}))}
+  ${part(5, "Troubleshooting and complaints", stat(isNew.length, "Reported", "Last " + range + " days") + stat(isEnd.reduce((n, v) => n + v, 0), "Solved", "Last " + range + " days") + stat(isOpen.length, "Pending now") + stat(isOpen.length ? plural(isOpen[0].age, "day") : "-", "Longest pending", isOpen.length ? isOpen[0].what || isOpen[0].act : ""),
+    chart({title:"Issues each day", sub:"Issues reported and issues solved", days, whole:1, wide:1, series:[{name:"Reported", color:c1, vals:isAdd.map((v, i) => v || isEnd[i] ? v : null)}, {name:"Solved", color:c2, vals:isEnd.map((v, i) => v || isAdd[i] ? v : null)}], none:"No issues in this period yet."})
+    + bars({title:"Issues by type", sub:"Reported in this period", rows:ranked(isNew.reduce((m, e) => (count(m, e.type), m), new Map())), none:"No issues in this period."}) + bars({title:"Issues by user or place", sub:"Reported in this period", rows:ranked(isNew.reduce((m, e) => (count(m, e.who || "Not named"), m), new Map())), none:"No issues in this period."}))}`;
 }
 document.addEventListener("pointermove", e => { const h = e.target.closest && e.target.closest("[data-tip]"); tip.hidden = !h; if (!h) return; tip.textContent = h.dataset.tip; const w = tip.offsetWidth; tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, e.clientX + 14)) + "px"; tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 12) + "px"; });
 
@@ -424,7 +506,7 @@ function drawPast() {
   main.innerHTML = `<div class="ph"><div><h1>Past reports</h1><p>${days.length} days with a report or backup data</p></div><div class="acts"><label>From <input type="date" id="pFrom" value="${past.from}" max="${today()}"></label><label>To <input type="date" id="pTo" value="${past.to}" max="${today()}"></label></div></div>
   <section class="box"><div class="box-b">${days.length ? `<div class="scroll"><table class="t"><thead><tr>${["Date", "Status", "Submitted by", "Room checks", "Internet lines", "WiFi", "Threats", "Commvault jobs", "Report"].map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${days.map(d => {
     const day = s.days[d] || {}, n = DR.summary(DR.cfgAt(cfg, d), day), any = DR.hasData(day), m = reading("commvault", d), t = reading("trendmicro", d), r = jobs[d];
-    return `<tr>${[{v:nice(d), n:1, b:1}, any ? status(day) : {v:"Portal data only", m:1}, stamp(day) || "-", n.ok + n.bad ? (n.bad ? pill("bad", n.bad + " with an issue", n.ok + " OK") : pill("ok", n.ok + " OK")) : "-", n.lines - n.linesTodo ? pill(n.down ? "bad" : "ok", n.up + " of " + n.lines) : "-", n.wifi - n.wifiTodo ? pill(n.wifiDown ? "bad" : "ok", n.wifiUp + " of " + n.wifi) : "-", String(DR.threats(day, autoAv(d)).found ?? (t ? t.metrics.threats_unresolved : "-")), m ? m.metrics.succeeded + " of " + m.metrics.jobs_24h : r ? "PDF, " + list(r.jobs).length + " jobs" : "-"].map(cellHtml).join("")}<td><a href="#/view/${d}">Open</a></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="nodata">No reports between these dates.</div>`}</div></section>`;
+    return `<tr>${[{v:nice(d), n:1, b:1}, any ? {...status(day), s:(n => n ? n + " work open" : "")(DR.talk(day, d).filter(e => e.k === "work" && !e.done).length)} : {v:"Portal data only", m:1}, stamp(day) || "-", n.ok + n.bad ? (n.bad ? pill("bad", n.bad + " with an issue", n.ok + " OK") : pill("ok", n.ok + " OK")) : "-", n.lines - n.linesTodo ? pill(n.down ? "bad" : "ok", n.up + " of " + n.lines) : "-", n.wifi - n.wifiTodo ? pill(n.wifiDown ? "bad" : "ok", n.wifiUp + " of " + n.wifi) : "-", String(DR.threats(day, autoAv(d)).found ?? (t ? t.metrics.threats_unresolved : "-")), m ? m.metrics.succeeded + " of " + m.metrics.jobs_24h : r ? "PDF, " + list(r.jobs).length + " jobs" : "-"].map(cellHtml).join("")}<td><a href="#/view/${d}">Open</a></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="nodata">No reports between these dates.</div>`}</div></section>`;
   ["pFrom", "pTo"].forEach((id, i) => $(id).onchange = e => { if (DW.isDate(e.target.value)) { past[i ? "to" : "from"] = e.target.value; draw(); } });
 }
 
@@ -459,6 +541,6 @@ const later = () => { if (typing()) waiting = true; else { waiting = false; redr
 addEventListener("focusout", () => setTimeout(() => { if (waiting && !typing()) { waiting = false; redraw(); } }, 200));
 addEventListener("storage", e => { if ([DR.KEY, DR.JOBS].includes(e.key) || e.key === null) later(); });
 document.addEventListener("dwsync-ready", () => { feedState = "off"; details.clear(); later(); });
-addEventListener("hashchange", () => { draw(); scrollTo(0, 0); });
+addEventListener("hashchange", () => { draw(); scrollTo(0, 0); if (toTalk && $("talk")) $("talk").scrollIntoView(); toTalk = false; });
 draw();
 })();

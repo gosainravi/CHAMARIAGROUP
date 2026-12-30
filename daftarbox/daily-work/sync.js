@@ -214,6 +214,8 @@
   window.DWSync = {
     online:() => !!me,
     user:() => me ? me.full_name || me.email : "",
+    // Whether the signed-in account may comment on reports and give work.
+    manager:() => !!me && ["owner", "admin"].includes(me.role),
     // Daily readings the IT portal's collector has stored. Null when not signed in.
     async readings(sources, from, to, items) {
       if (!me) return null;
