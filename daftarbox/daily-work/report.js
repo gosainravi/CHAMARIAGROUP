@@ -51,11 +51,11 @@ const knownUsers = (src, date) => { const r = detailOf(src, date).filter(q => q.
 function autoAv(date) {
   const has = r => r.source === "trendmicro_detail" && (r.metrics.by_date || {})[date], r = feed.filter(has).pop(); if (!r) return null;
   const n = r.metrics.by_date[date], full = ((details.get(date) || {}).rows || []).filter(has).pop();
-  return {found:n.found, handled:n.handled, at:r, threats:n.threats || {}, users:full ? list(full.items).filter(i => i.date === date) : Object.entries(n.users || {}).map(([u, c]) => ({u, n:c}))};
+  return {found:n.found, handled:n.handled, at:r, threats:n.threats || {}, users:full ? list(full.items).filter(i => i.date === date) : n.list || Object.entries(n.users || {}).map(([u, c]) => ({u, n:c}))};
 }
 // The newest licence figures up to a date: entered by hand, or read by the IT portal.
 function lastLicence(s, date) {
-  const d = Object.keys(s.days).filter(k => k <= date && num((((s.days[k] || {}).av || {}).lic || {}).total) !== null).sort().pop(), r = feed.filter(q => q.source === "trendmicro" && q.date <= date && num(q.metrics.seats_purchased) !== null).pop();
+  const d = Object.keys(s.days).filter(k => k <= date && num((((s.days[k] || {}).av || {}).lic || {}).total) !== null).sort().pop(), r = feed.filter(q => q.source.startsWith("trendmicro") && q.date <= date && num(q.metrics.seats_purchased) !== null).pop();
   if (d && (!r || d >= r.date)) return {...s.days[d].av.lic, date:d};
   return r ? {total:r.metrics.seats_purchased, used:r.metrics.seats_in_use, expiry:num(r.metrics.licence_days_left) === null ? "" : add(r.date, r.metrics.licence_days_left), date:r.date} : null;
 }
@@ -106,7 +106,7 @@ function sections(x) {
   if (m && num(m.endpoints) !== null) sum.push(["Computers online", (m.online ?? "-") + " of " + (m.endpoints ?? "-")], ["Computers with old updates", String(m.outdated ?? "-")]);
   if (num(x.lic.total) !== null || num(x.lic.used) !== null) { const asOf = x.lic.from && x.lic.from !== date ? "As of " + nice(x.lic.from) : "", over = num(x.lic.used) !== null && num(x.lic.total) !== null && +x.lic.used > +x.lic.total; sum.push(["Licences used", over ? pill("bad", x.lic.used + " of " + x.lic.total, [(x.lic.used - x.lic.total) + " more than purchased", asOf].filter(Boolean).join(". ")) : {v:(x.lic.used ?? "-") + " of " + (x.lic.total ?? "-"), s:asOf}]); }
   if (x.lic.expiry) sum.push(["Licence valid until", nice(x.lic.expiry)]);
-  const avLast = lastReading("trendmicro", date);
+  const avLast = feed.filter(r => r.source.startsWith("trendmicro") && r.date <= date).pop();
   out.push({id:"av", title:"Antivirus: Trend Micro", head:["Detail", "Value"], rows:sum, empty:"No antivirus figures for this day.", info:x.avAuto ? "Recorded automatically from Trend Micro, " + nice(x.avAuto.at.date) + " at " + x.avAuto.at.time.slice(0, 5) + "." + (x.av.auto ? "" : " Figures entered by hand are shown instead.") : "", warn:!m && !x.avAuto && avLast && x.av.found === null ? "The IT portal last received Trend Micro data on " + nice(avLast.date) + "." : ""});
   if (x.av.users.length || x.av.found !== null) out.push({id:"avu", sub:1, title:"Threats by user", head:["User or computer", "Threat", "Count", "Action taken"], rows:x.av.users.map(u => [{v:u.u, b:1}, u.threat || "-", String(num(u.n) ?? 1), u.action || "-"]), empty:x.av.found ? "No user names were given for these threats." : "No threats were found on any user's computer."});
   if ((day.av || {}).note) out.push({id:"avn", sub:1, title:"Antivirus remarks", text:day.av.note});
