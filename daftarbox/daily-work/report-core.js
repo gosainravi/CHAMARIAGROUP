@@ -1,13 +1,13 @@
 /* Daily IT Report: rules and file readers only, no page code. Also loaded by report-core.test.js.
    Saved as {cfg:{rooms, lines}, days:{"2026-12-30":{rooms:{id:{c:{"cpu.power":"ok"}, r:{"cpu.power":"remark"}}},
-   net:{id:{s, down, up, ping, r}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, note, sub:{by, at, sig}}}}
+   net:{id:{s, c:complaint "yes" or "no", r}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, note, sub:{by, at, sig}}}}
    Commvault reports are kept where the System Check Dashboard keeps them, so either page can upload them. */
 "use strict";
 const DR = (() => {
   const KEY = "dailyItReport", JOBS = "itCheckDashboardJobReports";
   // Locations and lines are set in Setup and kept with the shared data, not in this public file.
   const CFG = {rooms:["Board Room", "Meeting Room 1", "Meeting Room 2", "Chairman's Room", "Director's Room"].map((name, i) => ({id:"r" + (i + 1), name})),
-    lines:[["WAN 1", 1000], ["WAN 2", 300], ["WAN 3", 300]].map(([name, mbps], i) => ({id:"w" + (i + 1), name, no:"", mbps}))};
+    lines:["WAN 1", "WAN 2", "WAN 3"].map((name, i) => ({id:"w" + (i + 1), name, no:""}))};
   const ITEMS = [
     {id:"cpu", name:"Computer CPU", checks:[["power", "Power"], ["win", "Windows update"], ["soft", "Software update"]]},
     {id:"kbm", name:"Keyboard and mouse", checks:[["battery", "Battery power"], ["keys", "Keys working"]]},
@@ -17,7 +17,6 @@ const DR = (() => {
     {id:"mon", name:"Monitors", checks:[["power", "Power"], ["work", "Working"]]},
     {id:"cubby", name:"Cable Cubby", checks:[["work", "Working"]]}];
   const CHECKS = ITEMS.flatMap(i => i.checks.map(([c]) => i.id + "." + c));
-  const SLOW = .5; // a line is slow below half of its plan speed
   const LATE = 1; // a backup is overdue after this many days
   const list = v => Array.isArray(v) ? v : [];
   const num = v => v === "" || v === null || v === undefined || isNaN(+v) ? null : +v;
@@ -41,15 +40,13 @@ const DR = (() => {
     const v = item.checks.map(([c]) => (r && r.c && r.c[item.id + "." + c]) || "");
     return v.includes("bad") ? "bad" : v.includes("") ? (v.every(x => !x) ? "" : "part") : v.every(x => x === "na") ? "na" : "ok";
   }
-  function lineState(line, n) {
-    if (!n || !n.s) return "";
-    if (n.s === "bad") return "bad";
-    const d = num(n.down); return d !== null && num(line.mbps) && d < line.mbps * SLOW ? "slow" : "ok";
-  }
+  const lineState = n => !n || !n.s ? "" : n.s === "bad" ? "bad" : "ok";
+  // Asked only for a line that is not working.
+  const complaint = n => lineState(n) !== "bad" ? "" : n.c === "yes" ? "Complaint made" : n.c === "no" ? "Complaint not made" : "Complaint not answered";
   function issues(cfg, day) {
     const out = [];
     used(cfg.rooms, day.rooms).forEach(room => { const r = (day.rooms || {})[room.id]; ITEMS.forEach(i => i.checks.forEach(([c, label]) => { if (r && r.c && r.c[i.id + "." + c] === "bad") out.push({place:room.name, room:room.id, what:i.name + ": " + label, note:remark(r, i, c) || (r.r && r.r[i.id]) || ""}); })); });
-    used(cfg.lines, day.net).forEach(l => { const n = (day.net || {})[l.id], s = lineState(l, n); if (s === "bad" || s === "slow") out.push({place:"Internet", what:l.name + (s === "bad" ? ": Not working" : ": Slow, " + n.down + " of " + l.mbps + " Mbps"), note:n.r || ""}); });
+    used(cfg.lines, day.net).forEach(l => { const n = (day.net || {})[l.id], c = complaint(n); if (c) out.push({place:"Internet", what:l.name + ": Not working. " + c, note:n.r || ""}); });
     return out;
   }
   // auto: the day's figures read from Trend Micro. Anything entered by hand or uploaded comes first.
@@ -63,8 +60,8 @@ const DR = (() => {
   function summary(cfg, day, jobs) {
     const n = {ok:0, bad:0, na:0, todo:0}, rooms = used(cfg.rooms, day.rooms), lines = used(cfg.lines, day.net);
     rooms.forEach(r => { const s = roomState((day.rooms || {})[r.id]); Object.keys(n).forEach(k => n[k] += s[k]); });
-    const ls = lines.map(l => lineState(l, (day.net || {})[l.id])), t = threats(day);
-    return {...n, total:rooms.length * CHECKS.length, up:ls.filter(s => s === "ok" || s === "slow").length, down:ls.filter(s => s === "bad").length, linesTodo:ls.filter(s => !s).length, lines:lines.length,
+    const ls = lines.map(l => lineState((day.net || {})[l.id])), t = threats(day);
+    return {...n, total:rooms.length * CHECKS.length, up:ls.filter(s => s === "ok").length, down:ls.filter(s => s === "bad").length, linesTodo:ls.filter(s => !s).length, lines:lines.length,
       threats:t.found, issues:issues(cfg, day), jobs:jobs || null};
   }
   // Anything a person or a file has put in, so an opened but empty day is not listed as a report.
@@ -73,6 +70,7 @@ const DR = (() => {
     const s = summary(cfg, day), out = [];
     if (s.todo) out.push(s.todo + " room " + (s.todo === 1 ? "check" : "checks"));
     if (s.linesTodo) out.push(s.linesTodo + " internet " + (s.linesTodo === 1 ? "line" : "lines"));
+    used(cfg.lines, day.net).forEach(l => { const n = (day.net || {})[l.id]; if (lineState(n) === "bad" && !n.c) out.push("complaint answer for " + l.name); });
     if (s.threats === null) out.push("antivirus threats");
     if (!hasJobs) out.push("Commvault report");
     if (!hasAcronis && !(day.ac && (day.ac.act || list(day.ac.users).length))) out.push("Acronis report");
@@ -252,6 +250,6 @@ const DR = (() => {
     if ((l && l.users.length) || lic) return {kind:l && l.users.length ? l.kind : "lic", date:"", users:l ? l.users : [], lic};
     throw new Error("This report's layout is not known yet. Enter its figures by hand below.");
   }
-  return {KEY, JOBS, CFG, ITEMS, CHECKS, SLOW, LATE, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, issues, threats, summary, hasData, missing, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, date, readPdf, readList, readLicence};
+  return {KEY, JOBS, CFG, ITEMS, CHECKS, LATE, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, complaint, issues, threats, summary, hasData, missing, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, date, readPdf, readList, readLicence};
 })();
 if (typeof module !== "undefined") module.exports = DR;

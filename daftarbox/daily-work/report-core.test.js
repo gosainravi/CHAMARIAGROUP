@@ -6,10 +6,12 @@ const c0 = r => R.commvault(r, "2026-12-28").last;
 const allOk = () => Object.fromEntries(R.CHECKS.map(k => [k, "ok"]));
 
 test("a day is counted: checks, lines and issues", () => {
-  const day = {rooms:{r1:{c:{...allOk(), "cam.work":"bad", "mic.plate":"na"}, r:{cam:"No picture"}}}, net:{w1:{s:"ok", down:"940"}, w2:{s:"ok", down:"90"}, w3:{s:"bad"}}};
+  const day = {rooms:{r1:{c:{...allOk(), "cam.work":"bad", "mic.plate":"na"}, r:{cam:"No picture"}}}, net:{w1:{s:"ok", down:"940"}, w2:{s:"bad", c:"yes"}, w3:{s:"bad"}}};
   const s = R.summary(cfg, day);
-  eq([s.ok, s.bad, s.na, s.todo, s.total], [13, 1, 1, 60, 75]); eq([s.up, s.down], [2, 1]);
-  eq(s.issues.map(i => i.what), ["Conference camera: Working", "WAN 2: Slow, 90 of 300 Mbps", "WAN 3: Not working"]); eq(s.issues[0].note, "No picture");
+  eq([s.ok, s.bad, s.na, s.todo, s.total], [13, 1, 1, 60, 75]); eq([s.up, s.down], [1, 2]);
+  eq(s.issues.map(i => i.what), ["Conference camera: Working", "WAN 2: Not working. Complaint made", "WAN 3: Not working. Complaint not answered"]); eq(s.issues[0].note, "No picture");
+  ok(R.missing(cfg, day, true, true).includes("complaint answer for WAN 3")); ok(!R.missing(cfg, day, true, true).some(x => /WAN [12]/.test(x)));
+  eq([R.complaint({s:"ok", c:"no"}), R.complaint({s:"bad", c:"no"}), R.complaint(null)], ["", "Complaint not made", ""]);
 });
 test("an opened day with nothing in it is not a report, and gaps are named", () => {
   eq(R.hasData({rooms:{r1:{c:{}, r:{}}}, net:{}}), false); eq(R.hasData({av:{t:{found:"0"}}}), true);
