@@ -11049,7 +11049,7 @@ async function loadHealthTelemetry(){
   try{
     if(!supa){ healthTelemetry = []; return; }
     const { data, error } = await supa
-      .from('health_telemetry').select('*')
+      .from('health_telemetry').select('*').not('source','like','%_detail') // job lists for the Daily IT Report
       .order('collected_at', { ascending:false }).limit(400);
     if(error) throw error;
     // Newest row per source drives the cards; the rest is kept so the page can

@@ -1,0 +1,61 @@
+"use strict";
+const test = require("node:test"), {deepStrictEqual:eq, ok, throws} = require("node:assert");
+const R = require("./report-core.js"), W = require("./core.js"), S = require("./sync-core.js");
+const cfg = R.CFG, page = s => [s.map((x, i) => typeof x === "string" ? {x:30, y:900 - i * 10, s:x} : x)];
+const c0 = r => R.commvault(r, "2026-12-28").last;
+const allOk = () => Object.fromEntries(R.CHECKS.map(k => [k, "ok"]));
+
+test("a day is counted: checks, lines and issues", () => {
+  const day = {rooms:{r1:{c:{...allOk(), "cam.work":"bad", "mic.plate":"na"}, r:{cam:"No picture"}}}, net:{w1:{s:"ok", down:"940"}, w2:{s:"ok", down:"90"}, w3:{s:"bad"}}};
+  const s = R.summary(cfg, day);
+  eq([s.ok, s.bad, s.na, s.todo, s.total], [13, 1, 1, 60, 75]); eq([s.up, s.down], [2, 1]);
+  eq(s.issues.map(i => i.what), ["Conference camera: Working", "WAN 2: Slow, 90 of 300 Mbps", "WAN 3: Not working"]); eq(s.issues[0].note, "No picture");
+});
+test("an opened day with nothing in it is not a report, and gaps are named", () => {
+  eq(R.hasData({rooms:{r1:{c:{}, r:{}}}, net:{}}), false); eq(R.hasData({av:{t:{found:"0"}}}), true);
+  eq(R.missing(cfg, {}, false), ["75 room checks", "3 internet lines", "antivirus threats", "Commvault report", "Acronis report"]);
+});
+test("no threats and not checked are different", () => { eq(R.threats({}).found, null); eq(R.threats({av:{t:{found:"0"}}}).found, 0); eq(R.threats({av:{users:[{u:"a", n:2}, {u:"b", n:""}]}}).found, 3); });
+test("three-day backup: the newest report decides a job, and old open jobs stay visible", () => {
+  const j = (id, client, date, status, app) => ({id, client, date, status, app, what:"Windows files", reason:"r"});
+  const reps = {"2026-12-28":{jobs:[j("1", "a", "2026-12-28", "Active", "0"), j("9", "gone", "2026-12-10", "Delayed", "0")]}, "2026-12-29":{jobs:[j("1", "a", "2026-12-28", "Completed", "2 GB"), j("2", "a", "2026-12-29", "Failed", "0"), j("3", "b", "2026-12-15", "Delayed", "0"), j("4", "c", "2026-12-29", "Completed", "512 MB")]}};
+  const c = R.commvault(reps, "2026-12-29"), t = R.byUser(c.entries, "2026-12-29", W.addDays, c.last);
+  eq(t.days, ["2026-12-27", "2026-12-28", "2026-12-29"]); eq(t.rows.map(r => r.u), ["a", "b", "c"]);
+  const a = t.rows[0]; eq([R.cell(a.days["2026-12-28"]), R.cell(a.days["2026-12-29"]), a.lastOk, a.size], ["ok", "bad", "2026-12-28", 2]); eq(t.rows[1].open.date, "2026-12-15");
+  eq(R.byUser(R.commvault(reps, "2026-12-28").entries, "2026-12-28", W.addDays, c0(reps)).rows.find(r => r.u === "a").days["2026-12-28"].wait, 1);
+});
+test("Acronis activities cross midnight and repeat uploads are counted once", () => {
+  const p = page(["Daily activities", "Wednesday, December 30, 2026 11:46 AM", "Customer: X LTD", "Time range: 12/29/2026 - 12/30/2026", "Result Activity name", "OK Backup plan 'Mail to Cloud (4)'", "11:47 PM", "11:48 PM", "a minute", "OK", "Catalog indexing 'zz'", "11:50 PM", "11:50 PM", "Error Backup plan 'Mail to Cloud (4)'", "1:05 AM", "1:06 AM"]);
+  const r = R.readPdf(p, W.addDays); eq([r.kind, r.date, r.act.customer, r.act.plans, r.act.other], ["act", "2026-12-30", "X LTD", ["Mail to Cloud (4)"], 1]); eq(r.act.runs, [[0, "2026-12-29T23:47", 1], [0, "2026-12-30T01:05", 0]]);
+  const days = {"2026-12-30":{ac:{act:r.act}}, "2026-12-29":{ac:{act:{...r.act, runs:[r.act.runs[0]]}}}}; const t = R.acronisPlans(days, "2026-12-30", W.addDays);
+  eq(t.rows[0].days["2026-12-29"].ok, 1); eq(t.rows[0].days["2026-12-30"].bad, 1);
+});
+test("lists from Excel: threats and backups", () => {
+  eq(R.readList([["Trend report"], ["Endpoint", "Virus/Malware", "Result"], ["PC1", "EICAR", "Cleaned"], ["PC1", "EICAR", "Cleaned"], ["Total", "", ""]]), {kind:"av", users:[{u:"PC1", threat:"EICAR", action:"Cleaned", n:2}]});
+  eq(R.readList([["Name", "Type", "Status", "Last backup", "Total size"], ["Asha", "Mailbox", "OK", new Date(2026, 11, 30, 9), "2.5 GB"], ["Ravi", "OneDrive", "Error", "29/12/2026 10:00", ""]], "2026-12-30").users, [{u:"Asha", what:"Mailbox", size:"2.5 GB", date:"2026-12-30", s:"ok"}, {u:"Ravi", what:"OneDrive", size:"", date:"2026-12-29", s:"bad"}]);
+  eq(R.readList([["a", "b"], [1, 2]]), null);
+});
+test("licence figures and dates", () => {
+  eq(R.readLicence("License information Total seats: 150 In use: 132 Expiration date: 31 Mar 2027"), {total:150, used:132, expiry:"2027-03-31"}); eq(R.readLicence("nothing"), null);
+  eq(["12/30/2026", "30/12/2026", "March 5, 2027", "x"].map(d => R.date(d)), ["2026-12-30", "2026-12-30", "2027-03-05", ""]); eq(R.date("03/04/2026", "2026-03-20"), "2026-03-04");
+});
+test("a scan or an unknown file gives a clear message", () => { throws(() => R.readPdf([[]], W.addDays), /scan/); throws(() => R.readPdf(page(["hello world"]), W.addDays), /by hand/); });
+test("the report survives being cut into shared items, and two people can fill different rooms", () => {
+  const base = {cfg:R.CFG, days:{"2026-12-30":{rooms:{r1:{c:{"cpu.power":"ok"}, r:{}}}, av:{t:{found:"0"}, users:[{u:"a", n:1}]}, ac:{act:{plans:["p"], runs:[[0, "x", 1]]}}, note:"n", sub:{by:"A", at:"t"}}}};
+  eq(S.apply(R.KEY, null, [...S.flatten(R.KEY, base)]), base);
+  const a = JSON.parse(JSON.stringify(base)), b = JSON.parse(JSON.stringify(base)); a.days["2026-12-30"].rooms.r2 = {c:{"cpu.power":"bad"}}; b.days["2026-12-30"].rooms.r3 = {c:{"cpu.power":"ok"}};
+  ok(Object.keys(S.mergeWrite(R.KEY, base, a, b).days["2026-12-30"].rooms).length === 3);
+});
+
+test("a failed backup is open only until a later one completes", () => {
+  const e = (id, date, s, reason) => ({id, u:"pc", what:"Windows files", date, s, size:1, reason, seen:"x"}), add = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+  const fixed = R.byUser([e("1", "2026-12-27", "bad", "x"), e("2", "2026-12-29", "ok", "")], "2026-12-30", add, "x").rows[0];
+  eq(fixed.open, null); eq(fixed.lastOk, "2026-12-29");
+  const stuck = R.byUser([e("1", "2026-12-28", "ok", ""), e("2", "2026-12-29", "bad", "Another backup job [5] is running for client")], "2026-12-30", add, "x").rows[0];
+  eq(stuck.open, {date:"2026-12-29", reason:"An earlier backup job is still running.", s:"bad"});
+});
+
+test("a place added later is not asked for on earlier days", () => {
+  const c = {rooms:[{id:"r1", name:"A"}, {id:"r2", name:"B", since:"2026-12-30"}], lines:[]};
+  eq([R.cfgAt(c, "2026-12-29").rooms.length, R.cfgAt(c, "2026-12-30").rooms.length], [1, 2]);
+});

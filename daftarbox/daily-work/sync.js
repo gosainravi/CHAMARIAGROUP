@@ -7,8 +7,9 @@
   // Public key: it only identifies the project. The database gives nothing without an approved sign-in.
   const PUB = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJuYW95bGV6dW1mbHl2ZmRtc25tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU0OTk3NTIsImV4cCI6MjEwMTA3NTc1Mn0.MG8UmI7d7TrqWnwgAPp5dv3sEdTrNv5vuyV3lZDwYEI";
   const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js", SRI = "sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug";
-  const BASE = "dailyItSync", LOCAL = "dailyItLocalOnly", BACK = "dailyItReturn", TABLE = "daily_it_records", C = SyncCore;
-  const isWork = !!document.querySelector('script[src^="app.js"]') || /work\.html/.test(location.pathname);
+  const BASE = "dailyItSync", LOCAL = "dailyItLocalOnly", BACK = "dailyItReturn", VER = 2, TABLE = "daily_it_records", C = SyncCore;
+  // These pages read the saved data again before every change; the dashboard keeps its own copy.
+  const isWork = /(work|report)\.html/.test(location.pathname);
   const rawGet = k => localStorage.getItem(k), setItem = Storage.prototype.setItem, removeItem = Storage.prototype.removeItem;
   const rawSet = (k, v) => setItem.call(localStorage, k, v);
   const readAll = () => Object.fromEntries(C.KEYS.map(k => [k, C.parse(rawGet(k))]));
@@ -98,10 +99,11 @@
   async function round() {
     let base = C.parse(rawGet(BASE));
     if (base && (base.tenant !== me.tenant_id || C.wasCleared(readAll(), base))) base = null;
-    const rows = await pull(base && base.at);
+    // A page that knew fewer kinds of data may have passed over some rows, so read all of them once.
+    const rows = await pull(base && base.v === VER && base.at);
     // From here to the save below nothing waits, so an entry made meanwhile is never missed.
     const data = readAll(), r = C.plan(data, base, rows), at = rows.reduce((m, x) => x.updated_at > m ? x.updated_at : m, base ? base.at : "");
-    const next = {tenant:me.tenant_id, at, h:r.base.h}, keys = Object.keys(r.write).filter(k => C.canon(r.write[k] ?? null) !== C.canon(data[k]));
+    const next = {v:VER, tenant:me.tenant_id, at, h:r.base.h}, keys = Object.keys(r.write).filter(k => C.canon(r.write[k] ?? null) !== C.canon(data[k]));
     if (r.conflicts.length) try { rawSet("dailyItBeforeOnline-" + Date.now(), JSON.stringify(data)); } catch (e) { /* only a spare copy */ }
     keys.forEach(k => r.write[k] === undefined ? removeItem.call(localStorage, k) : rawSet(k, JSON.stringify(r.write[k])));
     rawSet(BASE, JSON.stringify(next));
@@ -178,8 +180,9 @@
       if (kept) { btnIn.hidden = true; btnTry.hidden = false; } throw e;
     }
     if (!me) { offline(); return false; }
-    removeItem.call(localStorage, LOCAL); await sync(); return true;
+    removeItem.call(localStorage, LOCAL); ready(); await sync(); return true;
   }
+  const ready = () => document.dispatchEvent(new CustomEvent("dwsync-ready"));
   const ask = () => { err.textContent = ""; if (!box.open) box.showModal(); };
   box.addEventListener("cancel", e => e.preventDefault());
   btnIn.onclick = ask;
@@ -191,7 +194,7 @@
     try {
       const {error} = await (await client()).auth.signInWithPassword({email:email.value.trim(), password:pass.value});
       if (error) throw error;
-      pass.value = ""; me = await whoAmI(); box.close(); if (document.activeElement) document.activeElement.blur(); removeItem.call(localStorage, LOCAL); await sync();
+      pass.value = ""; me = await whoAmI(); box.close(); if (document.activeElement) document.activeElement.blur(); removeItem.call(localStorage, LOCAL); ready(); await sync();
     } catch (x) {
       err.textContent = x.role ? "This account does not have access yet. Ask the portal owner to approve it with the IT staff role."
         : x.status === 400 || /invalid/i.test(x.message) ? "The email or password is not correct." : "Could not connect. Check the internet and try again.";
@@ -210,6 +213,18 @@
   /* ---------- For the pages ---------- */
   window.DWSync = {
     online:() => !!me,
+    user:() => me ? me.full_name || me.email : "",
+    // Daily readings the IT portal's collector has stored. Null when not signed in.
+    async readings(sources, from, to, items) {
+      if (!me) return null;
+      const out = [];
+      for (let at = 0; ; at += 1000) {
+        const {data, error} = await db.from("health_telemetry").select("source,collected_at,status,summary,metrics" + (items ? ",items" : "")).eq("tenant_id", me.tenant_id).in("source", sources)
+          .neq("status", "error").gte("collected_at", from).lte("collected_at", to).order("collected_at").range(at, at + 999);
+        if (error) throw error;
+        out.push(...data); if (data.length < 1000) return out;
+      }
+    },
     // Adds a backup to the shared data: same entries are replaced, nothing else is removed.
     async merge(backup) {
       const now = readAll();

@@ -1,0 +1,357 @@
+/* Daily IT Report page. Rules and file readers are in report-core.js, dates in core.js, online saving in sync.js. */
+"use strict";
+(() => {
+const $ = id => document.getElementById(id), main = $("main"), tip = $("tip");
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"})[c]);
+const {ITEMS, list, num} = DR, add = DW.addDays, today = DW.today, nice = DW.nice;
+const short = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", {day:"numeric", month:"short", timeZone:"UTC"});
+const WORD = {ok:"OK", bad:"Issue", na:"Not applicable"};
+const get = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } };
+const all = () => { const s = get(DR.KEY); s.days = s.days || {}; return s; };
+let toastTimer;
+function toast(t) { const e = $("toast"); e.textContent = t; e.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => e.hidden = true, 5000); }
+
+/* ---------- Saving. Read again before every change, so another tab's entries are kept ---------- */
+function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast("This browser's storage is full, so the last change was not saved."); return false; } }
+function edit(date, fn) { const s = all(), d = s.days[date] = s.days[date] || {}; fn(d); return store(DR.KEY, s); }
+const sigOf = d => SyncCore.hash({rooms:d.rooms || {}, net:d.net || {}, av:d.av || {}, ac:d.ac || {}, note:d.note || ""});
+const changed = d => !!d.sub && d.sub.sig !== sigOf(d);
+
+/* ---------- What the IT portal's collector stored ---------- */
+let feed = [], feedAt = 0, feedState = "off"; // off, loading, ok, bad
+const details = new Map();
+const SRC = {trendmicro:"Trend Micro", commvault:"Commvault", acronis:"Acronis"};
+const local = r => { const t = new Date(r.collected_at); return {...r, date:DR.date(t), time:t.toTimeString().slice(0, 8), metrics:r.metrics || {}}; };
+async function loadFeed() {
+  if (!DWSync.online() || feedState === "loading" || (feedState !== "off" && Date.now() - feedAt < (feedState === "ok" ? 6e5 : 6e4))) return;
+  feedState = "loading";
+  try {
+    const from = new Date(Date.now() - 400 * 864e5).toISOString(), to = new Date(Date.now() + 864e5).toISOString();
+    feed = (await DWSync.readings([...Object.keys(SRC), "commvault_detail"], from, to) || []).map(local); feedState = "ok";
+  } catch (e) { console.error(e); feedState = "bad"; }
+  feedAt = Date.now(); later();
+}
+// Job by job readings for the three days of one report.
+async function loadDetail(date) {
+  if (!DWSync.online()) return;
+  const old = details.get(date); if (old && (old.busy || Date.now() - old.at < 6e5)) return;
+  details.set(date, {rows:old ? old.rows : [], at:Date.now(), busy:true});
+  try {
+    const rows = await DWSync.readings(["commvault_detail", "acronis_detail", "trendmicro"], new Date(add(date, -3) + "T00:00:00").toISOString(), new Date(date + "T23:59:59").toISOString(), true);
+    details.set(date, {rows:(rows || []).map(local), at:Date.now()});
+  } catch (e) { console.error(e); details.set(date, {rows:[], at:Date.now()}); }
+  later();
+}
+const reading = (src, date) => feed.filter(r => r.source === src && r.date === date).pop();
+const lastReading = (src, date) => feed.filter(r => r.source === src && r.date <= date).pop();
+const detailOf = (src, date) => ((details.get(date) || {}).rows || []).filter(r => r.source === src);
+
+/* ---------- One day, with uploads and portal readings put together ---------- */
+function look(date) {
+  const s = all(), cfg = DR.cfgAt(DR.cfgOf(s), date), day = s.days[date] || {}, reports = get(DR.JOBS);
+  const cvList = [...Object.keys(reports).map(d => ({d, t:reports[d].time, jobs:reports[d].jobs})), ...detailOf("commvault_detail", date).map(r => ({d:r.date, t:r.time, jobs:r.items}))];
+  const cv = DR.commvault(cvList, date), cvTable = DR.byUser(cv.entries, date, add, cv.last), cvDay = cv.last.slice(0, 10);
+  const acDetail = detailOf("acronis_detail", date).pop(), acUsers = DR.byUser(DR.acronisUsers(s.days, date, acDetail && acDetail.items), date, add), acPlans = DR.acronisPlans(s.days, date, add);
+  const acRead = reading("acronis", date), av = DR.threats(day), avRead = reading("trendmicro", date);
+  const lic = {...((day.av || {}).lic || {})}, m = avRead ? avRead.metrics : {};
+  if (num(lic.total) === null && num(m.seats_purchased) !== null) lic.total = m.seats_purchased;
+  if (num(lic.used) === null && num(m.seats_in_use) !== null) lic.used = m.seats_in_use;
+  if (!lic.expiry && num(m.licence_days_left) !== null) lic.expiry = add(date, m.licence_days_left);
+  const hasCv = cvDay === date || !!reading("commvault", date), hasAc = !!acRead || !!acDetail && acDetail.date === date;
+  const missing = DR.missing(cfg, day, hasCv, hasAc).filter(x => !(x === "antivirus threats" && avRead));
+  return {s, cfg, day, date, sum:DR.summary(cfg, day), av, avRead, lic, cv:cvTable, cvDay, cvRead:reading("commvault", date), acUsers, acPlans, acRead, acStore:(day.ac || {}).store, missing};
+}
+
+/* ---------- Sections: used for the screen, print, Excel and email. A cell is text or {v, p: pill, s: small text} ---------- */
+const day3 = d => short(d) + " " + d.slice(0, 4);
+const pill = (p, v, s) => ({p, v, s});
+const dayCell = c => { const k = DR.cell(c); return !k ? "-" : k === "ok" ? pill("ok", DR.size(c.size)) : k === "part" ? pill("warn", DR.size(c.size), (c.bad + c.wait) + " not completed") : k === "bad" ? pill("bad", "Failed") : pill("warn", "Waiting"); };
+function userRows(t, date) {
+  return t.rows.map(u => [{v:u.u, b:1}, u.what || "-", ...t.days.map(d => dayCell(u.days[d])), DR.size(u.size), u.lastOk ? {v:day3(u.lastOk), n:1} : "-",
+    {v:u.open ? (u.open.date < date ? "Not completed since " + short(u.open.date) + ". " : "") + (u.open.reason || "") : "", why:1}]);
+}
+function sections(x) {
+  const {cfg, day, date} = x, out = [], rooms = DR.used(cfg.rooms, day.rooms), lines = DR.used(cfg.lines, day.net);
+  out.push({id:"rooms", title:"Daily checking by location", head:["Item", ...rooms.map(r => r.name)], rows:ITEMS.map(i => [{v:i.name, b:1}, ...rooms.map(room => {
+    const r = (day.rooms || {})[room.id], st = DR.itemState(r, i), note = (r && r.r && r.r[i.id]) || "", c = (r && r.c) || {};
+    const bad = i.checks.filter(([k]) => c[i.id + "." + k] === "bad").map(k => k[1]), todo = i.checks.filter(([k]) => !c[i.id + "." + k]).map(k => k[1]);
+    return st === "bad" ? pill("bad", "Issue", [bad.join(", "), note].filter(Boolean).join(". ")) : st === "ok" ? pill("ok", "OK", note) : st === "na" ? pill("", "NA", note) : st === "part" ? pill("warn", "Part checked", ["Left: " + todo.join(", "), note].filter(Boolean).join(". ")) : {v:"Not checked", s:note, m:1};
+  })])});
+  out.push({id:"net", title:"Office internet lines", head:["Line", "Number", "Plan speed", "Status", "Download", "Upload", "Ping", "Remarks"], rows:lines.map(l => {
+    const n = (day.net || {})[l.id] || {}, st = DR.lineState(l, n), u = (v, t) => num(v) === null ? "-" : v + " " + t;
+    return [{v:l.name, b:1}, l.no || "-", u(l.mbps, "Mbps"), st === "ok" ? pill("ok", "Working") : st === "slow" ? pill("warn", "Working, slow") : st === "bad" ? pill("bad", "Not working") : {v:"Not checked", m:1}, u(n.down, "Mbps"), u(n.up, "Mbps"), u(n.ping, "ms"), n.r || ""];
+  })});
+  const m = x.avRead ? x.avRead.metrics : null, sum = [];
+  if (x.av.found !== null) sum.push(["Threats found", String(x.av.found)], ["Threats handled", x.av.handled === null ? "-" : String(x.av.handled)]);
+  if (m) sum.push(["Threats not resolved", num(m.threats_unresolved) ? pill("bad", String(m.threats_unresolved)) : pill("ok", "0")], ["Computers online", (m.online ?? "-") + " of " + (m.endpoints ?? "-")], ["Computers with old updates", String(m.outdated ?? "-")]);
+  if (num(x.lic.total) !== null || num(x.lic.used) !== null) { const over = num(x.lic.used) !== null && num(x.lic.total) !== null && +x.lic.used > +x.lic.total; sum.push(["Licences used", over ? pill("bad", x.lic.used + " of " + x.lic.total, (x.lic.used - x.lic.total) + " more than purchased") : (x.lic.used ?? "-") + " of " + (x.lic.total ?? "-")]); }
+  if (x.lic.expiry) sum.push(["Licence valid until", nice(x.lic.expiry)]);
+  const avLast = lastReading("trendmicro", date);
+  out.push({id:"av", title:"Antivirus: Trend Micro", head:["Detail", "Value"], rows:sum, empty:"No antivirus figures for this day.", warn:!m && avLast && x.av.found === null ? "The IT portal last received Trend Micro data on " + nice(avLast.date) + "." : ""});
+  if (x.av.users.length || x.av.found) out.push({id:"avu", sub:1, title:"Threats by user", head:["User or computer", "Threat", "Count", "Action taken"], rows:x.av.users.map(u => [{v:u.u, b:1}, u.threat || "-", String(num(u.n) ?? 1), u.action || "-"]), empty:"No user names were given for these threats."});
+  if ((day.av || {}).note) out.push({id:"avn", sub:1, title:"Antivirus remarks", text:day.av.note});
+  const c = x.cvRead && x.cvRead.metrics, heads = t => ["User or computer", "Content", ...t.days.map(short), "Total size", "Last completed", "Reason"];
+  out.push({id:"cv", title:"Backup: Commvault, last three days", head:heads(x.cv), rows:x.cvDay ? userRows(x.cv, date) : [], empty:"No user-wise Commvault report for this day. Upload the Job Summary Report PDF.",
+    info:c ? "Last 24 hours: " + c.jobs_24h + " jobs, " + c.succeeded + " completed, " + c.failed + " failed." : "", warn:x.cvDay && x.cvDay !== date ? "No user-wise report has arrived for this day. This table uses the one of " + nice(x.cvDay) + "." : ""});
+  const a = x.acRead && x.acRead.metrics, st = x.acStore, acInfo = a ? [num(a.storage_tb) !== null ? a.storage_tb + " TB in cloud storage" : "", num(a.mailbox_gb) !== null ? "mailboxes " + DR.size(a.mailbox_gb) : "", num(a.onedrive_gb) !== null ? "OneDrive " + DR.size(a.onedrive_gb) : "", num(a.m365_seats) !== null ? a.m365_seats + " Microsoft 365 users protected" : "", (a.active_alerts || 0) + " active alerts"].filter(Boolean).join(", ") + "." : st ? st.size + " in cloud storage, " + st.n + " backups." : "";
+  const plan = !x.acUsers.rows.length;
+  if (plan && x.acPlans.rows.length) out.push({id:"ac", title:"Backup: Acronis, last three days", info:acInfo, head:["Backup plan", ...x.acPlans.days.map(short), "Last completed"],
+    rows:x.acPlans.rows.map(p => [{v:p.u, b:1}, ...x.acPlans.days.map(d => { const q = p.days[d]; return !q ? "-" : q.bad ? pill(q.ok ? "warn" : "bad", q.ok + " completed", q.bad + " not completed") : pill("ok", q.ok + " completed"); }), p.last ? {v:nice(p.last.slice(0, 10)) + ", " + p.last.slice(11), n:1} : "-"])});
+  else out.push({id:"ac", title:"Backup: Acronis, last three days", info:acInfo, head:heads(x.acUsers), rows:plan ? [] : userRows(x.acUsers, date), empty:acInfo ? "User-wise details have not been received for these days." : "No Acronis report for this day."});
+  if (day.note) out.push({id:"note", title:"Remarks", text:day.note});
+  return out;
+}
+const cellHtml = c => { if (typeof c !== "object") return `<td>${esc(c)}</td>`; const v = c.p !== undefined ? `<span class="pill ${c.p}">${esc(c.v)}</span>` : c.b ? `<b>${esc(c.v)}</b>` : c.m ? `<span class="muted">${esc(c.v)}</span>` : esc(c.v); return `<td class="${c.why ? "why" : c.n ? "nw" : ""}">${v}${c.s ? `<span class="s">${esc(c.s)}</span>` : ""}</td>`; };
+const table = (head, rows) => `<div class="scroll"><table class="t"><thead><tr>${head.map(h => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(cellHtml).join("")}</tr>`).join("")}</tbody></table></div>`;
+const bodyHtml = s => (s.info ? `<p class="small">${esc(s.info)}</p>` : "") + (s.warn ? `<p class="warn">${esc(s.warn)}</p>` : "") + (s.text ? `<p>${esc(s.text)}</p>` : s.rows.length ? table(s.head, s.rows) : `<p class="muted">${esc(s.empty)}</p>`);
+
+/* ---------- Report for a date ---------- */
+const status = d => !d.sub ? pill("warn", "Not submitted") : changed(d) ? pill("warn", "Changed after submission") : pill("ok", "Submitted");
+const stamp = d => d.sub ? d.sub.by + ", " + new Date(d.sub.at).toLocaleString("en-IN", {day:"numeric", month:"short", year:"numeric", hour:"numeric", minute:"2-digit"}) : "";
+const pillHtml = c => `<span class="pill ${c.p}">${esc(c.v)}</span>`;
+const stat = (v, label, small) => `<div class="stat"><b>${esc(v)}</b><span>${esc(label)}</span>${small ? `<small>${esc(small)}</small>` : ""}</div>`;
+function drawView(date) {
+  loadDetail(date);
+  const x = look(date), {sum, day} = x, secs = sections(x), notOk = x.cv.rows.filter(u => u.open).length;
+  const parts = []; secs.forEach(s => s.sub && parts.length ? parts[parts.length - 1].push(s) : parts.push([s]));
+  main.innerHTML = `<div class="ph"><div><h1>Daily IT report</h1><p>${nice(date)}</p></div><div class="acts noprint">
+      <button class="btn ghost small" data-go="${add(date, -1)}">Previous day</button><input type="date" id="vDate" aria-label="Report date" value="${date}" max="${today()}">${date < today() ? `<button class="btn ghost small" data-go="${add(date, 1)}">Next day</button>` : ""}
+      <a class="btn ghost small" href="#/fill/${date}">Edit</a><button class="btn small" id="print">Print or save PDF</button><button class="btn ghost small" id="excel">Excel</button><button class="btn ghost small" id="mail">Email</button></div></div>
+    <p class="meta"><span>${pillHtml(status(day))}</span>${day.sub ? `<span>Submitted by <b>${esc(stamp(day))}</b></span>` : ""}${x.missing.length ? `<span>Not filled: ${esc(x.missing.join(", "))}</span>` : ""}</p>
+    <div class="stats">${stat(sum.ok + sum.bad ? sum.ok + " of " + (sum.total - sum.na) : "-", "Room checks OK", sum.bad ? sum.bad + " with an issue" : "")}${stat(sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", "Internet lines working")}${stat(x.avRead ? x.avRead.metrics.threats_unresolved ?? "-" : x.av.found ?? "-", x.avRead ? "Threats not resolved" : "Threats found")}${stat(x.cvDay ? notOk : "-", "Commvault users needing attention")}</div>
+    ${sum.issues.length ? `<section class="box rep"><div class="box-h"><h2>Issues to act on</h2></div><div class="box-b">${table(["Place", "Issue", "Remarks"], sum.issues.map(i => [{v:i.place, b:1}, i.what, i.note]))}</div></section>` : ""}
+    ${parts.map(p => `<section class="box rep"><div class="box-h"><h2>${esc(p[0].title)}</h2></div><div class="box-b">${bodyHtml(p[0])}${p.slice(1).map(s => `<h3>${esc(s.title)}</h3>${bodyHtml(s)}`).join("")}</div></section>`).join("")}`;
+  $("vDate").onchange = e => { if (DW.isDate(e.target.value) && e.target.value <= today()) location.hash = "#/view/" + e.target.value; };
+  $("print").onclick = () => { const t = document.title; document.title = "Daily IT report " + date; print(); document.title = t; };
+  $("excel").onclick = () => excel(date); $("mail").onclick = () => mail(date);
+}
+const script = (src, has) => has() ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error("The file reader could not load. Check the internet and try again.")); }; document.head.append(s); });
+const loadXlsx = () => script("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js", () => window.XLSX);
+const plain = c => typeof c === "object" ? [c.v, c.s].filter(Boolean).join(". ") : c;
+async function excel(date) {
+  try {
+    await loadXlsx();
+    const x = look(date), X = window.XLSX, wb = X.utils.book_new(), put = (name, rows) => { const ws = X.utils.aoa_to_sheet(rows); ws["!cols"] = rows.reduce((w, r) => (r.forEach((v, i) => w[i] = Math.min(60, Math.max(w[i] || 10, String(v ?? "").length + 2))), w), []).map(wch => ({wch})); X.utils.book_append_sheet(wb, ws, name); };
+    put("Summary", [["Daily IT report", nice(date)], ["Status", status(x.day).v], ["Submitted by", stamp(x.day)], ["Room checks OK", x.sum.ok], ["Room checks with an issue", x.sum.bad], ["Room checks not done", x.sum.todo], ["Internet lines working", x.sum.up + " of " + x.sum.lines], [], ["Place", "Issue", "Remarks"], ...x.sum.issues.map(i => [i.place, i.what, i.note])]);
+    const names = {rooms:"Rooms", net:"Internet", av:"Antivirus", avu:"Threats by user", cv:"Commvault", ac:"Acronis"};
+    sections(x).filter(s => names[s.id]).forEach(s => put(names[s.id], [...[s.info, s.warn].filter(Boolean).map(t => [t]), s.head, ...s.rows.map(r => r.map(plain))]));
+    X.writeFile(wb, "Daily IT report " + date + ".xlsx");
+  } catch (e) { toast(e.message); }
+}
+function mail(date) {
+  const x = look(date), {sum} = x, to = list(get("daftarbox-dailywork").receivers).map(r => r.email).join(","), lim = (a, f) => [...a.slice(0, 25).map(f), ...(a.length > 25 ? ["- and " + (a.length - 25) + " more"] : [])];
+  const open = x.cv.rows.filter(u => u.open), av = sections(x).find(s => s.id === "av").rows, ac = sections(x).find(s => s.id === "ac");
+  const body = ["Hello,", "", "Daily IT report, " + nice(date), "Status: " + status(x.day).v + (x.day.sub ? ", " + stamp(x.day) : ""), "",
+    `Room checks: ${sum.ok} OK, ${sum.bad} with an issue, ${sum.todo} not checked`, `Internet lines: ${sum.up} of ${sum.lines} working`, "", "Issues:", ...(sum.issues.length ? lim(sum.issues, i => `- ${i.place}: ${i.what}${i.note ? " (" + i.note + ")" : ""}`) : ["- None"]),
+    "", "Antivirus, Trend Micro:", ...(av.length ? av.map(r => "- " + r[0] + ": " + plain(r[1])) : ["- No figures"]), "", "Backup, Commvault:", ...(x.cvDay ? [`- ${x.cv.rows.length} users and computers, ${open.length} need attention`, ...lim(open, u => `- ${u.u}: last completed ${u.lastOk ? nice(u.lastOk) : "not in these reports"}`)] : ["- No report"]),
+    "", "Backup, Acronis:", "- " + (ac.info || (ac.rows.length ? ac.rows.length + " listed" : "No report")), "", "Regards,", "IT Department"].join("\n");
+  open_("https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to) + "&su=" + encodeURIComponent("Daily IT report, " + nice(date)) + "&body=" + encodeURIComponent(body.slice(0, 5000)));
+}
+const open_ = u => window.open(u, "_blank", "noopener");
+
+/* ---------- Daily report form ---------- */
+let room = "", said = [];
+const seg = (attr, value, opts) => `<span class="seg" role="group" ${attr}>${opts.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${value === v}">${t}</button>`).join("")}</span>`;
+function drawFill(date) {
+  loadDetail(date);
+  const x = look(date), {cfg, day} = x, rooms = DR.used(cfg.rooms, day.rooms), lines = DR.used(cfg.lines, day.net), av = day.av || {}, t = av.t || {}, lic = av.lic || {}, secs = sections(x), m = x.avRead ? x.avRead.metrics : {};
+  if (!rooms.some(r => r.id === room)) room = rooms.length ? rooms[0].id : "";
+  const r = (day.rooms || {})[room] || {}, c = r.c || {}, users = [...list(av.users), {}];
+  const f = (k, label, v, ph, type = "number") => `<label class="fld">${label}<input type="${type}" ${type === "number" ? 'min="0" inputmode="numeric"' : ""} data-av="${k}" value="${esc(v ?? "")}" placeholder="${esc(ph ?? "")}"></label>`;
+  main.innerHTML = `<div class="ph"><div><h1>Daily report</h1><p>${nice(date)}. Entries save as you make them.</p></div><div class="acts"><button class="btn ghost small" data-go="${add(date, -1)}">Previous day</button><input type="date" id="fDate" aria-label="Report date" value="${date}" max="${today()}">${date < today() ? `<button class="btn ghost small" data-go="${add(date, 1)}">Next day</button>` : ""}<a class="btn ghost small" href="#/view/${date}">View report</a></div></div>
+  <div id="fStatus">${fillStatus(x)}</div>
+  <section class="box"><div class="box-h"><h2>1. Daily checking by location</h2><button type="button" class="btn ghost small" id="restOk">Mark the rest of this room OK</button></div><div class="box-b">
+    <div class="rooms" role="group" aria-label="Location">${rooms.map(q => { const n = DR.roomState((day.rooms || {})[q.id]); return `<button type="button" data-room="${esc(q.id)}" aria-pressed="${q.id === room}">${esc(q.name)}<small>${n.bad ? n.bad + (n.bad === 1 ? " issue" : " issues") + (n.todo ? ", " + n.todo + " left" : "") : n.todo ? n.todo + " left" : "Done"}</small></button>`; }).join("")}</div>
+    ${ITEMS.map(i => `<div class="item"><b>${i.name}</b><div class="cks">${i.checks.map(([k, label]) => `<div class="ck"><span id="l-${i.id}-${k}">${label}</span>${seg(`data-ck="${i.id}.${k}" aria-labelledby="l-${i.id}-${k}"`, c[i.id + "." + k], [["ok", "OK"], ["bad", "Issue"], ["na", "NA"]])}</div>`).join("")}</div><input type="text" data-rk="${i.id}" aria-label="${i.name} remarks" placeholder="Remarks" maxlength="300" value="${esc((r.r || {})[i.id])}"></div>`).join("")}</div></section>
+  <section class="box"><div class="box-h"><h2>2. Office internet lines</h2><a class="btn ghost small" href="https://www.speedtest.net/" target="_blank" rel="noopener">Open speed test</a></div><div class="box-b">
+    ${lines.map(l => { const n = (day.net || {})[l.id] || {}, q = (k, label, ty = "number") => `<label>${label}<input type="${ty}" ${ty === "number" ? 'min="0" step="any" inputmode="decimal"' : 'maxlength="300"'} data-net="${esc(l.id)}|${k}" value="${esc(n[k])}"></label>`; return `<div class="line"><div><b>${esc(l.name)}</b><div class="muted small">${esc([num(l.mbps) === null ? "" : l.mbps + " Mbps plan", l.no].filter(Boolean).join(", "))}</div></div>${seg(`data-nets="${esc(l.id)}" aria-label="${esc(l.name)} status"`, n.s, [["ok", "Working"], ["bad", "Not working"]])}${q("down", "Download Mbps")}${q("up", "Upload Mbps")}${q("ping", "Ping ms")}${q("r", "Remarks", "text")}</div>`; }).join("")}</div></section>
+  <h2>3. Antivirus and backup</h2>
+  <label class="drop" id="drop"><input type="file" id="files" accept=".pdf,.xlsx,.xls,.csv" multiple><span class="btn small">Upload reports</span><span class="muted small">Trend Micro, Commvault and Acronis reports in PDF, Excel or CSV. Several files can be added together, or dropped here.</span><ul role="status">${said.map(s => `<li>${esc(s)}</li>`).join("")}</ul></label>
+  <section class="box"><div class="box-h"><h2>Antivirus: Trend Micro</h2>${x.avRead ? `<span class="sub">IT portal data at ${esc(x.avRead.time.slice(0, 5))}</span>` : ""}</div><div class="box-b">${bodyHtml(secs.find(s => s.id === "av"))}
+    <h3>Enter or correct figures</h3><div class="flds">${f("t.found", "Threats found", t.found)}${f("t.handled", "Threats handled", t.handled)}${f("lic.total", "Licences purchased", lic.total, m.seats_purchased)}${f("lic.used", "Licences used", lic.used, m.seats_in_use)}${f("lic.expiry", "Licence valid until", lic.expiry, "", "date")}</div>
+    <h3>Threats by user</h3><div id="avUsers">${users.map(userRow).join("")}</div><button type="button" class="btn ghost small" id="addUser">Add a row</button>
+    <label class="fld" style="margin-top:14px">Antivirus remarks<input type="text" data-av="note" maxlength="500" value="${esc(av.note)}"></label></div></section>
+  ${["cv", "ac"].map(id => { const s = secs.find(q => q.id === id); return `<section class="box"><div class="box-h"><h2>${esc(s.title)}</h2></div><div class="box-b">${bodyHtml(s)}</div></section>`; }).join("")}
+  <section class="box"><div class="box-h"><h2>Remarks and submission</h2></div><div class="box-b"><label class="fld">Remarks for the day<textarea id="note" rows="3" maxlength="2000">${esc(day.note)}</textarea></label>
+    <div class="acts" style="margin-top:14px;align-items:flex-end"><label class="fld">Submitted by<input type="text" id="by" maxlength="80" autocomplete="name" value="${esc(DWSync.user() || localStorage.getItem("dailyItBy") || "")}" ${DWSync.user() ? "readonly" : ""}></label><button type="button" class="btn" id="submit">${day.sub ? "Submit again" : "Submit report"}</button></div></div></section>`;
+}
+const fillStatus = x => `<p class="meta"><span>${pillHtml(status(x.day))}</span>${x.day.sub ? `<span>Submitted by <b>${esc(stamp(x.day))}</b></span>` : ""}${x.missing.length ? `<span>Still to fill: ${esc(x.missing.join(", "))}</span>` : "<span>Everything is filled.</span>"}</p>`;
+const userRow = u => `<div class="urow"><input type="text" data-u="u" aria-label="User or computer" placeholder="User or computer" value="${esc(u.u)}"><input type="text" data-u="threat" aria-label="Threat" placeholder="Threat" value="${esc(u.threat)}"><input type="number" min="0" data-u="n" aria-label="Count" placeholder="Count" value="${esc(u.n)}"><input type="text" data-u="action" aria-label="Action taken" placeholder="Action taken" value="${esc(u.action)}"><button type="button" class="btn ghost small" data-del>Remove</button></div>`;
+const setIn = (o, path, v) => { const p = path.split("."), k = p.pop(); p.forEach(n => o = o[n] = o[n] || {}); if (v === "" || v === undefined) delete o[k]; else o[k] = v; };
+function saveUsers(date) {
+  const rows = [...document.querySelectorAll("#avUsers .urow")].map(r => Object.fromEntries([...r.querySelectorAll("[data-u]")].map(i => [i.dataset.u, i.dataset.u === "n" ? (i.value === "" ? null : +i.value) : i.value.trim()]))).filter(u => u.u || u.threat);
+  edit(date, d => { d.av = d.av || {}; d.av.users = rows; });
+}
+const roomRec = d => { d.rooms = d.rooms || {}; const r = d.rooms[room] = d.rooms[room] || {}; r.c = r.c || {}; r.r = r.r || {}; return r; };
+main.addEventListener("input", e => {
+  const [view, date] = where(), el = e.target; if (view !== "fill") return;
+  const v = el.type === "number" ? (el.value === "" ? "" : +el.value) : el.value, D = el.dataset;
+  if (D.rk) edit(date, d => { const r = roomRec(d); if (v) r.r[D.rk] = v; else delete r.r[D.rk]; });
+  else if (D.net) { const [id, k] = D.net.split("|"); edit(date, d => { d.net = d.net || {}; setIn(d.net, id + "." + k, v); }); }
+  else if (D.av) edit(date, d => { d.av = d.av || {}; setIn(d.av, D.av, v); });
+  else if (D.u) saveUsers(date);
+  else if (el.id === "note") edit(date, d => { d.note = v; });
+  else return;
+  $("fStatus").innerHTML = fillStatus(look(date));
+});
+main.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const [view, date] = where();
+  if (b.dataset.go) { location.hash = "#/" + view + "/" + b.dataset.go; return; }
+  if (view === "dash" && b.dataset.r) { range = +b.dataset.r; draw(); return; }
+  if (view !== "fill") return;
+  const s = b.closest(".seg");
+  if (s) {
+    const v = b.getAttribute("aria-pressed") === "true" ? "" : b.dataset.v, D = s.dataset; // a second click clears the choice
+    if (D.ck) edit(date, d => { const r = roomRec(d); if (v) r.c[D.ck] = v; else delete r.c[D.ck]; });
+    else edit(date, d => { d.net = d.net || {}; setIn(d.net, D.nets + ".s", v); });
+    redraw(D.ck ? `[data-ck="${D.ck}"] [data-v="${b.dataset.v}"]` : `[data-nets="${CSS.escape(D.nets)}"] [data-v="${b.dataset.v}"]`);
+  } else if (b.dataset.room) { room = b.dataset.room; redraw(`[data-room="${CSS.escape(room)}"]`); }
+  else if (b.id === "restOk") { edit(date, d => { const r = roomRec(d); DR.CHECKS.forEach(k => r.c[k] = r.c[k] || "ok"); }); redraw("#restOk"); }
+  else if (b.id === "addUser") { $("avUsers").insertAdjacentHTML("beforeend", userRow({})); $("avUsers").lastElementChild.querySelector("input").focus(); }
+  else if ("del" in b.dataset) { b.closest(".urow").remove(); saveUsers(date); redraw("#addUser"); }
+  else if (b.id === "submit") submit(date);
+});
+function redraw(focus) { const y = scrollY; draw(); scrollTo(0, y); const f = focus && document.querySelector(focus); if (f) f.focus({preventScroll:true}); }
+function submit(date) {
+  const by = $("by").value.trim(); if (!by) { toast("Enter the name of the person submitting."); $("by").focus(); return; }
+  const x = look(date); if (x.missing.length && !confirm("Still to fill: " + x.missing.join(", ") + ".\n\nSubmit the report anyway?")) return;
+  if (!DWSync.user()) localStorage.setItem("dailyItBy", by);
+  if (edit(date, d => { d.sub = {by, at:new Date().toISOString(), sig:sigOf(d)}; })) { location.hash = "#/view/" + date; toast("Report for " + nice(date) + " submitted."); }
+}
+
+/* ---------- Files ---------- */
+const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+async function pdfPages(file) {
+  await script(PDFJS + "pdf.min.js", () => window.pdfjsLib);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
+  const doc = await pdfjsLib.getDocument({data:await file.arrayBuffer(), isEvalSupported:false}).promise, pages = [];
+  for (let n = 1; n <= doc.numPages; n++) pages.push((await (await doc.getPage(n)).getTextContent()).items.filter(i => i.str.trim()).map(i => ({x:i.transform[4], y:i.transform[5], s:i.str.trim()})));
+  return pages;
+}
+async function readFile(file) {
+  if (/\.pdf$/i.test(file.name)) return DR.readPdf(await pdfPages(file), add, today());
+  if (!/\.(xlsx|xls|csv)$/i.test(file.name)) throw new Error("Only PDF, Excel and CSV files can be read.");
+  await loadXlsx();
+  const wb = window.XLSX.read(await file.arrayBuffer(), {cellDates:true}), tables = wb.SheetNames.map(n => window.XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, defval:""}));
+  const got = tables.map(t => DR.readList(t, today())).find(l => l && l.users.length), lic = DR.readLicence(tables.flat().map(r => r.join(" ")).join(" "), today());
+  if (!got && !lic) throw new Error("No user list or licence figures were found in this file.");
+  return {kind:got ? got.kind : "lic", date:"", users:got ? got.users : [], lic};
+}
+function keep(date, got) {
+  const on = got.date || date, late = on !== date ? " Saved under " + nice(on) + ", the date printed in it." : "";
+  if (on > today()) throw new Error("This report is dated " + nice(on) + ", which is in the future.");
+  if (got.kind === "cv") {
+    const all = get(DR.JOBS), old = all[on], at = t => String(t || "").padStart(8, "0");
+    if (old && at(old.time) > at(got.time)) return "A later Commvault report for " + nice(on) + " is already saved, so this one was not used.";
+    all[on] = {...old, date:on, time:got.time, jobs:got.jobs, uploaded:new Date().toISOString(), by:DWSync.user()};
+    if (!store(DR.JOBS, all)) throw new Error("Not saved."); return "Commvault report read: " + got.jobs.length + " jobs." + late;
+  }
+  if (got.kind === "act" || got.kind === "store") { if (!edit(on, d => { d.ac = d.ac || {}; d.ac[got.kind] = got[got.kind]; })) throw new Error("Not saved."); return (got.kind === "act" ? "Acronis activities read: " + got.act.runs.length + " backup runs." : "Acronis dashboard read: " + got.store.size + " stored.") + late; }
+  const have = all().days[date] || {}, part = got.kind === "ac" ? "ac" : "av";
+  if (got.users.length && list((have[part] || {}).users).length && !confirm("Replace the user list already saved for " + nice(date) + "?")) return "Kept the user list that was already saved.";
+  edit(date, d => { const p = d[part] = d[part] || {}; if (got.users.length) p.users = got.users; if (got.lic) { d.av = d.av || {}; const l = d.av.lic = d.av.lic || {}; Object.entries(got.lic).forEach(([k, v]) => { if (v !== null && v !== "") l[k] = v; }); } });
+  return [got.users.length ? (part === "ac" ? "Acronis" : "Threat") + " list read: " + got.users.length + " rows." : "", got.lic ? "Licence figures read." : ""].filter(Boolean).join(" ") + " Please check the figures.";
+}
+async function files(fs) {
+  const date = where()[1]; said = [];
+  for (const f of fs) { try { said.push(f.name + ": reading…"); redraw(); const got = await readFile(f); said[said.length - 1] = f.name + ": " + keep(date, got); } catch (e) { console.error(e); said[said.length - 1] = f.name + ": " + e.message; } redraw(); }
+}
+main.addEventListener("change", e => { if (e.target.id === "files" && e.target.files.length) files([...e.target.files]); else if (e.target.id === "fDate" && DW.isDate(e.target.value) && e.target.value <= today()) location.hash = "#/fill/" + e.target.value; });
+["dragover", "dragleave", "drop"].forEach(n => addEventListener(n, e => { if (where()[0] !== "fill" || !e.dataTransfer) return; e.preventDefault(); const d = $("drop"); if (d) d.classList.toggle("over", n === "dragover"); if (n === "drop" && e.dataTransfer.files.length) files([...e.dataTransfer.files]); }));
+
+/* ---------- Dashboard ---------- */
+let range = 30;
+const nf = n => (+n).toLocaleString("en-IN", {maximumFractionDigits:2});
+function scale(max, whole) { if (!max) return [0, 1]; let step = 10 ** Math.floor(Math.log10(max)); const r = max / step; step *= r <= 1 ? .25 : r <= 2 ? .5 : r <= 5 ? 1 : 2; if (whole) step = Math.max(1, Math.round(step)); const out = []; for (let v = 0; v < max + step * .999; v += step) out.push(+v.toFixed(6)); return out; }
+/* o: {title, sub, days, series:[{name, color, vals}], line, unit, ref, wide, whole} */
+function chart(o) {
+  const vals = o.days.map((d, i) => o.series.map(s => s.vals[i])), some = vals.some(v => v.some(x => x !== null));
+  const head = `<h3>${esc(o.title)}</h3><p>${esc(o.sub)}</p>`, box = b => `<section class="box chart ${o.wide ? "wide" : ""}"><div class="box-b">${head}${b}</div></section>`;
+  if (!some) return box(`<div class="nodata">${esc(o.none || "No figures in this period yet.")}</div>`);
+  const W = innerWidth < 600 ? 360 : o.wide && innerWidth > 860 ? 1120 : 540, H = 190, L = 44, R = 10, T = 12, B = 24, n = o.days.length, top = Math.max(o.ref || 0, ...vals.map(v => o.line ? Math.max(0, ...v.filter(x => x !== null)) : v.reduce((a, x) => a + (x || 0), 0))), ticks = scale(top, o.whole), max = ticks[ticks.length - 1];
+  const step = (W - L - R) / n, x = i => L + step * (i + .5), y = v => T + (H - T - B) * (1 - v / max), bw = Math.max(2, Math.min(24, step * .62)), unit = o.unit ? " " + o.unit : "";
+  let g = ticks.map(t => `<line class="g" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 7}" y="${y(t) + 4}" text-anchor="end">${nf(t)}</text>`).join("");
+  const every = Math.ceil(n / Math.round(W / 78)); g += o.days.map((d, i) => (n - 1 - i) % every ? "" : `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === n - 1 && n > 8 ? "end" : "middle"}">${short(d)}</text>`).join("");
+  if (o.ref) g += `<line class="ref" x1="${L}" x2="${W - R}" y1="${y(o.ref)}" y2="${y(o.ref)}"/>`;
+  if (o.line) o.series.forEach(s => { let p = "", up = false; s.vals.forEach((v, i) => { if (v === null) return; p += (up ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); up = true; }); g += `<path d="${p}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>` + (s.vals.filter(v => v !== null).length <= 31 ? s.vals.map((v, i) => v === null ? "" : `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${s.color}" stroke="var(--surface)" stroke-width="2"/>`).join("") : ""); });
+  else o.days.forEach((d, i) => { let at = 0; const parts = o.series.map(s => ({v:s.vals[i] || 0, c:s.color})).filter(q => q.v > 0); parts.forEach((q, k) => { const y1 = y(at) - (k ? 2 : 0), y0 = Math.min(y(at + q.v), y1 - 1), r = k === parts.length - 1 ? Math.min(4, bw / 2, y1 - y0) : 0, a = x(i) - bw / 2, b = a + bw; at += q.v; g += `<path fill="${q.c}" d="M${a} ${y1}V${y0 + r}Q${a} ${y0} ${a + r} ${y0}H${b - r}Q${b} ${y0} ${b} ${y0 + r}V${y1}Z"/>`; }); });
+  g += o.days.map((d, i) => vals[i].every(v => v === null) ? "" : `<rect class="hit" x="${L + step * i}" y="${T}" width="${step}" height="${H - T - B}" data-tip="${esc(nice(d) + "\n" + o.series.map(s => s.name + ": " + (s.vals[i] === null ? "-" : nf(s.vals[i]) + unit)).join("\n"))}"/>`).join("");
+  const key = o.series.length > 1 || o.ref ? `<div class="key">${o.series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}${o.ref ? `<span class="muted">Dashed line: plan speed ${nf(o.ref)} Mbps</span>` : ""}</div>` : "";
+  const rows = o.days.map((d, i) => [nice(d), ...vals[i].map(v => v === null ? "-" : nf(v) + unit)]).filter((r, i) => vals[i].some(v => v !== null)).reverse();
+  return box(key + `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.title)}">${g}</svg><details><summary>Show numbers</summary>${table(["Date", ...o.series.map(s => s.name)], rows)}</details>`);
+}
+function drawDash() {
+  const s = all(), cfg = DR.cfgOf(s), now = today(), days = Array.from({length:range}, (_, i) => add(now, i - range + 1)), jobs = get(DR.JOBS), D = d => s.days[d] || {};
+  const filled = Object.keys(s.days).filter(d => d <= now && DR.hasData(s.days[d])).sort(), last = filled.filter(d => Object.keys(D(d).rooms || {}).length || Object.keys(D(d).net || {}).length).pop();
+  const sum = last ? DR.summary(DR.cfgAt(cfg, last), D(last)) : null, lastOf = src => lastReading(src, now), cv = lastOf("commvault"), ac = lastOf("acronis"), tm = lastOf("trendmicro");
+  const c1 = "var(--c1)", c2 = "var(--c2)", on = src => new Map(feed.filter(r => r.source === src).map(r => [r.date, r.metrics])), cvM = on("commvault"), acM = on("acronis"), tmM = on("trendmicro");
+  const checked = d => { const n = DR.summary(DR.cfgAt(cfg, d), D(d)); return n.ok + n.bad + n.up + n.down ? n : null; }, sums = days.map(checked);
+  const cvDay = d => { const m = cvM.get(d); if (m && num(m.jobs_24h) !== null) return [m.succeeded || 0, Math.max(0, m.jobs_24h - (m.succeeded || 0))]; const r = jobs[d]; if (!r) return [null, null]; const l = list(r.jobs).filter(j => !j.admin && j.date === d), ok = l.filter(j => /^Comp/.test(j.status)).length; return [ok, l.length - ok]; };
+  const gbs = new Map(); Object.keys(jobs).sort().forEach(d => { const t = new Map(); list(jobs[d].jobs).forEach(j => { if (!j.admin && /^Comp/.test(j.status)) t.set(j.date, (t.get(j.date) || 0) + DR.gb(j.app)); }); t.forEach((v, k) => gbs.set(k, Math.max(gbs.get(k) || 0, v))); });
+  feed.filter(r => r.source === "commvault_detail").forEach(r => Object.entries(r.metrics.gb_by_date || {}).forEach(([k, v]) => gbs.set(k, Math.max(gbs.get(k) || 0, v))));
+  const found = d => { const t = DR.threats(D(d)).found; return t !== null ? t : tmM.has(d) ? num(tmM.get(d).threats_unresolved) : null; };
+  const byRoom = cfg.rooms.map(r => ({name:r.name, n:days.reduce((n, d) => n + DR.roomState((D(d).rooms || {})[r.id]).bad, 0)})).filter(r => r.n).sort((a, b) => b.n - a.n), most = Math.max(1, ...byRoom.map(r => r.n));
+  const stale = Object.keys(SRC).map(k => [SRC[k], lastOf(k)]).filter(([, r]) => r && r.date < add(now, -2)), subs = days.filter(d => D(d).sub).length, t = D(now), ago = d => d === now ? "Today" : nice(d);
+  main.innerHTML = `<div class="ph"><div><h1>Daily IT report</h1><p>${nice(now)}</p></div><div class="acts"><span class="seg" role="group" aria-label="Period">${[7, 30, 90].map(n => `<button type="button" data-r="${n}" aria-pressed="${range === n}">${n} days</button>`).join("")}</span><a class="btn small" href="#/fill">${t.sub ? "Edit today's report" : "Fill today's report"}</a></div></div>
+  ${stale.map(([n, r]) => `<p class="warn">The IT portal has not received ${esc(n)} data since ${nice(r.date)}. Later days need an uploaded report.</p>`).join("")}${feedState === "bad" ? `<p class="warn">The IT portal's backup and antivirus data could not be read. Entries and uploaded reports are still shown.</p>` : ""}
+  <div class="stats">${stat(t.sub ? "Submitted" : "Pending", "Today's report", t.sub ? stamp(t) : "")}${stat(sum ? sum.bad : "-", "Room checks with an issue", last ? ago(last) : "No report yet")}${stat(sum && sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", "Internet lines working", last ? ago(last) : "")}${stat(cv ? cv.metrics.succeeded + " of " + cv.metrics.jobs_24h : "-", "Commvault jobs completed", cv ? ago(cv.date) : "")}${stat(tm ? tm.metrics.threats_unresolved ?? "-" : "-", "Threats not resolved", tm ? ago(tm.date) : "")}${stat(ac ? ac.metrics.storage_tb + " TB" : "-", "Acronis cloud storage", ac ? ago(ac.date) : "")}</div>
+  ${sum && sum.issues.length ? `<section class="box"><div class="box-h"><h2>Issues in the latest report</h2><span class="sub">${nice(last)}</span></div><div class="box-b">${table(["Place", "Issue", "Remarks"], sum.issues.map(i => [{v:i.place, b:1}, i.what, i.note]))}</div></section>` : ""}
+  <section class="box"><div class="box-h"><h2>Submitted reports</h2><span class="sub">${subs} of ${range} days</span></div><div class="box-b"><div class="key"><span><i style="background:var(--ok)"></i>Submitted</span><span><i style="background:var(--warn)"></i>Started, not submitted</span><span><i style="background:var(--line)"></i>No report</span></div><div class="cal">${days.map(d => { const v = D(d), k = v.sub ? "sub" : DR.hasData(v) ? "part" : ""; return `<a class="${k}" href="#/view/${d}" aria-label="${nice(d)}, ${k === "sub" ? "submitted" : k ? "started, not submitted" : "no report"}"><b>${+d.slice(8)}</b>${short(d).split(" ")[1]}</a>`; }).join("")}</div></div></section>
+  <div class="charts">
+  ${chart({title:"Issues found", sub:"Room checks and internet lines with an issue, each day", days, whole:1, series:[{name:"Issues", color:c1, vals:sums.map(n => n ? n.issues.length : null)}], none:"No daily reports in this period yet."})}
+  <section class="box chart"><div class="box-b"><h3>Issues by location</h3><p>Room checks with an issue in this period</p>${byRoom.length ? byRoom.map(r => `<div class="hb" data-tip="${esc(r.name + "\n" + r.n + " checks with an issue")}">${esc(r.name)}<span><i style="width:${r.n / most * 100}%"></i></span><b>${r.n}</b></div>`).join("") : `<div class="nodata">No room issues in this period.</div>`}</div></section>
+  ${chart({title:"Commvault backup jobs", sub:"Jobs in the 24 hours before each day's last reading", days, whole:1, wide:1, series:[{name:"Completed", color:c1, vals:days.map(d => cvDay(d)[0])}, {name:"Not completed", color:c2, vals:days.map(d => cvDay(d)[1])}]})}
+  ${chart({title:"Commvault backup size", sub:"GB in completed backups, by start date", days, unit:"GB", series:[{name:"Size", color:c1, vals:days.map(d => gbs.has(d) ? gbs.get(d) : null)}]})}
+  ${chart({title:"Acronis cloud storage", sub:"TB stored at the last reading of each day", days, unit:"TB", line:1, series:[{name:"Stored", color:c1, vals:days.map(d => acM.has(d) ? num(acM.get(d).storage_tb) : null)}]})}
+  ${chart({title:"Trend Micro threats", sub:"Found in the daily report, or not resolved in the IT portal's reading", days, whole:1, series:[{name:"Threats", color:c1, vals:days.map(found)}], none:"No Trend Micro data in this period."})}
+  ${cfg.lines.filter(l => !l.off).map(l => chart({title:l.name + " speed", sub:"Mbps, from the speed test in the daily report", days, unit:"Mbps", line:1, ref:num(l.mbps), series:[{name:"Download", color:c1, vals:days.map(d => num(((D(d).net || {})[l.id] || {}).down))}, {name:"Upload", color:c2, vals:days.map(d => num(((D(d).net || {})[l.id] || {}).up))}], none:"No speed tests in this period yet."})).join("")}
+  </div>`;
+}
+document.addEventListener("pointermove", e => { const h = e.target.closest && e.target.closest("[data-tip]"); tip.hidden = !h; if (!h) return; tip.textContent = h.dataset.tip; const w = tip.offsetWidth; tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, e.clientX + 14)) + "px"; tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 12) + "px"; });
+
+/* ---------- Past reports ---------- */
+let past = {from:add(today(), -30), to:today()};
+function drawPast() {
+  const s = all(), cfg = DR.cfgOf(s), jobs = get(DR.JOBS), days = [...new Set([...Object.keys(s.days).filter(d => DR.hasData(s.days[d])), ...Object.keys(jobs), ...feed.map(r => r.date)])].filter(d => d >= past.from && d <= past.to).sort().reverse();
+  main.innerHTML = `<div class="ph"><div><h1>Past reports</h1><p>${days.length} days with a report or backup data</p></div><div class="acts"><label>From <input type="date" id="pFrom" value="${past.from}" max="${today()}"></label><label>To <input type="date" id="pTo" value="${past.to}" max="${today()}"></label></div></div>
+  <section class="box"><div class="box-b">${days.length ? `<div class="scroll"><table class="t"><thead><tr>${["Date", "Status", "Submitted by", "Room checks", "Internet lines", "Threats", "Commvault jobs", "Report"].map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${days.map(d => {
+    const day = s.days[d] || {}, n = DR.summary(DR.cfgAt(cfg, d), day), any = DR.hasData(day), m = reading("commvault", d), t = reading("trendmicro", d), r = jobs[d];
+    return `<tr>${[{v:nice(d), n:1, b:1}, any ? status(day) : {v:"Portal data only", m:1}, stamp(day) || "-", n.ok + n.bad ? (n.bad ? pill("bad", n.bad + " with an issue", n.ok + " OK") : pill("ok", n.ok + " OK")) : "-", n.lines - n.linesTodo ? pill(n.down ? "bad" : "ok", n.up + " of " + n.lines) : "-", String(n.threats ?? (t ? t.metrics.threats_unresolved : "-")), m ? m.metrics.succeeded + " of " + m.metrics.jobs_24h : r ? "PDF, " + list(r.jobs).length + " jobs" : "-"].map(cellHtml).join("")}<td><a href="#/view/${d}">Open</a></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="nodata">No reports between these dates.</div>`}</div></section>`;
+  ["pFrom", "pTo"].forEach((id, i) => $(id).onchange = e => { if (DW.isDate(e.target.value)) { past[i ? "to" : "from"] = e.target.value; draw(); } });
+}
+
+/* ---------- Setup ---------- */
+function drawSetup() {
+  const cfg = DR.cfgOf(all()), rowOf = (k, x) => `<div class="setrow" data-id="${esc(x.id)}" data-since="${esc(x.since)}" ${x.off ? 'data-off="1"' : ""}><input type="text" data-k="name" aria-label="Name" maxlength="60" value="${esc(x.name)}">${k === "lines" ? `<input type="number" min="1" data-k="mbps" aria-label="Plan speed in Mbps" placeholder="Plan speed, Mbps" value="${esc(x.mbps)}"><input type="text" data-k="no" aria-label="Line number" placeholder="Line number" maxlength="40" value="${esc(x.no)}">` : ""}<button type="button" class="btn ghost small" data-off>${x.off ? "Use again" : "Stop using"}</button></div>`;
+  main.innerHTML = `<div class="ph"><div><h1>Setup</h1><p>Locations and internet lines in the daily report. Past reports keep the ones you stop using.</p></div></div>
+  ${[["rooms", "Locations", "Add a location"], ["lines", "Internet lines", "Add a line"]].map(([k, h, a]) => `<section class="box"><div class="box-h"><h2>${h}</h2></div><div class="box-b"><div id="set-${k}">${cfg[k].map(x => rowOf(k, x)).join("")}</div><button type="button" class="btn ghost small" data-add="${k}">${a}</button></div></section>`).join("")}<button type="button" class="btn" id="saveSet">Save setup</button>`;
+  main.querySelectorAll("[data-add]").forEach(b => b.onclick = () => { const k = b.dataset.add, box = $("set-" + k), ids = [...box.children].map(r => +r.dataset.id.slice(1) || 0); box.insertAdjacentHTML("beforeend", rowOf(k, {id:(k === "rooms" ? "r" : "w") + (Math.max(0, ...ids) + 1), name:"", mbps:"", no:"", since:today()})); box.lastElementChild.querySelector("input").focus(); });
+  main.onclick = e => { const b = e.target.closest("button[data-off]"); if (!b || where()[0] !== "setup") return; const r = b.closest(".setrow"); if (r.dataset.off) { delete r.dataset.off; b.textContent = "Stop using"; } else { r.dataset.off = "1"; b.textContent = "Use again"; } };
+  $("saveSet").onclick = () => {
+    const read = k => [...$("set-" + k).children].map(r => { const o = {id:r.dataset.id}; if (r.dataset.since) o.since = r.dataset.since; r.querySelectorAll("[data-k]").forEach(i => o[i.dataset.k] = i.type === "number" ? (i.value ? +i.value : "") : i.value.trim()); if (r.dataset.off) o.off = true; return o; }).filter(o => o.name);
+    const next = {rooms:read("rooms"), lines:read("lines")}; if (!next.rooms.some(x => !x.off) || !next.lines.some(x => !x.off)) return toast("Keep at least one location and one internet line.");
+    const s = all(); s.cfg = next; if (store(DR.KEY, s)) { toast("Setup saved."); draw(); }
+  };
+}
+
+/* ---------- Pages ---------- */
+function where() { const [v, d] = location.hash.replace(/^#\/?/, "").split("/"); return [["dash", "fill", "past", "view", "setup"].includes(v) ? v : "dash", DW.isDate(d || "") && d <= today() ? d : today()]; }
+let shown = "";
+function draw() {
+  const [v, d] = where(); loadFeed();
+  if (shown !== v + d) { said = []; tip.hidden = true; }
+  shown = v + d;
+  document.querySelectorAll(".nav a").forEach(a => { const on = a.getAttribute("href") === "#/" + (v === "view" ? "past" : v); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  ({dash:drawDash, fill:drawFill, past:drawPast, view:drawView, setup:drawSetup})[v](d);
+}
+// New data must not wipe a field someone is typing in, so wait until they leave it.
+let waiting = false;
+const typing = () => { const a = document.activeElement; return where()[0] === "setup" || (a && main.contains(a) && a.matches("input:not([type=file]),textarea")); };
+const later = () => { if (typing()) waiting = true; else { waiting = false; redraw(); } };
+addEventListener("focusout", () => setTimeout(() => { if (waiting && !typing()) { waiting = false; redraw(); } }, 200));
+addEventListener("storage", e => { if ([DR.KEY, DR.JOBS].includes(e.key) || e.key === null) later(); });
+document.addEventListener("dwsync-ready", () => { feedState = "off"; details.clear(); later(); });
+addEventListener("hashchange", () => { draw(); scrollTo(0, 0); });
+draw();
+})();

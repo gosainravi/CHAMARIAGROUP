@@ -3,10 +3,10 @@
    people working at the same time do not overwrite each other's work. */
 "use strict";
 const SyncCore = (() => {
-  const D = "itCheckDashboard", W = "daftarbox-dailywork";
+  const D = "itCheckDashboard", W = "daftarbox-dailywork", R = "dailyItReport";
   // How many levels each saved key is cut into. The selected user (…Me) stays on each computer.
   const DEPTH = {[D]:3, [D + "Tasks"]:1, [D + "Statuses"]:1, [D + "Fields"]:1, [D + "Lists"]:1, [D + "General"]:1, [D + "Users"]:1, [D + "Weekly"]:1,
-    [D + "Backups"]:1, [D + "BackupCfg"]:2, [D + "Logo"]:0, [D + "Branches"]:1, [D + "JobReports"]:1, [W]:2};
+    [D + "Backups"]:1, [D + "BackupCfg"]:2, [D + "Logo"]:0, [D + "Branches"]:1, [D + "JobReports"]:1, [W]:2, [R]:4};
   const KEYS = Object.keys(DEPTH), SEP = "\u001f";
   const idOf = x => x && typeof x === "object" ? (typeof x.id === "string" && x.id) || (typeof x.email === "string" && x.email) || "" : "";
   const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
@@ -58,6 +58,7 @@ const SyncCore = (() => {
   function complete(key, v) {
     if (key === D && isObj(v)) Object.values(v).forEach(d => { if (isObj(d)) { d.items = d.items || {}; d.by = d.by || ""; } });
     if (key === W && isObj(v)) { v.app = "daily-work"; v.company = v.company || ""; ["staff", "branches", "cats", "receivers", "jobs"].forEach(n => { if (!Array.isArray(v[n])) v[n] = []; }); if (!isObj(v.checks)) v.checks = {}; }
+    if (key === R && isObj(v)) { if (!isObj(v.days)) v.days = {}; if (isObj(v.cfg)) { v.cfg.rooms = v.cfg.rooms || []; v.cfg.lines = v.cfg.lines || []; } }
     if (key === D + "BackupCfg" && isObj(v)) { v.sets = v.sets || []; v.dests = v.dests || []; }
     return v;
   }
@@ -74,7 +75,7 @@ const SyncCore = (() => {
   const mergeWrite = (key, seen, next, now) => canon(seen) === canon(now) ? next : apply(key, now, diff(key, seen, next));
 
   // Real records, not just the settings every new browser starts with.
-  const hasRecords = data => [D, D + "Backups", D + "Weekly", D + "JobReports", W].some(k => flatten(k, data[k]).size > 0);
+  const hasRecords = data => [D, D + "Backups", D + "Weekly", D + "JobReports", W].some(k => flatten(k, data[k]).size > 0) || flatten(R, {days:(data[R] || {}).days}).size > 0;
 
   // Work Entry gives staff, branches and categories random ids, so the same name typed on two
   // computers has two ids. Use the id that is already shared.
