@@ -5,13 +5,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Daily IT Report</title>
 <meta name="description" content="Daily IT report by date: meeting room checks, internet lines, antivirus and backup, with past reports and charts.">
+<link rel="icon" type="image/png" href="cg-mark.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../shared/site.css?v=20261229">
 <style>
 [hidden]{display:none!important}
-body{--c1:#257de0;--c2:#f47230;--grid:#e3e6ec}
+body.p-dailywork{--accent:#1B181D;--accent-soft:#F3F0F1;--red:#C8102E;--c1:#257de0;--c2:#f47230;--grid:#e6e3e5;--bg:#F6F5F5;--sunk:#F0EEEF;--ink:#1B181D;--muted:#5A545C;--line:#E2DDDF}
+.top{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}.top-in{height:68px}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink);white-space:nowrap;font-size:1.06rem;letter-spacing:.02em;font-weight:400}.brand img{height:36px;width:auto;display:block}.brand b{font-weight:800}
+.portal-name{color:var(--ink);font-weight:600}
+.nav{align-self:stretch;gap:4px}.nav a{display:flex;align-items:center;border-radius:0;padding:0 12px;border-bottom:3px solid transparent;border-top:3px solid transparent}.nav a:hover{background:none}.nav a[aria-current=page]{background:none;color:var(--ink);font-weight:700;border-bottom-color:var(--red)}.nav a:focus-visible{outline-offset:-4px}
+@media (max-width:760px){.top-in{height:auto;flex-wrap:wrap;gap:0 14px;padding-top:10px}.nav{flex:1 0 100%;-webkit-mask-image:none;mask-image:none;padding:0;justify-content:space-between}.nav a{padding:10px 4px}}
+body .dsync:not([data-s=off]){background:var(--bg);border-color:var(--line);color:var(--muted)}
+a{text-underline-offset:3px}
+.board{display:grid;grid-template-columns:minmax(230px,1.15fr) 3fr;gap:12px;margin-bottom:16px}
+.today{border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:4px;background:var(--warn-bg);color:var(--ink)}.today.done{background:color-mix(in srgb,var(--ok) 13%,var(--surface))}
+.today b{font-size:1.75rem;font-weight:800;font-stretch:112%;letter-spacing:-.02em;line-height:1.1;color:var(--warn)}.today.done b{color:var(--ok)}.today p{margin:0;font-size:.92rem;overflow-wrap:anywhere}.today .btn{margin-top:auto;align-self:flex-start}.today p+.btn{margin-top:auto}
+.cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.cells button{border:0;background:var(--surface);text-align:left;padding:16px 18px;cursor:pointer;color:var(--ink);display:flex;flex-direction:column;justify-content:flex-start;min-width:0}.cells button:hover{background:var(--accent-soft)}.cells button:focus-visible{outline-offset:-3px}
+.cells span,.cells small{display:block;color:var(--muted);font-size:.88rem;line-height:1.35}.cells span{font-weight:600}.cells b{display:block;font-size:1.75rem;font-weight:800;line-height:1.15;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.cells small::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--line)}.cells .ok small::before{background:var(--ok)}.cells .bad small::before{background:var(--danger)}.cells .bad b{color:var(--danger)}
+@media (max-width:900px){.board{grid-template-columns:minmax(0,1fr)}.today{gap:6px}.today .btn{margin-top:8px!important}}@media (max-width:600px){.cells{grid-template-columns:repeat(2,minmax(0,1fr))}.cells button{padding:13px 14px}}
+.stat{padding:12px 16px}.stat b{font-size:1.45rem}
+table.t th{background:var(--sunk)}
+.printhead{display:none}
 .ph{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:28px 0 18px}
 .ph h1{font-stretch:115%;font-weight:850;font-size:clamp(1.6rem,3.4vw,2.2rem);letter-spacing:-.025em;line-height:1.05;margin:0 0 6px}
 .ph p{margin:0;color:var(--muted)}
@@ -55,7 +74,7 @@ table.t td .s{display:block;color:var(--muted);font-size:.84rem;font-weight:400}
 .rtype{scroll-margin-top:76px;margin-top:34px}.rtype-h{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;margin-bottom:12px}.rtype-h h2{margin:0;font-size:1.3rem;font-weight:800;letter-spacing:-.015em}
 .jump{display:flex;gap:8px;flex-wrap:wrap}.jump button{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:7px 15px;font-weight:650;font-size:.9rem;cursor:pointer;color:var(--ink)}.jump button:hover{border-color:var(--accent);background:var(--accent-soft)}
 .more{margin-top:14px}.more>summary{cursor:pointer;font-weight:700;margin-bottom:12px}
-.cal{display:flex;flex-wrap:wrap;gap:5px}.cal a{width:38px;padding:4px 0;border-radius:7px;text-align:center;text-decoration:none;color:var(--muted);background:var(--sunk);font-size:.8rem;line-height:1.25;border:1px solid transparent}.cal a b{display:block;font-size:.95rem;color:var(--ink)}
+.cal{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:6px}@media (max-width:760px){.cal{grid-template-columns:repeat(7,minmax(0,1fr))}}.cal a:hover{border-color:var(--ink)}.cal a{padding:4px 0;border-radius:7px;text-align:center;text-decoration:none;color:var(--muted);background:var(--sunk);font-size:.8rem;line-height:1.25;border:1px solid transparent}.cal a b{display:block;font-size:.95rem;color:var(--ink)}
 .cal a.sub{background:color-mix(in srgb,var(--ok) 16%,var(--surface));border-color:color-mix(in srgb,var(--ok) 45%,var(--surface))}.cal a.part{background:var(--warn-bg);border-color:var(--warn)}
 .rep h2{font-size:1.15rem;margin:0}.rep h3{font-size:.98rem;margin:16px 0 6px}.meta{display:flex;gap:6px 22px;flex-wrap:wrap;color:var(--muted);margin:0 0 14px}.meta b{color:var(--ink)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-weight:600;z-index:50;max-width:calc(100vw - 32px)}
@@ -63,16 +82,17 @@ table.t td .s{display:block;color:var(--muted);font-size:.84rem;font-weight:400}
 @page{size:A4 landscape;margin:11mm}
 @media print{
   :root,:root:not([data-theme="light"]),:root body,:root:not([data-theme="light"]) body{--bg:#fff;--surface:#fff;--sunk:#f2f2f2;--ink:#000;--muted:#444;--line:#bbb;--danger:#B42318;--ok:#17784A;--warn:#7A4800;--warn-bg:#fff;--shadow:none}
-  .top,.noprint,footer.site,.toast{display:none!important}main{padding:0;max-width:none}.scroll{overflow:visible}table.t{font-size:.74rem}table.t th,table.t td{padding:4px 6px;white-space:normal}tr,.stat{break-inside:avoid}.box-h,h3,thead{break-after:avoid}.ph{padding:0 0 8px}.pill{border:1px solid currentColor}.box{border-color:#bbb}
+  .top,.noprint,footer.site,.toast{display:none!important}.printhead{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #bbb;padding-bottom:3mm;margin-bottom:4mm}.printhead img{height:17mm;width:auto}main{padding:0;max-width:none}.scroll{overflow:visible}table.t{font-size:.74rem}table.t th,table.t td{padding:4px 6px;white-space:normal}tr,.stat{break-inside:avoid}.box-h,h3,thead{break-after:avoid}.ph{padding:0 0 8px}.pill{border:1px solid currentColor}.box{border-color:#bbb}
 }
 </style>
 </head>
 <body class="p-dailywork">
 <header class="top"><div class="top-in">
-  <a class="mark" href="../../index.html"><span aria-hidden="true"></span>Chamaria Group</a>
+  <a class="brand" href="../../index.html" aria-label="Chamaria Group, main page"><img src="cg-mark.png" width="138" height="102" alt=""><span><b>CHAMARIA</b> GROUP</span></a>
   <a class="portal-name" href="#/dash">Daily IT Report</a>
   <nav class="nav" aria-label="Daily IT report sections"><a href="#/dash">Dashboard</a><a href="#/fill">Daily report</a><a href="#/past">Past reports</a><a href="#/setup">Setup</a></nav>
 </div></header>
+<div class="printhead"><img src="cg-logo.png" width="216" height="139" alt="Chamaria Group"><b>IT Department</b></div>
 <main id="main"></main>
 <div class="tip" id="tip" hidden></div>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -80,7 +100,7 @@ table.t td .s{display:block;color:var(--muted);font-size:.84rem;font-weight:400}
 <script src="sync-core.js?v=20261230"></script>
 <script src="sync.js?v=20261230"></script>
 <script src="core.js?v=20261230"></script>
-<script src="report-core.js?v=20261230k"></script>
-<script src="report.js?v=20261230k"></script>
+<script src="report-core.js?v=20261230m"></script>
+<script src="report.js?v=20261230m"></script>
 </body>
 </html>
