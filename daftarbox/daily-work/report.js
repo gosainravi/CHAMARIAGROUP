@@ -67,6 +67,9 @@ function look(date) {
   const cvList = [...Object.keys(reports).map(d => ({d, t:reports[d].time, jobs:reports[d].jobs})), ...detailOf("commvault_detail", date).map(r => ({d:r.date, t:r.time, jobs:r.items}))];
   const cv = DR.commvault(cvList, date), cvTable = DR.byUser(cv.entries, date, add, cv.last, knownUsers("commvault_detail", date)), cvDay = cv.last.slice(0, 10);
   const acDetail = detailOf("acronis_detail", date).pop(), acUsers = DR.byUser(DR.acronisUsers(s.days, date, acDetail && acDetail.items), date, add, "", knownUsers("acronis_detail", date)), acPlans = DR.acronisPlans(s.days, date, add);
+  // The console reading of this day, or of the three days before it.
+  const acFrom = feed.filter(r => r.source === "acronis_detail" && r.metrics.contents && r.date <= date && r.date >= add(date, -3)).pop(), acStored = acFrom ? {...DR.acronisStored(acFrom.metrics.contents, acFrom.date), on:acFrom.date} : null;
+  if (acStored) acUsers.rows = acStored.users;
   const acRead = reading("acronis", date), avAuto = autoAv(date), av = DR.threats(day, avAuto), avRead = reading("trendmicro", date);
   const lic = {...((day.av || {}).lic || {})}, m = avRead ? avRead.metrics : {};
   if (num(lic.total) === null && num(m.seats_purchased) !== null) lic.total = m.seats_purchased;
@@ -75,7 +78,7 @@ function look(date) {
   if (num(lic.total) === null && num(lic.used) === null) { const old = lastLicence(s, date); if (old) { lic.total = old.total; lic.used = old.used; lic.expiry = lic.expiry || old.expiry; lic.from = old.date; } }
   const hasCv = cvDay === date || !!reading("commvault", date), hasAc = !!acRead || !!acDetail && acDetail.date === date;
   const missing = DR.missing(cfg, day, hasCv, hasAc).filter(x => !(x === "antivirus threats" && (avRead || avAuto)));
-  return {s, cfg, day, date, sum:DR.summary(cfg, day), av, avRead, avAuto, lic, cv:cvTable, cvDay, cvRead:reading("commvault", date), acUsers, acPlans, acRead, acStore:(day.ac || {}).store, missing};
+  return {s, cfg, day, date, sum:DR.summary(cfg, day), av, avRead, avAuto, lic, cv:cvTable, cvDay, cvRead:reading("commvault", date), acUsers, acStored, acPlans, acRead, acStore:(day.ac || {}).store, missing};
 }
 
 /* ---------- Sections: used for the screen, print, Excel and email. A cell is text or {v, p: pill, s: small text} ---------- */
@@ -109,6 +112,17 @@ function threatRows(s, date, form) {
   }
   return rows;
 }
+// Acronis by user: last backup date, what was backed up, size of data, and the error if there was one.
+const acHint = r => /malware/i.test(r.error) ? "e.g. Scan OneDrive and delete the infected file" : r.error || r.gap === null || r.gap > DR.LATE ? "e.g. Check the user in Acronis and run the backup again" : "";
+function acronisSection(x, info, form) {
+  const {rows, on} = x.acStored, wrong = rows.filter(r => r.error).length, late = rows.filter(r => r.gap === null || r.gap > DR.LATE).length, date = d => d === x.date ? "" : short(d) + ": ";
+  const said = [plural(rows.length, "backup") + " of " + plural(x.acStored.users.length, "user") + ".", late ? plural(late, "backup") + " not done for 2 days or more." : "All were backed up in the last day.", wrong ? plural(wrong, "backup") + " with an error." : "No errors in the last run."].join(" ");
+  return {id:"ac", title:"Backup: Acronis, by user", info:[info, said].filter(Boolean).join(" "), warn:on !== x.date ? "No Acronis list has arrived for this day. This table uses the one of " + nice(on) + "." : "",
+    head:["User", "Backup of", "Last backup date", "Size of data", "Added in last backup", "Days without backup", "Error", "Action required", "Remarks"],
+    rows:rows.map(r => [{v:r.u, b:1}, r.what, r.lastOk ? {v:day3(r.lastOk) + ", " + r.time, n:1} : "None found", {v:DR.size(r.size), n:1}, r.added ? {v:r.added.split(", ")[0], s:r.added.split(", ")[1] || "", n:1} : "-", gapCell(r),
+      {...(r.error ? pill(r.failed ? "bad" : "warn", r.failed ? "Failed" : "Part backed up", date(r.errorOn) + r.error) : pill("ok", "No error", r.before ? "Earlier, " + short(r.beforeOn) + ": " + r.before : "")), why:1},
+      ...fixCells(x.day, "ac", r.u + "|" + r.what, acHint(r), form)])};
+}
 function sections(x, form) {
   const {cfg, day, date} = x, out = [], rooms = DR.used(cfg.rooms, day.rooms), lines = DR.used(cfg.lines, day.net);
   out.push({id:"rooms", title:"Daily checking by location", head:["Item", ...rooms.map(r => r.name)], rows:ITEMS.map(i => [{v:i.name, b:1}, ...rooms.map(room => {
@@ -135,7 +149,8 @@ function sections(x, form) {
     info:c ? "Last 24 hours: " + c.jobs_24h + " jobs, " + c.succeeded + " completed, " + c.failed + " failed. " + lateText(x.cv) : lateText(x.cv), warn:x.cvDay && x.cvDay !== date ? "No user-wise report has arrived for this day. This table uses the one of " + nice(x.cvDay) + "." : ""});
   const a = x.acRead && x.acRead.metrics, st = x.acStore, acInfo = a ? [num(a.storage_tb) !== null ? a.storage_tb + " TB in cloud storage" : "", num(a.mailbox_gb) !== null ? "mailboxes " + DR.size(a.mailbox_gb) : "", num(a.onedrive_gb) !== null ? "OneDrive " + DR.size(a.onedrive_gb) : "", num(a.m365_seats) !== null ? a.m365_seats + " Microsoft 365 users protected" : "", (a.active_alerts || 0) + " active alerts"].filter(Boolean).join(", ") + "." : st ? st.size + " in cloud storage, " + st.n + " backups." : "";
   const plan = !x.acUsers.rows.length;
-  if (plan && x.acPlans.rows.length) out.push({id:"ac", title:"Backup: Acronis, last three days", info:acInfo, head:["Backup plan", ...x.acPlans.days.map(short), "Last completed"],
+  if (x.acStored) out.push(acronisSection(x, acInfo, form));
+  else if (plan && x.acPlans.rows.length) out.push({id:"ac", title:"Backup: Acronis, last three days", info:acInfo, head:["Backup plan", ...x.acPlans.days.map(short), "Last completed"],
     rows:x.acPlans.rows.map(p => [{v:p.u, b:1}, ...x.acPlans.days.map(d => { const q = p.days[d]; return !q ? "-" : q.bad ? pill(q.ok ? "warn" : "bad", q.ok + " completed", q.bad + " not completed") : pill("ok", q.ok + " completed"); }), p.last ? {v:nice(p.last.slice(0, 10)) + ", " + p.last.slice(11), n:1} : "-"])});
   else out.push({id:"ac", title:"Backup: Acronis, last three days", info:[acInfo, lateText(x.acUsers)].filter(Boolean).join(" "), head:heads(x.acUsers), rows:plan ? [] : userRows(x.acUsers, date, "ac", day, form), empty:acInfo ? "The user-wise list has not arrived for these days. It comes from the collector on the server, or from an Acronis user list uploaded here." : "No Acronis report for this day."});
   if (day.note) out.push({id:"note", title:"Remarks", text:day.note});
@@ -184,7 +199,7 @@ function mail(date) {
   const body = ["Hello,", "", "Daily IT report, " + nice(date), "Status: " + status(x.day).v + (x.day.sub ? ", " + stamp(x.day) : ""), "",
     `Room checks: ${sum.ok} OK, ${sum.bad} with an issue, ${sum.todo} not checked`, `Internet lines: ${sum.up} of ${sum.lines} working`, "", "Issues:", ...(sum.issues.length ? lim(sum.issues, i => `- ${i.place}: ${i.what}${i.note ? " (" + i.note + ")" : ""}`) : ["- None"]),
     "", "Antivirus, Trend Micro:", ...(av.length ? av.map(r => "- " + r[0] + ": " + plain(r[1])) : ["- No figures"]), "", "Backup, Commvault:", ...(x.cvDay ? [`- ${x.cv.rows.length} users and computers, ${open.length} need attention`, ...lim(open, u => `- ${u.u}: last backup ${u.lastOk ? nice(u.lastOk) + ", " + plural(u.gap, "day") + " without backup" : "not found"}${fixOf(x.day, "cv", u.u).a ? ". Action: " + fixOf(x.day, "cv", u.u).a : ""}`)] : ["- No report"]),
-    "", "Backup, Acronis:", "- " + (ac.info || (ac.rows.length ? ac.rows.length + " listed" : "No report")), "", "Regards,", "IT Department"].join("\n");
+    "", "Backup, Acronis:", "- " + (ac.info || (ac.rows.length ? ac.rows.length + " listed" : "No report")), ...lim(x.acStored ? x.acStored.rows.filter(r => r.error || r.gap === null || r.gap > DR.LATE) : [], r => `- ${r.u}, ${r.what}: last backup ${r.lastOk ? nice(r.lastOk) : "not found"}${r.error ? ". Error: " + r.error : ""}${fixOf(x.day, "ac", r.u + "|" + r.what).a ? ". Action: " + fixOf(x.day, "ac", r.u + "|" + r.what).a : ""}`), "", "Regards,", "IT Department"].join("\n");
   open_("https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to) + "&su=" + encodeURIComponent("Daily IT report, " + nice(date)) + "&body=" + encodeURIComponent(body.slice(0, 5000)));
 }
 const open_ = u => window.open(u, "_blank", "noopener");

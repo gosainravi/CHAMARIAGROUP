@@ -78,3 +78,12 @@ test("threats come from Trend Micro unless someone entered figures", () => {
   const auto = {found:3, handled:2, users:[{u:"PC1", n:3}]};
   eq(R.threats({}, auto), {found:3, handled:2, users:[{u:"PC1", n:3}], auto:true}); eq(R.threats({av:{t:{found:1}}}, auto), {found:1, handled:null, users:[]}); eq(R.threats({}).found, null);
 });
+
+test("Acronis list by user and content: date, size, error, longest wait first", () => {
+  const c = (u, what, last, status, error, before) => ({u, what, last, bytes:1073741824, added:"3 files", run:last || "2026-12-30 09:00", status, error, before});
+  const r = R.acronisStored([c("Asha", "Mailbox", "2026-12-30 10:05", "ok", "", ""), c("Asha", "OneDrive", "2026-12-26 10:05", "error", "", ""), c("Ravi", "OneDrive", "2026-12-29 17:43", "warning", "Malware found", "2026-12-17 Old problem"), c("Nina", "Mailbox", "", "error", "No access", "")], "2026-12-30");
+  eq(r.rows.map(x => x.u + " " + x.what + " " + x.gap), ["Nina Mailbox null", "Asha OneDrive 4", "Ravi OneDrive 1", "Asha Mailbox 0"]);
+  eq(r.rows.map(x => [x.failed, x.error]), [[true, "No access"], [true, "The backup failed"], [false, "Malware found"], [false, ""]]);
+  eq([r.rows[2].size, r.rows[2].time, r.rows[2].beforeOn, r.rows[2].before], [1, "17:43", "2026-12-17", "Old problem"]);
+  eq(r.users.map(u => u.u + " " + u.gap), ["Nina null", "Asha 4", "Ravi 1"]);
+});

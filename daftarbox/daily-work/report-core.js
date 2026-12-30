@@ -134,6 +134,18 @@ const DR = (() => {
   }
   const acronisUsers = (days, upTo, runs) => { const m = new Map(list(runs).filter(x => x.date <= upTo).map(x => [[x.u, x.what, x.date, x.time].join("|"), {id:x.u, u:x.u, what:x.what || "", date:x.date, s:x.s, size:gb(x.size), reason:"", seen:""}])); Object.keys(days).filter(d => d <= upTo).sort().forEach(d => list(days[d].ac && days[d].ac.users).forEach(x => { if (x.u) m.set(x.u + "|" + x.what + "|" + (x.date || d), {id:x.u, u:x.u, what:x.what || "", date:x.date || d, s:x.s || "ok", size:gb(x.size), reason:"", seen:d}); })); return [...m.values()]; };
 
+  // Acronis as read from its console: one row for each user and content (mailbox, OneDrive). Days are counted up to the day of the reading.
+  function acronisStored(contents, on) {
+    const DAY = 864e5, gap = d => d ? Math.max(0, Math.round((Date.parse(on) - Date.parse(d)) / DAY)) : null;
+    const rows = list(contents).map(c => { const last = String(c.last || ""), failed = !!c.status && !/^(ok|warning)$/.test(c.status); return {u:c.u, what:c.what, lastOk:last.slice(0, 10), time:last.slice(11), size:(num(c.bytes) || 0) / 1073741824, added:c.added || "", gap:gap(last.slice(0, 10)), known:true, failed, error:c.error || (failed ? "The backup failed" : ""), errorOn:String(c.run || "").slice(0, 10), before:String(c.before || "").slice(11), beforeOn:String(c.before || "").slice(0, 10)}; });
+    const far = r => r.gap === null ? 1e6 : r.gap > LATE ? r.gap : 0;
+    rows.sort((a, b) => far(b) - far(a) || b.failed - a.failed || !!b.error - !!a.error || a.u.localeCompare(b.u) || a.what.localeCompare(b.what));
+    // One line per user for the dashboard: the content that has waited longest counts.
+    const users = new Map();
+    rows.forEach(r => { const u = users.get(r.u); if (!u || (u.gap !== null && (r.gap === null || r.gap > u.gap))) users.set(r.u, {u:r.u, what:r.what, gap:r.gap, lastOk:r.lastOk, known:true, days:{}, open:r.error ? {date:r.errorOn, reason:r.error} : null}); });
+    return {rows, users:[...users.values()]};
+  }
+
   /* ---------- Reading dates in files ---------- */
   const MON = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
   function date(v, today) {
@@ -250,6 +262,6 @@ const DR = (() => {
     if ((l && l.users.length) || lic) return {kind:l && l.users.length ? l.kind : "lic", date:"", users:l ? l.users : [], lic};
     throw new Error("This report's layout is not known yet. Enter its figures by hand below.");
   }
-  return {KEY, JOBS, CFG, ITEMS, CHECKS, LATE, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, complaint, issues, threats, summary, hasData, missing, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, date, readPdf, readList, readLicence};
+  return {KEY, JOBS, CFG, ITEMS, CHECKS, LATE, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, complaint, issues, threats, summary, hasData, missing, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, acronisStored, date, readPdf, readList, readLicence};
 })();
 if (typeof module !== "undefined") module.exports = DR;
