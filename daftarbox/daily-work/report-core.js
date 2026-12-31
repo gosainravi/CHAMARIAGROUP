@@ -131,6 +131,14 @@ const DR = (() => {
     return {rows, subs:n("sub", "done"), missed:n("sub", "miss"), reviewed:n("rev", "seen"), waiting:n("rev", "wait", "again"), wait:waits.length ? waits.reduce((a, b) => a + b, 0) / waits.length : null};
   }
 
+  /* Days in a row a person was active or inactive. states: true, false, or null for a day that does not count (a Sunday, or today while it is still open).
+     up and down hold the length of the run on each day; now is the run at the end. */
+  function streak(states) {
+    let on = null, n = 0; const up = [], down = [];
+    states.forEach(v => { if (v === null) { up.push(null); down.push(null); return; } n = v === on ? n + 1 : 1; on = v; up.push(v ? n : 0); down.push(v ? 0 : n); });
+    return {up, down, on, n, active:states.filter(v => v === true).length, inactive:states.filter(v => v === false).length};
+  }
+
   /* ---------- Sizes ---------- */
   const UNIT = {B:1 / 1073741824, KB:1 / 1048576, MB:1 / 1024, GB:1, TB:1024};
   const gb = s => { const m = String(s ?? "").replace(/,/g, "").match(/([\d.]+)\s*(TB|GB|MB|KB|B)\b/i); return m ? +m[1] * UNIT[m[2].toUpperCase()] : 0; };
@@ -318,6 +326,6 @@ const DR = (() => {
     if ((l && l.users.length) || lic) return {kind:l && l.users.length ? l.kind : "lic", date:"", users:l ? l.users : [], lic};
     throw new Error("This report's layout is not known yet. Enter its figures by hand below.");
   }
-  return {KEY, JOBS, CFG, ITEMS, CHECKS, LATE, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, complaint, issues, threats, summary, hasData, TYPES, dailyIssues, talk, openWork, missing, headState, dur, activity, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, acronisStored, date, readPdf, readList, readLicence};
+  return {KEY, JOBS, CFG, ITEMS, CHECKS, LATE, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, complaint, issues, threats, summary, hasData, TYPES, dailyIssues, talk, openWork, missing, headState, dur, activity, streak, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, acronisStored, date, readPdf, readList, readLicence};
 })();
 if (typeof module !== "undefined") module.exports = DR;

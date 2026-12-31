@@ -141,3 +141,9 @@ test("Activity: submitted or not and reviewed or not, day by day", () => {
   eq([0, 20, 60, 3600, 3900].map(R.dur), ["0 min", "Under 1 min", "1 min", "1 h", "1 h 5 min"]);
   ok(!R.hasData({head:head("x")}));
 });
+
+test("Streak: days in a row, broken by the other state, not by a day that does not count", () => {
+  const q = R.streak([null, true, true, null, true, false, false, true]);
+  eq([q.up, q.down], [[null, 1, 2, null, 3, 0, 0, 1], [null, 0, 0, null, 0, 1, 2, 0]]); eq([q.on, q.n, q.active, q.inactive], [true, 1, 4, 2]);
+  const e = R.streak([null, null]); eq([e.on, e.n], [null, 0]);
+});
