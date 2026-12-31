@@ -241,12 +241,12 @@
 <section id="table" class="reveal">
   <div class="kicker">Performance chart</div>
   <div class="sh"><h2>All results in one table</h2><p>Click a medal count or any event to open its details. Every table can be downloaded in Excel.</p></div>
-  <div class="xbar"><button class="xbtn x" id="xAll">⬇ Download Excel</button><button class="xbtn" id="xFull">⛶ Open full screen</button></div>
+  <div class="xbar"><button class="xbtn x" id="xAll">⬇ Download Excel (National + International)</button><button class="xbtn" id="xFull">⛶ Open full screen</button></div>
   <div class="tw sumt" id="sumT"></div>
   <div class="tw" id="perfT"></div>
 </section>
 
-<div class="xm" id="xm" role="dialog" aria-modal="true" aria-labelledby="xmT"><div class="xm-in"><div class="xm-h"><h3 id="xmT"></h3><button class="xbtn x" id="xmX">⬇ Excel</button><button class="xbtn" id="xmC">✕ Close</button></div><div class="tw" id="xmB"></div><div id="xmF"></div></div></div>
+<div class="xm" id="xm" role="dialog" aria-modal="true" aria-labelledby="xmT"><div class="xm-in"><div class="xm-h"><h3 id="xmT"></h3><button class="xbtn x" id="xmA">⬇ Full chart (National + International)</button><button class="xbtn" id="xmX">⬇ Only this table</button><button class="xbtn" id="xmC">✕ Close</button></div><div class="tw" id="xmB"></div><div id="xmF"></div></div></div>
 
 <section id="highlights" class="reveal">
   <div class="kicker">On the world stage</div>
@@ -443,7 +443,7 @@ function renderPerf(){
 }
 let xmExport=null, xmBack=null;
 function openX(title,html,foot,exp){if(!$('xm').classList.contains('open'))xmBack=document.activeElement;
-  $('xmT').textContent=title;$('xmB').innerHTML=html;$('xmB').scrollTop=0;$('xmF').innerHTML=foot||'';xmExport=exp;$('xm').classList.add('open');document.body.style.overflow='hidden';$('xmC').focus();}
+  $('xmT').textContent=title;$('xmB').innerHTML=html;$('xmB').scrollTop=0;$('xmF').innerHTML=foot||'';xmExport=exp;$('xmX').style.display=exp===exportAll?'none':'';$('xm').classList.add('open');document.body.style.overflow='hidden';$('xmC').focus();}
 function closeX(){$('xm').classList.remove('open');document.body.style.overflow='';if(xmBack&&xmBack.focus)xmBack.focus({preventScroll:true});}
 // one line per medal, so the number of lines always equals the count that was clicked
 function openMedals(m,lv){
@@ -462,46 +462,56 @@ function openEvent(r){
 }
 let xlLib=null;
 const loadXL=()=>xlLib||(xlLib=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';s.onload=()=>ok(window.ExcelJS);s.onerror=()=>{xlLib=null;s.remove();no(new Error('load'));};document.head.appendChild(s);}));
-const BD={style:'thin',color:{argb:'FF7F7F7F'}}, BOX={top:BD,left:BD,bottom:BD,right:BD};
+const BD={style:'thin',color:{argb:'FF808080'}}, TK={style:'medium',color:{argb:'FF404040'}}, BOX={top:BD,left:BD,bottom:BD,right:BD};
 const fillC=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}});
-const MC={gold:'FFFFE699',silver:'FFD9D9D9',bronze:'FFF4C7A1'};
-function xRow(ws,n,vals,o={}){vals.forEach((v,i)=>{const c=ws.getCell(n,i+2);c.value=v;c.border=BOX;c.font={name:'Calibri',size:11,bold:!!o.bold};
-    c.alignment={wrapText:true,vertical:'middle',horizontal:!o.bold&&(i===1||(o.left&&i<2))?'left':'center'};
-    const k=typeof v==='string'&&MC[v.toLowerCase()];if(o.fill)c.fill=fillC(o.fill);else if(k){c.fill=fillC(k);c.font={name:'Calibri',size:11,bold:true};}});
+const YEL='FFFFE100', GRN='FFE2EFDA', GRY='FFD9D9D9', RED='FFC00000', MC={gold:'FFFFE94D',silver:'FFD9D9D9',bronze:'FFFFD08A'};
+const xf=(size,bold,argb,underline)=>({name:'Calibri',size,bold:!!bold,underline:!!underline,color:{argb:argb||'FF000000'}});
+function xRow(ws,n,vals,o={}){vals.forEach((v,i)=>{const c=ws.getCell(n,i+2),low=typeof v==='string'?v.toLowerCase():'',k=MC[low];c.value=v;c.border=BOX;
+    c.font=xf(11,o.bold||k||low==='upcoming'||(i===1&&!o.left),k||low==='upcoming'?RED:'');
+    const side=!o.bold&&(i===1||(o.left&&i<2));c.alignment={wrapText:true,vertical:'middle',horizontal:side?'left':'center',indent:side?1:0};
+    if(o.fill)c.fill=fillC(o.fill);if(k)c.fill=fillC(k);});
   // Excel does not grow rows by itself for wrapped text written by a library
-  const w=o.w||W7;ws.getRow(n).height=Math.max(20,15*Math.max(...vals.map((v,i)=>Math.ceil(String(v&&v.formula?'':v??'').length*1.12/w[i])))+5);}
-const W7=[7,42,28,40,34,20,18];
-function xBand(ws,n,text,cols,size,h,fill){ws.mergeCells(n,2,n,cols+1);const c=ws.getCell(n,2);c.value=text;c.font={name:'Calibri',size,bold:true};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};
-  for(let i=2;i<=cols+1;i++){ws.getCell(n,i).border=BOX;if(fill)ws.getCell(n,i).fill=fillC(fill);}ws.getRow(n).height=h;}
-function xSheet(wb,name,w,land){const ws=wb.addWorksheet(name,{views:[{showGridLines:false}],pageSetup:{paperSize:9,orientation:land?'landscape':'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.2,footer:.2}}});
+  const w=o.w||W7;ws.getRow(n).height=Math.max(o.bold?32:28,15*Math.max(...vals.map((v,i)=>Math.ceil(String(v??'').length*1.15/w[i])))+6);}
+// thick frame around a block, like a printed form
+function xFrame(ws,r1,r2,c1,c2){for(let r=r1;r<=r2;r++)for(let c=c1;c<=c2;c++){const x=ws.getCell(r,c),b=x.border||{};
+  x.border={top:r===r1?TK:b.top,bottom:r===r2?TK:b.bottom,left:c===c1?TK:b.left,right:c===c2?TK:b.right};}}
+const W7=[6,44,30,40,36,20,18];
+function xBand(ws,n,text,cols,o){ws.mergeCells(n,2,n,cols+1);const c=ws.getCell(n,2);c.value=text;c.font=xf(o.size,true,'',o.left);c.alignment={horizontal:o.left?'left':'center',vertical:'middle',wrapText:true,indent:o.left?1:0};
+  for(let i=2;i<=cols+1;i++){ws.getCell(n,i).border=BOX;if(o.fill)ws.getCell(n,i).fill=fillC(o.fill);}ws.getRow(n).height=o.h;}
+function xSheet(wb,name,w,land,one){const ws=wb.addWorksheet(name,{views:[{showGridLines:false}],pageSetup:{paperSize:9,orientation:land?'landscape':'portrait',fitToPage:true,fitToWidth:1,fitToHeight:one?1:0,horizontalCentered:true,margins:{left:.3,right:.3,top:.4,bottom:.4,header:.2,footer:.2}}});
   ws.getColumn(1).width=1.7;w.forEach((x,i)=>ws.getColumn(i+2).width=x);return ws;}
 async function save(wb,name){const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   a.download=name.replace(/[\\/:*?"<>|·()]+/g,' ').replace(/\s+/g,' ').trim()+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}
+// National and International together on one sheet, in the layout of the "Medal Count" workbook
 async function exportAll(){
-  const XL=await loadXL(),wb=new XL.Workbook(),ws=xSheet(wb,'Performance Chart',W7,true);
+  const XL=await loadXL(),wb=new XL.Workbook(),ws=xSheet(wb,'Performance Chart',W7,false,true);
   const ys=rows.filter(didPlay).map(r=>String(r.start_date).slice(0,4)).sort();
-  xBand(ws,2,'Sachin Chamaria International Athlete BC3 Category\nPerformance Chart from Year '+ys[0]+' - '+ys[ys.length-1]+'\nNational and International',7,20,90);
-  let n=3;const rng={};
-  LV.forEach(lv=>{xBand(ws,n++,LVN[lv],7,20,40,'FFFFE699');xRow(ws,n++,evCols(lv),{bold:true,fill:'FFD9D9D9'});const a=n;perfRows(lv).forEach((r,i)=>xRow(ws,n++,evVals(r,i)));rng[lv]='$G$'+a+':$H$'+(n-1);});
+  xBand(ws,2,'Sachin Chamaria International Athlete BC3 Category\nPerformance Chart from Year '+ys[0]+' - '+ys[ys.length-1]+'\nNational and International',7,{size:20,h:90,fill:YEL});
+  let n=3;const rng={},frames=[[2,2]];
+  LV.forEach(lv=>{const f=n;xBand(ws,n++,LVN[lv],7,{size:24,h:50,left:true});xRow(ws,n++,evCols(lv),{bold:true,fill:YEL});const a=n;
+    perfRows(lv).forEach((r,i)=>xRow(ws,n++,evVals(r,i),{fill:/asian para games/i.test(r.event_name)?GRN:''}));rng[lv]='$G$'+a+':$H$'+(n-1);frames.push([f,n-1]);});
+  frames.forEach(([a,b])=>xFrame(ws,a,b,2,8));
   n++;const top=n,cn={National:count('National'),International:count('International')},all=count();
-  const put=(r,c,v,o={})=>{const x=ws.getCell(r,c);x.value=v;x.border=BOX;x.font={name:'Calibri',size:o.size||11,bold:true};x.alignment={horizontal:'center',vertical:'middle',wrapText:true};if(o.fill)x.fill=fillC(o.fill);};
-  put(n,5,'Medal Count',{fill:'FFD9D9D9'});MED.forEach((m,i)=>put(n,6+i,nice(m),{fill:MC[m]}));
-  LV.forEach((lv,j)=>{put(n+1+j,5,j?LVN[lv]:'Domestic (National Championship)');MED.forEach((m,i)=>put(n+1+j,6+i,{formula:'COUNTIF('+rng[lv]+',"'+nice(m)+'")',result:cn[lv][m]}));});
-  put(n+3,5,'Total Medals',{fill:'FFD9D9D9'});MED.forEach((m,i)=>{const L='FGH'[i];put(n+3,6+i,{formula:'SUM('+L+(top+1)+':'+L+(top+2)+')',result:all[m]},{fill:'FFD9D9D9'});});
-  put(n+5,5,'All Medal Count',{size:14,fill:'FFFFE699'});put(n+5,6,{formula:'SUM(F'+(top+3)+':H'+(top+3)+')',result:all.gold+all.silver+all.bronze},{size:14,fill:'FFFFE699'});
-  for(let r=n;r<=n+5;r++)ws.getRow(r).height=22;
+  const put=(r,c,v,o={})=>{const x=ws.getCell(r,c);x.value=v;x.border=BOX;x.font=xf(o.size||12,o.bold!==false,o.color);x.alignment={horizontal:'center',vertical:'middle',wrapText:true};if(o.fill)x.fill=fillC(o.fill);};
+  put(n,5,'Medal Count',{fill:YEL});MED.forEach((m,i)=>put(n,6+i,nice(m),{fill:YEL}));
+  LV.forEach((lv,j)=>{const o=j?{color:RED}:{bold:false};put(n+1+j,5,j?LVN[lv]:'Domestic (National Championship)',o);MED.forEach((m,i)=>put(n+1+j,6+i,{formula:'COUNTIF('+rng[lv]+',"'+nice(m)+'")',result:cn[lv][m]},o));});
+  put(n+3,5,'Total Medals',{fill:GRN});MED.forEach((m,i)=>{const L='FGH'[i];put(n+3,6+i,{formula:'SUM('+L+(top+1)+':'+L+(top+2)+')',result:all[m]},{fill:GRN});});
+  put(n+5,5,'All Medal Count',{size:14,fill:GRY});put(n+5,6,{formula:'SUM(F'+(top+3)+':H'+(top+3)+')',result:all.gold+all.silver+all.bronze},{size:14,fill:GRY});
+  xFrame(ws,n,n+3,5,8);xFrame(ws,n+5,n+5,5,6);
+  for(let r=n;r<=n+5;r++)ws.getRow(r).height=r===n+4?10:24;
   await save(wb,'Sachin Chamaria Performance Chart '+ys[0]+'-'+ys[ys.length-1]);
 }
 async function exportList(title,cols,data){
   const XL=await loadXL(),wb=new XL.Workbook(),two=cols.length===2,w=two?[26,70]:W7,ws=xSheet(wb,'Details',w,!two);
-  xBand(ws,2,'Sachin Chamaria · BC3\n'+title,cols.length,two?14:18,two?44:56,'FFFFE699');
-  xRow(ws,3,cols,{bold:true,fill:'FFD9D9D9',w});data.forEach((r,i)=>xRow(ws,4+i,r,{left:two,w}));
+  xBand(ws,2,'Sachin Chamaria · BC3\n'+title,cols.length,{size:two?14:18,h:two?46:58,fill:YEL});
+  xRow(ws,3,cols,{bold:true,fill:YEL,w});data.forEach((r,i)=>xRow(ws,4+i,r,{left:two,w}));
+  xFrame(ws,2,2,2,cols.length+1);xFrame(ws,3,3+data.length,2,cols.length+1);
   if(!two)ws.views=[{state:'frozen',ySplit:3,showGridLines:false}];
   await save(wb,'Sachin Chamaria '+title);
 }
 async function runX(btn,fn){if(!fn||!rows.length)return;const t=btn.textContent;btn.disabled=true;btn.textContent='Preparing…';
   try{await fn();}catch(e){console.error(e);alert('Could not make the Excel file. Check the internet connection and try again.');}finally{btn.disabled=false;btn.textContent=t;}}
-$('xAll').onclick=e=>runX(e.currentTarget,exportAll); $('xmX').onclick=e=>runX(e.currentTarget,xmExport);
+$('xAll').onclick=$('xmA').onclick=e=>runX(e.currentTarget,exportAll); $('xmX').onclick=e=>runX(e.currentTarget,xmExport);
 $('xFull').onclick=()=>openX('Performance chart · National and International',perfTable(),'',exportAll);
 $('xmC').onclick=closeX; $('xm').onclick=e=>{if(e.target.id==='xm')closeX();};
 const openBy=el=>el.dataset.open==='intl'?openIntl():openMedals(el.dataset.open,el.dataset.lv||'');
