@@ -183,7 +183,7 @@
     padding:14px 10px 6px;white-space:nowrap;overflow:hidden;
   }
   .sidebar-section-label:first-child{padding-top:2px;}
-  .tab-btn, .svc-nav-btn{
+  .tab-btn, .svc-nav-btn, .nav-link{text-decoration:none;
     display:flex;align-items:center;gap:10px;width:100%;background:transparent;border:none;
     color:var(--ink-dim);padding:9px 10px;font-size:13.5px;font-weight:600;border-radius:12px;font-family:var(--sans);
     margin-bottom:2px;white-space:nowrap;overflow:hidden;text-align:left;
@@ -192,7 +192,7 @@
   .nav-txt{overflow:hidden;text-overflow:ellipsis;}
   .sidebar.collapsed .nav-txt, .sidebar.collapsed .sidebar-brand-text, .sidebar.collapsed .sidebar-section-label{display:none;}
   .sidebar.collapsed .sidebar-summary-card{display:none;}
-  .tab-btn:hover, .svc-nav-btn:hover{background:var(--hover);color:var(--ink);}
+  .tab-btn:hover, .svc-nav-btn:hover, .nav-link:hover{background:var(--hover);color:var(--ink);}
   .tab-btn.active, .svc-nav-btn.active{background:var(--accent);color:var(--on-accent);}
 
   .sidebar-footer{padding:14px 16px 18px;border-top:1px solid var(--line);}
@@ -1241,6 +1241,7 @@
       <div class="sidebar-section-label">Main</div>
       <button class="tab-btn active" data-tab="dashboard"><span class="nav-ic">▤</span><span class="nav-txt">Dashboard</span></button>
       <button class="tab-btn" data-tab="health"><span class="nav-ic">🩺</span><span class="nav-txt">Health Monitoring</span></button>
+      <a class="nav-link" href="../daftarbox/daily-work/report.html" target="_blank" rel="noopener" title="Daily IT Report (opens in a new tab)"><span class="nav-ic">📝</span><span class="nav-txt">Daily IT Report ↗</span></a>
       <button class="tab-btn" data-tab="expiry"><span class="nav-ic">⏳</span><span class="nav-txt">Expiry Alerts</span></button>
       <button class="tab-btn" data-tab="assets"><span class="nav-ic">▮</span><span class="nav-txt">Assets</span></button>
       <button class="tab-btn" data-tab="companies"><span class="nav-ic">▦</span><span class="nav-txt">Companies</span></button>
