@@ -1,6 +1,6 @@
 /* Daily IT Report: rules and file readers only, no page code. Also loaded by report-core.test.js.
    Saved as {cfg:{rooms, lines}, days:{"2026-12-30":{rooms:{id:{c:{"cpu.power":"ok"}, r:{"cpu.power":"remark"}}},
-   net:{id:{s, c:complaint "yes" or "no", r}}, wifi:{id:{s, r}}, vpn:{id:{s, r}}, cctv:{id:{s, r}}, seen:{"av", "cv" or "ac":{by, acct, at}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, fix:{"cv|user", "ac|user" or "av|date|user|threat":{a:action required, r:remarks}}, note, sub:{by, acct, at, sig},
+   net:{id:{s, c:complaint "yes" or "no", r}}, wifi:{id:{s, r}}, vpn:{id:{s, r}}, cctv:{id:{s, r}}, seen:{"av", "cv" or "ac":{by, acct, at}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, fix:{"cv|user", "ac|user" or "av|date|user|threat":{a:action required, r:remarks}}, note, sub:{by, acct, at, sig}, head:{by, acct, at} when the head has seen the whole report,
    talk:{id:{k:"comment", "work", "reply", "done" or "open", re:id it answers, by, acct, at, text, to, due}},
    iss:{id:{t:type, who, what, act:what was done, s:"open" or "done", since}}, iu:{id of an earlier day's issue:{s, r:update}}}}}
    Commvault reports are kept where the System Check Dashboard keeps them, so either page can upload them. */
@@ -114,6 +114,25 @@ const DR = (() => {
     if (!hasJobs) out.push("Commvault report");
     if (!hasAcronis && !(day.ac && (day.ac.act || list(day.ac.users).length))) out.push("Acronis report");
     return out;
+  }
+
+  /* ---------- Who gives how much time ---------- */
+  // Whether the head has seen a submitted report: "" not submitted, "wait", "seen", or "again" when it was submitted once more after that.
+  const headState = d => !d || !d.sub ? "" : !d.head ? "wait" : Date.parse(d.sub.at) > Date.parse(d.head.at) ? "again" : "seen";
+  const dur = s => { const m = Math.round(s / 60); return !s ? "0 min" : m < 1 ? "Under 1 min" : m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + m % 60 + " min" : ""); };
+  /* rows: {day, who, fill_s, read_s, last_at} for each account and day. nameOf turns an account into a person's name.
+     Returns the people in the order of names, then others with time, and the reports submitted from another person's account. */
+  function activity(rows, days, dates, names, nameOf) {
+    const m = new Map(), of = n => { if (!m.has(n)) m.set(n, {name:n, by:{}, fill:0, read:0, on:0, subs:0, seen:0, said:0, last:""}); return m.get(n); }, other = [], waits = [];
+    names.forEach(of);
+    list(rows).forEach(r => { if (!dates.includes(r.day)) return; const p = of(nameOf(r.who)), d = p.by[r.day] = p.by[r.day] || {fill:0, read:0}; if (d.fill + d.read === 0) p.on++; d.fill += r.fill_s; d.read += r.read_s; p.fill += r.fill_s; p.read += r.read_s; if (r.last_at > p.last) p.last = r.last_at; });
+    dates.forEach(date => {
+      const d = (days || {})[date]; if (!d) return;
+      if (d.sub) { of(d.sub.by).subs++; if (d.sub.acct && nameOf(d.sub.acct) !== d.sub.by) other.push({date, by:d.sub.by, acct:nameOf(d.sub.acct)}); }
+      if (d.head) { of(d.head.by).seen++; if (headState(d) === "seen") waits.push((Date.parse(d.head.at) - Date.parse(d.sub.at)) / 1000); }
+      Object.values(d.talk || {}).forEach(t => { if (t && t.by) of(t.by).said++; });
+    });
+    return {people:[...m.values()], other, wait:waits.length ? waits.reduce((a, b) => a + b, 0) / waits.length : null};
   }
 
   /* ---------- Sizes ---------- */
@@ -303,6 +322,6 @@ const DR = (() => {
     if ((l && l.users.length) || lic) return {kind:l && l.users.length ? l.kind : "lic", date:"", users:l ? l.users : [], lic};
     throw new Error("This report's layout is not known yet. Enter its figures by hand below.");
   }
-  return {KEY, JOBS, CFG, ITEMS, CHECKS, LATE, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, complaint, issues, threats, summary, hasData, TYPES, dailyIssues, talk, openWork, missing, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, acronisStored, date, readPdf, readList, readLicence};
+  return {KEY, JOBS, CFG, ITEMS, CHECKS, LATE, list, num, cfgOf, cfgAt, used, remark, roomState, itemState, lineState, complaint, issues, threats, summary, hasData, TYPES, dailyIssues, talk, openWork, missing, headState, dur, activity, gb, size, commvault, byUser, cell, acronisRuns, acronisPlans, acronisUsers, acronisStored, date, readPdf, readList, readLicence};
 })();
 if (typeof module !== "undefined") module.exports = DR;
