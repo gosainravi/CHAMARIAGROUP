@@ -926,6 +926,8 @@
   .hm-drow.warn .hm-dname{color:var(--warn);}
   .hm-drow.ok   .hm-dname{color:var(--success);}
   .hm-dmore{font-size:10.5px;color:var(--ink-soft);padding-top:7px;font-style:italic;}
+  .hm-kept{margin:0 16px 14px;padding:9px 12px;border-radius:9px;border:1px solid var(--line);border-left:3px solid var(--warn);font-size:12px;line-height:1.5;color:var(--ink-soft);overflow-wrap:anywhere;}
+  .hm-kept b{color:var(--ink);}
   .hm-sys-err{
     margin:0 16px 14px;padding:9px 11px;border-radius:9px;font-size:11px;line-height:1.5;
     background:var(--danger-soft);color:var(--danger);font-family:var(--mono);
@@ -1465,8 +1467,8 @@
       <div class="hm-note">
         <strong>Where this comes from.</strong> Each system is read through its own API by the
         collector running inside the office network - no screen scraping, no guessing. A reading
-        older than 26 hours is shown as a warning whatever it says, because a stale "all good"
-        is not an "all good". <span id="healthScannedAt"></span>
+        older than 26 hours is shown as a warning whatever it says. When a new reading fails, the
+        last good record is shown with its date, and it does not count as healthy. <span id="healthScannedAt"></span>
       </div>
     </div><!-- /healthOverview -->
 
@@ -11105,6 +11107,7 @@ async function loadHealthTelemetry(){
     healthHistory.forEach(r => { if(!seen.has(r.source)){ seen.add(r.source); latest.push(r); } });
     healthTelemetry = latest;
     await hmTrendFromConsole();
+    await hmKeepLastGood();
   }catch(e){
     console.warn('Health telemetry not available — run the migration / agent.', e);
     healthTelemetry = []; healthHistory = [];
@@ -11124,6 +11127,33 @@ async function hmTrendFromConsole(){
     const row = hmTrendRow(data && data[0]);
     if(row){ if(i >= 0) healthTelemetry[i] = row; else healthTelemetry.push(row); }
   }catch(e){ console.warn('Trend Micro console reading skipped:', e); }
+}
+// When a system could not be read, its newest good record is shown instead, with that
+// record's own date. It counts as stale, never as healthy, and the failure stays visible.
+async function hmKeepLastGood(){
+  const need = hmSources().map(s => s.key).filter(k => { const r = hmSourceRow(k); return !r || r.status === 'error'; });
+  await Promise.all(need.map(async key => {
+    try{
+      const { data, error } = await supa.from('health_telemetry').select('*').eq('source', key)
+        .in('status', ['ok','warning','critical']).order('collected_at', { ascending:false }).limit(1);
+      if(error) throw error;
+      const good = data && data[0];
+      if(!good) return;
+      const i = healthTelemetry.findIndex(r => r.source === key);
+      const bad = i >= 0 ? healthTelemetry[i] : null;
+      const row = Object.assign({}, good, { kept:true, failed: bad ? { at:bad.collected_at, error:bad.error || '' } : null });
+      if(i >= 0) healthTelemetry[i] = row; else healthTelemetry.push(row);
+    }catch(e){ console.warn('Last good record not available for ' + key, e); }
+  }));
+}
+function hmWhen(iso){
+  return new Date(iso).toLocaleString('en-IN', { day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit' });
+}
+function hmKeptNote(row){
+  if(!row || !row.kept) return '';
+  return '<div class="hm-kept"><b>Old record from ' + hmEsc(hmWhen(row.collected_at)) + '.</b> ' +
+    (row.failed ? 'New reading failed on ' + hmEsc(hmWhen(row.failed.at)) + (row.failed.error ? ': ' + hmEsc(String(row.failed.error).slice(0,300)) : '.')
+                : 'No newer reading has arrived.') + '</div>';
 }
 function hmTrendRow(d){
   const m = d && d.metrics;
@@ -11150,13 +11180,15 @@ function hmAgeText(row){
   if(!row) return 'never reported';
   const d = new Date(row.collected_at);
   const mins = Math.floor((Date.now() - d.getTime()) / 60000);
-  if(mins < 60) return 'captured ' + mins + 'm ago';
-  if(mins < 60*48) return 'captured ' + Math.floor(mins/60) + 'h ago';
-  return 'captured ' + Math.floor(mins/1440) + 'd ago';
+  const on = ' · ' + hmWhen(row.collected_at);
+  if(mins < 60) return 'captured ' + mins + 'm ago' + on;
+  if(mins < 60*48) return 'captured ' + Math.floor(mins/60) + 'h ago' + on;
+  return 'captured ' + Math.floor(mins/1440) + 'd ago' + on;
 }
 // A row is only trustworthy if it is recent — an old "ok" is not an ok.
 function hmEffectiveState(row){
   if(!row) return 'none';
+  if(row.kept) return 'stale';
   const hrs = (Date.now() - new Date(row.collected_at).getTime()) / 3600000;
   if(hrs > HM_STALE_HOURS) return 'stale';
   return row.status;
@@ -11199,7 +11231,7 @@ function renderHealthLive(){
       : '';
 
     const ageCls = (eff === 'stale' || eff === 'none') ? ' stale' : '';
-    const ageTxt = hmAgeText(row) + (eff === 'stale' ? (row.manual ? ' — needs a new signed-in reading' : ' — agent may have stopped') : '');
+    const ageTxt = hmAgeText(row) + (eff === 'stale' && !row.kept ? (row.manual ? ' — needs a new signed-in reading' : ' — agent may have stopped') : '');
 
     // The detail the collector read out of the appliance itself — WAN links,
     // failing backup clients, offline access points. This is the part worth
@@ -11238,6 +11270,7 @@ function renderHealthLive(){
           '<div class="hm-sys-age' + ageCls + '">' + hmEsc(ageTxt) + '</div>' +
         '</div>' +
       '</div>' +
+      hmKeptNote(row) +
       (metrics ? '<div class="hm-chips">' + metrics + '</div>' : '') +
       err + (vizForRow(row) || detail) + shot +
     '</div>';
@@ -11482,20 +11515,20 @@ function computeHealth(){
       return;
     }
 
-    const bad    = rows.filter(x => x.row && (x.row.status === 'critical' || x.row.status === 'error'));
-    const warn   = rows.filter(x => x.row && x.row.status === 'warning');
-    const stale  = rows.filter(x => x.row && hmEffectiveState(x.row) === 'stale');
+    const bad    = rows.filter(x => x.row && (x.row.failed || (!x.row.kept && (x.row.status === 'critical' || x.row.status === 'error'))));
+    const warn   = rows.filter(x => x.row && !x.row.kept && x.row.status === 'warning');
+    const stale  = rows.filter(x => x.row && !x.row.failed && hmEffectiveState(x.row) === 'stale');
     const silent = rows.filter(x => !x.row);
 
-    const failed = bad.filter(x => x.row.status === 'error');
-    const real   = bad.filter(x => x.row.status === 'critical');
+    const failed = bad.filter(x => x.row.failed || x.row.status === 'error');
+    const real   = bad.filter(x => !x.row.failed && x.row.status === 'critical');
 
     if(real.length) findings.push({ sev:'crit', title:'Systems reporting a critical condition', count:real.length,
       why:'The agent reached these and what it found is bad — open the capture on the card above for the detail.',
       items: real.map(x=>({ main:x.row.source_label || x.s.label, meta:x.row.summary || '' })) });
     if(failed.length) findings.push({ sev:'crit', title:'Systems the agent could not read', count:failed.length,
       why:'A login or connection failed, so there is no current picture of these at all. The capture on the card usually shows exactly why.',
-      items: failed.map(x=>({ main:x.row.source_label || x.s.label, meta:(x.row.error || '').slice(0,120) })) });
+      items: failed.map(x=>({ main:x.row.source_label || x.s.label, meta:((x.row.failed && x.row.failed.error) || x.row.error || '').slice(0,120) })) });
     if(stale.length) findings.push({ sev:'warn', title:'Systems whose last report is over ' + HM_STALE_HOURS + 'h old', count:stale.length,
       why:'The agent runs daily, so anything older than this means it stopped running — the status shown for these is no longer current.',
       items: stale.map(x=>({ main:x.row.source_label || x.s.label, meta:hmAgeText(x.row) })) });
@@ -11938,7 +11971,8 @@ function renderFleetSummary(){
     const row = hmSourceRow(src.key);
     if(!row){ tally.none++; return; }
     const eff = hmEffectiveState(row);
-    if(eff === 'stale') tally.warning++;
+    if(row.failed) tally.error++;
+    else if(eff === 'stale') tally.warning++;
     else if(tally[eff] !== undefined) tally[eff]++;
     else tally.warning++;
   });
@@ -12271,6 +12305,7 @@ function renderApplianceDetail(key){
         ((eff === 'stale') ? '<span style="color:var(--warn);">reading is stale</span>' : '') +
       '</div>' +
     '</div>' +
+    hmKeptNote(row) +
     (stats ? '<div class="ap-grid">' + stats + '</div>' : '') +
     errBlock +
     (function(){
@@ -12342,7 +12377,7 @@ function updateHealthBadge(h){
     const row = hmSourceRow(src.key);
     if(!row) return;
     const eff = hmEffectiveState(row);
-    if(eff === 'critical' || eff === 'error') n++;
+    if(eff === 'critical' || eff === 'error' || row.failed) n++;
   });
   badge.textContent = n;
   badge.style.display = n ? 'inline-block' : 'none';
