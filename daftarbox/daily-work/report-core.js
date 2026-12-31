@@ -1,6 +1,6 @@
 /* Daily IT Report: rules and file readers only, no page code. Also loaded by report-core.test.js.
    Saved as {cfg:{rooms, lines}, days:{"2026-12-30":{rooms:{id:{c:{"cpu.power":"ok"}, r:{"cpu.power":"remark"}}},
-   net:{id:{s, c:complaint "yes" or "no", r}}, wifi:{id:{s, r}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, fix:{"cv|user", "ac|user" or "av|date|user|threat":{a:action required, r:remarks}}, note, sub:{by, acct, at, sig},
+   net:{id:{s, c:complaint "yes" or "no", r}}, wifi:{id:{s, r}}, vpn:{id:{s, r}}, seen:{"av", "cv" or "ac":{by, acct, at}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, fix:{"cv|user", "ac|user" or "av|date|user|threat":{a:action required, r:remarks}}, note, sub:{by, acct, at, sig},
    talk:{id:{k:"comment", "work", "reply", "done" or "open", re:id it answers, by, acct, at, text, to, due}},
    iss:{id:{t:type, who, what, act:what was done, s:"open" or "done", since}}, iu:{id of an earlier day's issue:{s, r:update}}}}}
    Commvault reports are kept where the System Check Dashboard keeps them, so either page can upload them. */
@@ -10,7 +10,8 @@ const DR = (() => {
   // Locations and lines are set in Setup and kept with the shared data, not in this public file.
   const CFG = {rooms:["Board Room", "Meeting Room 1", "Meeting Room 2", "Chairman's Room", "Director's Room"].map((name, i) => ({id:"r" + (i + 1), name})),
     lines:["WAN 1", "WAN 2", "WAN 3"].map((name, i) => ({id:"w" + (i + 1), name, no:""})),
-    wifi:[["cg", "CG WiFi"], ["guest", "Guest WiFi"], ["director", "Director WiFi"]].map(([id, name]) => ({id, name, since:"2026-12-30"}))};
+    wifi:[["cg", "CG WiFi"], ["guest", "Guest WiFi"], ["director", "Director WiFi"]].map(([id, name]) => ({id, name, since:"2026-12-30"})),
+    vpn:[{id:"vpn", name:"VPN", since:"2026-12-31"}]};
   const ITEMS = [
     {id:"cpu", name:"Computer CPU", checks:[["power", "Power"], ["win", "Windows update"], ["soft", "Software update"]]},
     {id:"kbm", name:"Keyboard and mouse", checks:[["battery", "Battery power"], ["keys", "Keys working"]]},
@@ -28,10 +29,10 @@ const DR = (() => {
   /* ---------- One day ---------- */
   // Kept in the order they were added, whatever order the shared copy arrives in.
   const order = a => [...a].sort((x, y) => (parseInt(x.id.slice(1), 10) || 0) - (parseInt(y.id.slice(1), 10) || 0));
-  const cfgOf = s => { const c = (s && s.cfg) || {}; return {rooms:list(c.rooms).length ? order(c.rooms) : CFG.rooms, lines:list(c.lines).length ? order(c.lines) : CFG.lines, wifi:CFG.wifi}; };
+  const cfgOf = s => { const c = (s && s.cfg) || {}; return {rooms:list(c.rooms).length ? order(c.rooms) : CFG.rooms, lines:list(c.lines).length ? order(c.lines) : CFG.lines, wifi:CFG.wifi, vpn:CFG.vpn}; };
   const used = (items, saved) => items.filter(x => !x.off || (saved && saved[x.id]));
   // Places added in Setup later than a day are not asked for in that day's report.
-  const cfgAt = (cfg, date) => { const f = a => a.filter(x => !x.since || x.since <= date); return {rooms:f(cfg.rooms), lines:f(cfg.lines), wifi:f(list(cfg.wifi))}; };
+  const cfgAt = (cfg, date) => { const f = a => a.filter(x => !x.since || x.since <= date); return {rooms:f(cfg.rooms), lines:f(cfg.lines), wifi:f(list(cfg.wifi)), vpn:f(list(cfg.vpn))}; };
   function roomState(r) {
     const c = (r && r.c) || {}, n = {ok:0, bad:0, na:0, todo:0};
     CHECKS.forEach(k => n[c[k] in n && c[k] !== "todo" ? c[k] : "todo"]++);
@@ -51,6 +52,7 @@ const DR = (() => {
     used(cfg.rooms, day.rooms).forEach(room => { const r = (day.rooms || {})[room.id]; ITEMS.forEach(i => i.checks.forEach(([c, label]) => { if (r && r.c && r.c[i.id + "." + c] === "bad") out.push({place:room.name, room:room.id, what:i.name + ": " + label, note:remark(r, i, c) || (r.r && r.r[i.id]) || ""}); })); });
     used(cfg.lines, day.net).forEach(l => { const n = (day.net || {})[l.id], c = complaint(n); if (c) out.push({place:"Internet", what:l.name + ": Not working. " + c, note:n.r || ""}); });
     list(cfg.wifi).forEach(w => { const n = (day.wifi || {})[w.id]; if (lineState(n) === "bad") out.push({place:"WiFi", what:w.name + ": Internet not working", note:n.r || ""}); });
+    list(cfg.vpn).forEach(w => { const n = (day.vpn || {})[w.id]; if (lineState(n) === "bad") out.push({place:"VPN", what:"Not connected", note:n.r || ""}); });
     return out;
   }
   // auto: the day's figures read from Trend Micro. Anything entered by hand or uploaded comes first.
@@ -64,12 +66,12 @@ const DR = (() => {
   function summary(cfg, day, jobs) {
     const n = {ok:0, bad:0, na:0, todo:0}, rooms = used(cfg.rooms, day.rooms), lines = used(cfg.lines, day.net);
     rooms.forEach(r => { const s = roomState((day.rooms || {})[r.id]); Object.keys(n).forEach(k => n[k] += s[k]); });
-    const ls = lines.map(l => lineState((day.net || {})[l.id])), t = threats(day), ws = list(cfg.wifi).map(w => lineState((day.wifi || {})[w.id]));
-    return {...n, wifi:ws.length, wifiUp:ws.filter(s => s === "ok").length, wifiDown:ws.filter(s => s === "bad").length, wifiTodo:ws.filter(s => !s).length, total:rooms.length * CHECKS.length, up:ls.filter(s => s === "ok").length, down:ls.filter(s => s === "bad").length, linesTodo:ls.filter(s => !s).length, lines:lines.length,
+    const ls = lines.map(l => lineState((day.net || {})[l.id])), t = threats(day), ws = list(cfg.wifi).map(w => lineState((day.wifi || {})[w.id])), vs = list(cfg.vpn).map(w => lineState((day.vpn || {})[w.id]));
+    return {...n, vpn:vs.length, vpnUp:vs.filter(s => s === "ok").length, vpnDown:vs.filter(s => s === "bad").length, vpnTodo:vs.filter(s => !s).length, wifi:ws.length, wifiUp:ws.filter(s => s === "ok").length, wifiDown:ws.filter(s => s === "bad").length, wifiTodo:ws.filter(s => !s).length, total:rooms.length * CHECKS.length, up:ls.filter(s => s === "ok").length, down:ls.filter(s => s === "bad").length, linesTodo:ls.filter(s => !s).length, lines:lines.length,
       threats:t.found, issues:issues(cfg, day), jobs:jobs || null};
   }
   // Anything a person or a file has put in, so an opened but empty day is not listed as a report.
-  const hasData = d => !!d && !!(Object.keys(d.fix || {}).length || Object.values(d.rooms || {}).some(r => Object.values(r.c || {}).some(Boolean)) || Object.values(d.net || {}).some(n => n.s || n.down) || Object.values(d.wifi || {}).some(n => n.s || n.r) || Object.values(d.iss || {}).some(written) || Object.values(d.iu || {}).some(u => u.s || u.r) || (d.av && (num((d.av.t || {}).found) !== null || list(d.av.users).length || num((d.av.lic || {}).total) !== null)) || (d.ac && (d.ac.act || d.ac.store || list(d.ac.users).length)) || d.note || d.sub);
+  const hasData = d => !!d && !!(Object.keys(d.fix || {}).length || Object.values(d.rooms || {}).some(r => Object.values(r.c || {}).some(Boolean)) || Object.values(d.net || {}).some(n => n.s || n.down) || Object.values(d.wifi || {}).some(n => n.s || n.r) || Object.values(d.vpn || {}).some(n => n.s || n.r) || Object.keys(d.seen || {}).length || Object.values(d.iss || {}).some(written) || Object.values(d.iu || {}).some(u => u.s || u.r) || (d.av && (num((d.av.t || {}).found) !== null || list(d.av.users).length || num((d.av.lic || {}).total) !== null)) || (d.ac && (d.ac.act || d.ac.store || list(d.ac.users).length)) || d.note || d.sub);
   // Daily issues in one day's report: the day's own, and earlier ones that were still pending when the day began.
   const TYPES = [["trouble", "Troubleshooting"], ["complaint", "Complaint"], ["other", "Other"]];
   const written = e => !!e && !!(e.who || e.what || e.act);
@@ -102,6 +104,7 @@ const DR = (() => {
     if (s.linesTodo) out.push(s.linesTodo + " internet " + (s.linesTodo === 1 ? "line" : "lines"));
     used(cfg.lines, day.net).forEach(l => { const n = (day.net || {})[l.id]; if (lineState(n) === "bad" && !n.c) out.push("complaint answer for " + l.name); });
     if (s.wifiTodo) out.push(s.wifiTodo + " WiFi " + (s.wifiTodo === 1 ? "check" : "checks"));
+    if (s.vpnTodo) out.push("VPN check");
     if (s.threats === null) out.push("antivirus threats");
     if (!hasJobs) out.push("Commvault report");
     if (!hasAcronis && !(day.ac && (day.ac.act || list(day.ac.users).length))) out.push("Acronis report");
