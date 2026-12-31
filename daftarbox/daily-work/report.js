@@ -280,8 +280,60 @@ function picture(id, x, form) {
   if (td) more = row_("Today" + (td.at ? " until " + td.at : ""), segbar(tq)) + `<div class="vr"><span></span>${legend(tq)}</div>`;
   if (id === "cv" && x.cv.rows.length) charts = gapBars(x.cv, "Every user was backed up in the last day.", {wide:0, top:8}) + bars({title:"Largest backups by user", sub:"Data in completed backups of the last three days", top:8, rows:x.cv.rows.filter(u => u.size).sort((a, b) => b.size - a.size).map(u => ({name:u.u, n:u.size, text:DR.size(u.size)})), none:"No completed backup with a size."});
   if (id === "ac" && x.acStored) charts = bars({title:"Storage by user", sub:"OneDrive and mailbox together", wide:1, rows:[...new Map(x.acStored.rows.map(u => [u.u, u.total])).entries()].filter(u => u[1]).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({name, n, text:DR.size(n)})), none:"No sizes in this reading."});
+  if (form === "paper") return (more ? `<div class="pv">${more}</div>` : "") + (charts ? `<div class="charts">${charts}</div>` : "");
   const top_ = q.seg.length ? segbar(q.seg) + legend(q.seg) : "";
   return `<div class="noprint">${top_ || more ? `<section class="box viz"><div class="box-b">${top_}${more}</div></section>` : ""}${charts ? `<div class="charts">${charts}</div>` : ""}</div>`;
+}
+
+/* ---------- The printed report (PDF). It has its own layout: a summary page with rings, then one part after the other ---------- */
+const ring = (q, mid) => { let at = 0; const all_ = q.reduce((n, v) => n + v[1], 0) || 1, gap = q.length > 1 ? 1.2 : 0;
+  return `<svg class="ring" viewBox="0 0 42 42" aria-hidden="true">${q.map(([c, n]) => { const w = n / all_ * 100, o = `<circle class="${c}" cx="21" cy="21" r="15.915" pathLength="100" stroke-dasharray="${Math.max(.8, w - gap)} 100" stroke-dashoffset="${-at}"/>`; at += w; return o; }).join("")}<text x="21" y="${21 + 3.1}" text-anchor="middle"${mid.length > 4 ? ` style="font-size:7px"` : ""}>${esc(mid)}</text></svg>`; };
+// Columns with nothing in them are left out, so the others get the room.
+const isBlank = c => { const v = typeof c === "object" ? (c.v || "") + (c.s || "") : c; return !v || v === "-"; };
+function slim(head, rows, drop = []) { const keep = head.map((h, i) => !drop.includes(h) && (i === 0 || rows.some(r => !isBlank(r[i])))); return [head.filter((h, i) => keep[i]), rows.map(r => r.filter((c, i) => keep[i]))]; }
+const ptable = (head, rows, drop, cls = "") => { const [h, r] = slim(head, rows, drop); return `<table class="pt ${cls}"><thead><tr>${h.map(t => `<th>${esc(t)}</th>`).join("")}</tr></thead><tbody>${r.map(l => `<tr>${l.map(c => cellHtml(typeof c === "string" && /^[\d.,]+ [KMGT]?B$/.test(c) ? {v:c, n:1} : c)).join("")}</tr>`).join("")}</tbody></table>`; };
+function attention(x) {
+  const {s, date} = x, q = states(x), out = x.sum.issues.map(i => [{v:i.place, b:1}, i.what, i.note]), names = (l, f) => l.slice(0, 12).map(f).join(", ") + (l.length > 12 ? " and " + (l.length - 12) + " more" : "");
+  DR.dailyIssues(s.days, date).filter(e => !e.done).forEach(e => out.push([{v:"Daily issue", b:1}, e.what || e.act, [e.who, e.age ? pend(e) : "Pending"].filter(Boolean).join(". ")]));
+  if (q.av.tone === "bad") out.push([{v:"Antivirus", b:1}, q.av.text, names([...new Set(x.av.users.map(u => u.u).filter(Boolean))], u => u)]);
+  if (num(x.lic.used) !== null && num(x.lic.total) !== null && +x.lic.used > +x.lic.total) out.push([{v:"Antivirus", b:1}, "More licences used than purchased", x.lic.used + " used, " + x.lic.total + " purchased"]);
+  const late = (label, l) => { if (l.length) out.push([{v:label, b:1}, plural(l.length, "backup") + " not done for 2 days or more", names(l, u => u.u + (u.what && label === "Acronis" ? " " + u.what : "") + (u.gap === null ? " (none found)" : " (" + plural(u.gap, "day") + ")"))]); };
+  late("Commvault", lateOf(x.cv)); late("Acronis", lateOf({rows:x.acStored ? x.acStored.rows : x.acUsers.rows}));
+  if (x.acStored) { const l = x.acStored.rows.filter(r => r.error); if (l.length) out.push([{v:"Acronis", b:1}, plural(l.length, "backup") + " with an error", names(l, r => r.u + " " + r.what + ": " + r.error)]); }
+  return out;
+}
+function paper(x, secs) {
+  const {s, cfg, day, date, sum} = x, q = states(x), sec = id => secs.find(p => p.id === id), last = Array.from({length:14}, (_, i) => add(date, i - 13));
+  const mid = {rooms:() => sum.ok + sum.bad ? sum.ok + "/" + (sum.total - sum.na) : "-", net:() => sum.up + "/" + sum.lines, wifi:() => sum.wifiUp + "/" + sum.wifi, vpn:() => sum.vpnUp + "/" + sum.vpn};
+  const card = ([id, v]) => { const all_ = v.seg.reduce((n, k) => n + k[1], 0), good = (v.seg.find(k => k[0] === "ok") || [0, 0])[1], none = v.tone === "todo" && !v.seg.some(k => k[0] !== "todo");
+    return `<div class="pc ${v.tone}">${ring(v.seg.length ? v.seg : [[v.tone === "todo" ? "todo" : "ok", 1]], none ? "-" : mid[id] ? mid[id]() : all_ ? good + "/" + all_ : "0")}<div><b>${NAMES[id]}</b><span>${esc(v.text)}</span></div></div>`; };
+  const part = (title, body, o = {}) => `<section class="pp ${o.page ? "np" : ""}"><h2>${esc(title)}${o.side ? `<span>${esc(o.side)}</span>` : ""}</h2>${body}</section>`;
+  const note = p => (p.info ? `<p class="pi">${esc(p.info)}</p>` : "") + (p.warn ? `<p class="warn">${esc(p.warn)}</p>` : ""), body = p => p.text ? `<p>${esc(p.text)}</p>` : p.rows.length ? ptable(p.head, p.rows) : `<p class="muted">${esc(p.empty || "Nothing recorded.")}</p>`;
+  const att = attention(x), rooms = sec("rooms"), mark = {OK:["ok", "✓"], Issue:["bad", "✕"], NA:["na", "NA"]};
+  // Room checks: one mark for each room and item, with the remarks written out below.
+  const said = rooms.rows.flatMap(r => r.slice(1).map((c, i) => c.s ? [{v:rooms.head[i + 1], b:1}, r[0].v, c.p !== undefined ? pill(c.p, c.v) : c.v, c.s] : null).filter(Boolean));
+  const matrix = `<table class="pt pm"><thead><tr>${rooms.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rooms.rows.map(r => `<tr><td><b>${esc(r[0].v)}</b></td>${r.slice(1).map(c => { const m = mark[c.v] || (c.p === "warn" ? ["warn", "…"] : ["todo", "–"]); return `<td><i class="mk ${m[0]}">${m[1]}</i></td>`; }).join("")}</tr>`).join("")}</tbody></table><p class="mkey"><i class="mk ok">✓</i>OK <i class="mk bad">✕</i>Issue <i class="mk warn">…</i>Part checked <i class="mk na">NA</i>Not applicable <i class="mk todo">–</i>Not checked</p>`;
+  // Internet, WiFi and VPN in one table, with the last 14 days of each.
+  const strip = (k, id) => `<span class="days">${last.map(d => `<i class="${DR.lineState(((s.days[d] || {})[k] || {})[id]) || "todo"}"></i>`).join("")}</span>`;
+  const links = [["net", "Internet", DR.used(cfg.lines, day.net)], ["wifi", "WiFi", list(cfg.wifi)], ["vpn", "VPN", list(cfg.vpn)]].flatMap(([k, type, l]) => l.map((w, i) => { const n = (day[k] || {})[w.id] || {}, st = DR.lineState(n);
+    return `<tr${i ? "" : ` class="first"`}><td>${i ? "" : `<b>${type}</b>`}</td><td><b>${esc(w.name)}</b>${w.about || w.no ? `<span class="s">${esc(w.about || w.no)}</span>` : ""}</td><td>${st ? pillHtml(pill(st, st === "ok" ? "Working" : "Not working")) : `<span class="muted">Not checked</span>`}</td><td>${strip(k, w.id)}</td><td>${esc([st === "bad" && k === "net" ? n.c === "yes" ? "Complaint made." : n.c === "no" ? "Complaint not made." : "" : "", n.r].filter(Boolean).join(" ")) || "-"}</td></tr>`; })).join("");
+  const av = sec("av"), avu = sec("avu"), avn = sec("avn"), cv = sec("cv"), ac = sec("ac"), iss = sec("iss"), nt = sec("note"), pic = id => picture(id, x, "paper");
+  // Commvault: users who need attention first, with the reason. The others need only the figures.
+  const need = x.cvDay ? x.cv.rows.map(u => !!u.open && u.open.s !== "wait" || u.gap === null || u.gap > DR.LATE) : [], pickRows = b => cv.rows.filter((r, i) => need[i] === b), short_ = rows => rows.map(r => r.map(c => c.v === "Not run yet" ? {...c, s:""} : c));
+  const cvBody = !cv.rows.length ? body(cv) : [["Need attention", pickRows(true)], ["Backed up", pickRows(false)]].filter(g => g[1].length).map(([t, r]) => `<h3>${t}<span>${r.length} of ${cv.rows.length}</span></h3>${ptable(cv.head, t === "Backed up" ? short_(r) : r, t === "Backed up" ? [] : ["Content", "Total size"])}`).join("");
+  const talk = talkRows(day, (e, what, more) => [{v:what, b:1}, e.by, {v:when(e.at), n:1}, e.text, more]);
+  return `<div id="paper" class="printonly"><style>@page report{@bottom-left{content:"Chamaria Group, IT Department"}@bottom-center{content:"Daily IT Report, ${nice(date)}"}@bottom-right{content:"Page " counter(page) " of " counter(pages)}}</style>
+    <header class="pcover"><img src="cg-logo.png" width="216" height="139" alt="Chamaria Group"><div><h1>Daily IT Report</h1><p>${nice(date)}</p></div><div class="pst">${pillHtml(status(day))}${day.sub ? `<span>Submitted by</span><b>${esc(day.sub.by)}</b><span>${esc(stamp(day).slice(day.sub.by.length + 2))}</span>` : ""}</div></header>
+    ${part("Summary", `<div class="pcs">${Object.entries(q).map(card).join("")}</div>${x.missing.length ? `<p class="pi">Not filled: ${esc(x.missing.join(", "))}.</p>` : ""}`)}
+    ${part("Needs attention", att.length ? ptable(["Area", "What", "Details"], att, [], "pa") : `<p class="pi">No issues are recorded in this report.</p>`, {side:att.length ? plural(att.length, "point") : ""})}
+    ${nt ? part("Remarks", `<p class="pn">${esc(nt.text)}</p>`) : ""}
+    ${talk.length ? part("Comments and work", ptable(["Type", "By", "Time", "Text", "Details"], talk)) : ""}
+    ${part("Computers and systems", matrix + (said.length ? `<h3>Remarks on the checks</h3>${ptable(["Room", "Item", "Status", "Remarks"], said)}` : ""), {page:1, side:q.rooms.text})}
+    ${part(list(cfg.vpn).length ? "Internet, WiFi and VPN" : list(cfg.wifi).length ? "Internet and WiFi" : "Internet", `<table class="pt pl"><thead><tr><th></th><th>Connection</th><th>Status</th><th>Last 14 days</th><th>Remarks</th></tr></thead><tbody>${links}</tbody></table>`)}
+    ${iss ? part("Daily issues", body(iss), {side:q.iss.text}) : ""}
+    ${part("Antivirus: Trend Micro", note(av) + (av.rows.length ? `<div class="pf">${av.rows.map(([k, v]) => `<div class="${v.p || ""}"><b>${esc(v.v ?? v)}</b><span>${esc(k)}</span>${v.s ? `<small>${esc(v.s)}</small>` : ""}</div>`).join("")}</div>` : body(av)) + pic("av") + (avu ? `<h3>${esc(avu.title)}</h3>${body(avu)}` : "") + (avn ? `<h3>${esc(avn.title)}</h3>${body(avn)}` : ""), {page:1, side:q.av.text})}
+    ${part("Commvault backup, last three days", note(cv) + pic("cv") + cvBody, {page:cv.rows.length, side:q.cv.text})}
+    ${part("Acronis backup", note(ac) + pic("ac") + (x.acStored ? ptable(ac.head, short_(ac.rows), ["Total size of user"], "pac") : body(ac)), {page:ac.rows.length, side:q.ac.text})}</div>`;
 }
 
 /* ---------- Report for a date ---------- */
@@ -291,16 +343,16 @@ const pillHtml = c => `<span class="pill ${c.p}">${esc(c.v)}</span>`;
 const stat = (v, label, small) => `<div class="stat"><b>${esc(v)}</b><span>${esc(label)}</span>${small ? `<small>${esc(small)}</small>` : ""}</div>`;
 function drawView(date) {
   loadDetail(date);
-  const x = look(date), {sum, day} = x, secs = sections(x), notOk = x.cv.rows.filter(u => u.open).length;
+  const x = look(date), {sum, day} = x, secs = sections(x);
   const parts = []; secs.forEach(s => s.sub && parts.length ? parts[parts.length - 1].push(s) : parts.push([s]));
   main.innerHTML = `<div class="ph"><div><h1>Daily IT report</h1><p>${nice(date)}</p></div><div class="acts noprint">
       <button class="btn ghost small" data-go="${add(date, -1)}">Previous day</button><input type="date" id="vDate" aria-label="Report date" value="${date}" max="${today()}">${date < today() ? `<button class="btn ghost small" data-go="${add(date, 1)}">Next day</button>` : ""}
       <a class="btn ghost small" href="#/fill/${date}">Edit</a><button class="btn small" id="print">Print or save PDF</button><button class="btn ghost small" id="excel">Excel</button><button class="btn ghost small" id="mail">Email</button></div></div>
     <p class="meta"><span>${pillHtml(status(day))}</span>${day.sub ? `<span>Submitted by <b>${esc(stamp(day))}</b></span>` : ""}${x.missing.length ? `<span>Not filled: ${esc(x.missing.join(", "))}</span>` : ""}</p>
-    <div class="stats printonly">${stat(sum.ok + sum.bad ? sum.ok + " of " + (sum.total - sum.na) : "-", "Room checks OK", sum.bad ? sum.bad + " with an issue" : "")}${stat(sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", "Internet lines working")}${sum.wifi - sum.wifiTodo ? stat(sum.wifiUp + " of " + sum.wifi, "WiFi working") : ""}${sum.vpn - sum.vpnTodo ? stat(sum.vpnUp + " of " + sum.vpn, "VPN working") : ""}${stat(x.avRead ? x.avRead.metrics.threats_unresolved ?? "-" : x.av.found ?? "-", x.avRead ? "Threats not resolved" : "Threats found")}${stat(x.cvDay ? notOk : "-", "Commvault users needing attention")}</div>
     ${tabBar("view", [["home", NAMES.home], ...tabItems(x).filter(t => parts.some(p => p[0].id === t[0]))])}
     ${pane("view", "home", glance(x) + (sum.issues.length ? `<section class="box rep"><div class="box-h"><h2>Issues to act on</h2></div><div class="box-b">${table(["Place", "Issue", "Remarks"], sum.issues.map(i => [{v:i.place, b:1}, i.what, i.note]))}</div></section>` : "") + talkHtml(date, day))}
-    ${parts.map(p => pane("view", p[0].id === "note" ? "home" : p[0].id, picture(p[0].id, x) + `<section class="box rep"><div class="box-h"><h2>${esc(p[0].title)}</h2></div><div class="box-b">${bodyHtml(p[0])}${p.slice(1).map(s => `<h3>${esc(s.title)}</h3>${bodyHtml(s)}`).join("")}</div></section>`)).join("")}`;
+    ${parts.map(p => pane("view", p[0].id === "note" ? "home" : p[0].id, picture(p[0].id, x) + `<section class="box rep"><div class="box-h"><h2>${esc(p[0].title)}</h2></div><div class="box-b">${bodyHtml(p[0])}${p.slice(1).map(s => `<h3>${esc(s.title)}</h3>${bodyHtml(s)}`).join("")}</div></section>`)).join("")}
+    ${paper(x, secs)}`;
   $("vDate").onchange = e => { if (DW.isDate(e.target.value) && e.target.value <= today()) location.hash = "#/view/" + e.target.value; };
   $("print").onclick = () => { const t = document.title; document.title = "Daily IT report " + date; print(); document.title = t; };
   $("excel").onclick = () => excel(date); $("mail").onclick = () => mail(date);
