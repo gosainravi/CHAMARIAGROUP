@@ -181,6 +181,72 @@ const cellHtml = c => { if (typeof c !== "object") return `<td>${esc(c)}</td>`; 
 const table = (head, rows) => `<div class="scroll"><table class="t ${head.includes("Days without backup") ? "users" : ""}"><thead><tr>${head.map(h => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(cellHtml).join("")}</tr>`).join("")}</tbody></table></div>`;
 const bodyHtml = s => (s.info ? `<p class="small">${esc(s.info)}</p>` : "") + (s.warn ? `<p class="warn">${esc(s.warn)}</p>` : "") + (s.text ? `<p>${esc(s.text)}</p>` : s.rows.length ? table(s.head, s.rows) : `<p class="muted">${esc(s.empty)}</p>`);
 
+/* ---------- Tabs: one section at a time. Every section stays on the page, so printing still shows the whole report ---------- */
+const NAMES = {home:"Summary", rooms:"Computers and systems", net:"Internet", wifi:"WiFi", iss:"Daily issues", av:"Antivirus", cv:"Commvault backup", ac:"Acronis backup", send:"Remarks and submit"};
+const tabs = {dash:"home", fill:"rooms", view:"home"};
+// items: [id, name, tone, short status]
+function tabBar(view, items) {
+  if (!items.some(i => i[0] === tabs[view])) tabs[view] = items[0][0];
+  return `<div class="tabs noprint" id="tabs" role="tablist" aria-label="Report sections">${items.map(([id, name, tone, text]) => `<button type="button" role="tab" id="t-${id}" data-tab="${id}" class="${tone || ""}" aria-selected="${tabs[view] === id}" tabindex="${tabs[view] === id ? 0 : -1}"><span>${esc(name)}</span>${text ? `<small>${esc(text)}</small>` : ""}</button>`).join("")}</div>`;
+}
+const pane = (view, ids, html) => `<div class="pane" data-pane="${ids}" ${ids.includes(" ") ? "" : `role="tabpanel" aria-labelledby="t-${ids}"`} ${ids.split(" ").includes(tabs[view]) ? "" : "hidden"}>${html}</div>`;
+function steps() {
+  const box = $("steps"), all_ = [...document.querySelectorAll("#tabs [role=tab]")], i = all_.findIndex(b => b.getAttribute("aria-selected") === "true"); if (!box) return;
+  box.innerHTML = [[i - 1, "Back: ", "ghost"], [i + 1, "Next: ", ""]].map(([k, t, c]) => all_[k] ? `<button type="button" class="btn ${c}" data-jump="${all_[k].dataset.tab}">${t}${esc(NAMES[all_[k].dataset.tab])}</button>` : "<span></span>").join("");
+}
+function showTab(id, focus) {
+  const bar = $("tabs"), b = $("t-" + id); if (!bar || !b) return;
+  tabs[where()[0]] = id; tip.hidden = true;
+  bar.querySelectorAll("[role=tab]").forEach(t => { t.setAttribute("aria-selected", t === b); t.tabIndex = t === b ? 0 : -1; });
+  main.querySelectorAll(".pane").forEach(p => p.hidden = !p.dataset.pane.split(" ").includes(id));
+  steps(); if (focus) b.focus({preventScroll:true});
+  const head = document.querySelector(".top").offsetHeight + 8, y = bar.getBoundingClientRect().top;
+  if (y < head || y > innerHeight - 160) scrollBy(0, y - head);
+}
+main.addEventListener("keydown", e => {
+  if (!e.target.matches("[role=tab]") || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  const l = [...e.target.parentNode.children], i = l.indexOf(e.target); e.preventDefault();
+  showTab(l[e.key === "Home" ? 0 : e.key === "End" ? l.length - 1 : (i + (e.key === "ArrowLeft" ? l.length - 1 : 1)) % l.length].dataset.tab, true);
+});
+
+/* ---------- Pictures of one day: the coloured bars, tab colours and charts all use these counts ---------- */
+function states(x) {
+  const {sum, date} = x, di = DR.dailyIssues(x.s.days, date), pend_ = di.filter(e => !e.done).length, late = n => n ? plural(n, "backup") + " late" : "All backed up", out = {};
+  const put = (id, seg_, tone, text) => out[id] = {seg:seg_.filter(q => q[1]), tone, text};
+  put("rooms", [["ok", sum.ok, "OK"], ["bad", sum.bad, "Issue"], ["na", sum.na, "Not applicable"], ["todo", sum.todo, "Not checked"]], sum.bad ? "bad" : sum.todo ? "todo" : "ok", sum.todo === sum.total ? "Not checked" : [sum.bad ? plural(sum.bad, "issue") : "", sum.todo ? sum.todo + " left" : ""].filter(Boolean).join(", ") || "All OK");
+  const line = (id, up, down, todo, n) => put(id, [["ok", up, "Working"], ["bad", down, "Not working"], ["todo", todo, "Not checked"]], down ? "bad" : todo ? "todo" : "ok", todo === n ? "Not checked" : up + " of " + n + " working");
+  line("net", sum.up, sum.down, sum.linesTodo, sum.lines); if (sum.wifi) line("wifi", sum.wifiUp, sum.wifiDown, sum.wifiTodo, sum.wifi);
+  put("iss", [["ok", di.length - pend_, "Solved"], ["warn", pend_, "Pending"]], pend_ ? "warn" : di.length ? "ok" : "", pend_ ? pend_ + " pending" : di.length ? "All solved" : "None");
+  const open_ = x.av.found === null ? num(x.avRead && x.avRead.metrics.threats_unresolved) : Math.max(0, x.av.found - (x.av.handled || 0));
+  put("av", [["ok", x.av.found === null ? 0 : x.av.found - open_, "Handled"], ["bad", open_ || 0, "Not handled"]], open_ === null ? "todo" : open_ ? "bad" : "ok", open_ === null ? "No data" : open_ ? plural(open_, "threat") + " open" : x.av.found ? "All handled" : "No threats");
+  const cvL = lateOf(x.cv).length, cvN = x.cv.rows.length; put("cv", [["ok", cvN - cvL, "Backed up"], ["bad", cvL, "No backup for 2 days or more"]], !cvN ? "todo" : cvL ? "bad" : "ok", cvN ? late(cvL) : "No data");
+  const ac = x.acStored ? x.acStored.rows : x.acUsers.rows, acL = lateOf({rows:ac}).length, acE = ac.filter(q => q.error && !lateOf({rows:[q]}).length).length;
+  put("ac", [["ok", ac.length - acL - acE, "Backed up"], ["warn", acE, "Backed up with an error"], ["bad", acL, "No backup for 2 days or more"]], !ac.length ? "todo" : acL ? "bad" : acE ? "warn" : "ok", !ac.length ? "No data" : acL ? late(acL) : acE ? plural(acE, "error") : "All backed up");
+  return out;
+}
+const segbar = q => `<span class="sb">${q.map(([c, n, t]) => `<i class="${c}" style="flex:${n}" data-tip="${esc(t + ": " + n)}"></i>`).join("")}</span>`;
+const legend = q => `<span class="lg">${q.map(([c, n, t]) => `<span><i class="${c}"></i><b>${n}</b> ${esc(t)}</span>`).join("")}</span>`;
+const glance = x => `<section class="box noprint"><div class="box-h"><h2>All sections</h2></div><div class="box-b">${Object.entries(states(x)).map(([id, q]) => `<button type="button" class="gl" data-jump="${id}"><b>${NAMES[id]}</b>${segbar(q.seg.length ? q.seg : [[q.tone === "ok" ? "ok" : "todo", 1, q.text]])}<small>${esc(q.text)}</small></button>`).join("")}</div></section>`;
+const tabItems = x => Object.entries(states(x)).map(([id, q]) => [id, NAMES[id], q.tone, q.text]);
+function picture(id, x, form) {
+  const {s, cfg, day, date} = x, q = states(x)[id], c1 = "var(--c1)", c2 = "var(--c2)"; if (!q) return "";
+  const last = n => Array.from({length:n}, (_, i) => add(date, i - n + 1)), row_ = (name, b) => `<div class="vr"><span>${esc(name)}</span>${b}</div>`;
+  let more = "", charts = "";
+  if (id === "rooms" && !form) more = DR.used(cfg.rooms, day.rooms).map(r => { const n = DR.roomState((day.rooms || {})[r.id]); return row_(r.name, segbar([["ok", n.ok, "OK"], ["bad", n.bad, "Issue"], ["na", n.na, "Not applicable"], ["todo", n.todo, "Not checked"]].filter(v => v[1]))); }).join("");
+  if (id === "net" || id === "wifi") more = `<p class="small muted vh">Last 14 days, today's report at the right</p>`.replace("today's report", nice(date)) + (id === "net" ? DR.used(cfg.lines, day.net) : cfg.wifi).map(l => row_(l.name, `<span class="days">${last(14).map(d => { const st = DR.lineState(((s.days[d] || {})[id] || {})[l.id]); return `<i class="${st || "todo"}" data-tip="${esc(nice(d) + "\n" + ({ok:"Working", bad:"Not working"}[st] || "Not checked"))}"></i>`; }).join("")}</span>`)).join("");
+  if (id === "iss") { const p = DR.dailyIssues(s.days, date).filter(e => !e.done && e.age); if (p.length) charts = bars({title:"Days pending", sub:"Matters that are not solved yet", wide:1, rows:p.map(e => ({name:e.what || e.act || e.who, n:e.age, text:plural(e.age, "day")})).sort((a, b) => b.n - a.n)}); }
+  if (id === "av") {
+    const days = last(AVDAYS), t = days.map(d => DR.threats(s.days[d] || {}, autoAv(d))), m = x.avRead ? x.avRead.metrics : x.avAuto && x.avAuto.at.date === date ? x.avAuto.at.metrics : {}, all_ = num(m.endpoints), on = num(m.online), old = num(m.outdated), have = num(x.lic.total), used = num(x.lic.used), bar = (n, v) => row_(n, segbar(v.filter(k => k[1]))) + `<div class="vr"><span></span>${legend(v.filter(k => k[1]))}</div>`;
+    const rows = (all_ && on !== null ? bar("Computers", [["ok", on, "Online"], ["todo", Math.max(0, all_ - on), "Offline"]]) : "") + (all_ && old !== null ? bar("Updates", [["ok", Math.max(0, all_ - old), "Up to date"], ["warn", old, "Old updates"]]) : "") + (have && used !== null ? bar("Licences", used > have ? [["ok", have, "Purchased and used"], ["bad", used - have, "More than purchased"]] : [["ok", used, "Used"], ["todo", have - used, "Free"]]) : "");
+    charts = chart({title:"Threats each day", sub:"Last 7 days", days, whole:1, wide:!rows, series:[{name:"Handled", color:c1, vals:t.map(a => a.found === null ? null : Math.min(a.handled || 0, a.found))}, {name:"Not handled", color:c2, vals:t.map(a => a.found === null ? null : Math.max(0, a.found - (a.handled || 0)))}], none:"No threat figures for these days."})
+      + (rows ? `<section class="box chart"><div class="box-b"><h3>Computers and licences</h3><p>As last reported by Trend Micro</p>${rows}</div></section>` : "");
+  }
+  if (id === "cv" && x.cv.rows.length) charts = gapBars(x.cv, "Every user was backed up in the last day.", {wide:0, top:8}) + bars({title:"Largest backups by user", sub:"Data in completed backups of the last three days", top:8, rows:x.cv.rows.filter(u => u.size).sort((a, b) => b.size - a.size).map(u => ({name:u.u, n:u.size, text:DR.size(u.size)})), none:"No completed backup with a size."});
+  if (id === "ac" && x.acStored) charts = bars({title:"Storage by user", sub:"OneDrive and mailbox together", wide:1, rows:[...new Map(x.acStored.rows.map(u => [u.u, u.total])).entries()].filter(u => u[1]).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({name, n, text:DR.size(n)})), none:"No sizes in this reading."});
+  const top_ = q.seg.length ? segbar(q.seg) + legend(q.seg) : "";
+  return `<div class="noprint">${top_ || more ? `<section class="box viz"><div class="box-b">${top_}${more}</div></section>` : ""}${charts ? `<div class="charts">${charts}</div>` : ""}</div>`;
+}
+
 /* ---------- Report for a date ---------- */
 const status = d => !d.sub ? pill("warn", "Not submitted") : changed(d) ? pill("warn", "Changed after submission") : pill("ok", "Submitted");
 const stamp = d => d.sub ? d.sub.by + ", " + new Date(d.sub.at).toLocaleString("en-IN", {day:"numeric", month:"short", year:"numeric", hour:"numeric", minute:"2-digit"}) : "";
@@ -194,10 +260,10 @@ function drawView(date) {
       <button class="btn ghost small" data-go="${add(date, -1)}">Previous day</button><input type="date" id="vDate" aria-label="Report date" value="${date}" max="${today()}">${date < today() ? `<button class="btn ghost small" data-go="${add(date, 1)}">Next day</button>` : ""}
       <a class="btn ghost small" href="#/fill/${date}">Edit</a><button class="btn small" id="print">Print or save PDF</button><button class="btn ghost small" id="excel">Excel</button><button class="btn ghost small" id="mail">Email</button></div></div>
     <p class="meta"><span>${pillHtml(status(day))}</span>${day.sub ? `<span>Submitted by <b>${esc(stamp(day))}</b></span>` : ""}${x.missing.length ? `<span>Not filled: ${esc(x.missing.join(", "))}</span>` : ""}</p>
-    <div class="stats">${stat(sum.ok + sum.bad ? sum.ok + " of " + (sum.total - sum.na) : "-", "Room checks OK", sum.bad ? sum.bad + " with an issue" : "")}${stat(sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", "Internet lines working")}${sum.wifi - sum.wifiTodo ? stat(sum.wifiUp + " of " + sum.wifi, "WiFi working") : ""}${stat(x.avRead ? x.avRead.metrics.threats_unresolved ?? "-" : x.av.found ?? "-", x.avRead ? "Threats not resolved" : "Threats found")}${stat(x.cvDay ? notOk : "-", "Commvault users needing attention")}</div>
-    ${sum.issues.length ? `<section class="box rep"><div class="box-h"><h2>Issues to act on</h2></div><div class="box-b">${table(["Place", "Issue", "Remarks"], sum.issues.map(i => [{v:i.place, b:1}, i.what, i.note]))}</div></section>` : ""}
-    ${talkHtml(date, day)}
-    ${parts.map(p => `<section class="box rep"><div class="box-h"><h2>${esc(p[0].title)}</h2></div><div class="box-b">${bodyHtml(p[0])}${p.slice(1).map(s => `<h3>${esc(s.title)}</h3>${bodyHtml(s)}`).join("")}</div></section>`).join("")}`;
+    <div class="stats printonly">${stat(sum.ok + sum.bad ? sum.ok + " of " + (sum.total - sum.na) : "-", "Room checks OK", sum.bad ? sum.bad + " with an issue" : "")}${stat(sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", "Internet lines working")}${sum.wifi - sum.wifiTodo ? stat(sum.wifiUp + " of " + sum.wifi, "WiFi working") : ""}${stat(x.avRead ? x.avRead.metrics.threats_unresolved ?? "-" : x.av.found ?? "-", x.avRead ? "Threats not resolved" : "Threats found")}${stat(x.cvDay ? notOk : "-", "Commvault users needing attention")}</div>
+    ${tabBar("view", [["home", NAMES.home], ...tabItems(x).filter(t => parts.some(p => p[0].id === t[0]))])}
+    ${pane("view", "home", glance(x) + (sum.issues.length ? `<section class="box rep"><div class="box-h"><h2>Issues to act on</h2></div><div class="box-b">${table(["Place", "Issue", "Remarks"], sum.issues.map(i => [{v:i.place, b:1}, i.what, i.note]))}</div></section>` : "") + talkHtml(date, day))}
+    ${parts.map(p => pane("view", p[0].id === "note" ? "home" : p[0].id, picture(p[0].id, x) + `<section class="box rep"><div class="box-h"><h2>${esc(p[0].title)}</h2></div><div class="box-b">${bodyHtml(p[0])}${p.slice(1).map(s => `<h3>${esc(s.title)}</h3>${bodyHtml(s)}`).join("")}</div></section>`)).join("")}`;
   $("vDate").onchange = e => { if (DW.isDate(e.target.value) && e.target.value <= today()) location.hash = "#/view/" + e.target.value; };
   $("print").onclick = () => { const t = document.title; document.title = "Daily IT report " + date; print(); document.title = t; };
   $("excel").onclick = () => excel(date); $("mail").onclick = () => mail(date);
@@ -240,7 +306,7 @@ function say(date, kind, re) {
 main.addEventListener("input", e => { const D = e.target.dataset; if (D.dr) (drafts[D.dr] = drafts[D.dr] || {})[D.f] = e.target.value; });
 main.addEventListener("click", e => {
   const b = e.target.closest("button,a[data-talk]"), [view, date] = where(); if (!b) return;
-  if (b.matches("a")) { toTalk = true; return; }
+  if (b.matches("a")) { toTalk = true; tabs.view = "home"; return; }
   if (view !== "view") return;
   if (b.dataset.say) say(date, b.dataset.say, b.dataset.re);
   else if (b.dataset.kind) { (drafts[date] = drafts[date] || {}).k = b.dataset.kind; redraw(`[data-kind="${b.dataset.kind}"]`); }
@@ -276,9 +342,9 @@ const open_ = u => window.open(u, "_blank", "noopener");
 
 /* ---------- Daily report form ---------- */
 const pend = e => plural(e.age, "day") + " pending", issPill = e => e.done ? pill("ok", "Solved") : pill("warn", "Pending", e.age ? "For " + plural(e.age, "day") : "");
-function issuesForm(date, day, n) {
+function issuesForm(date, day) {
   const mine = Object.entries(day.iss || {}).sort((a, b) => (a[1].at || "") < (b[1].at || "") ? -1 : 1), old = DR.dailyIssues(all().days, date).filter(e => e.old), PS = [["open", "Pending"], ["done", "Solved"]];
-  return `<section class="box" id="f-iss"><div class="box-h"><h2>${n}. Daily issues</h2><span class="sub">Troubleshooting, complaints and old pending matters</span></div><div class="box-b">
+  return `<section class="box" id="f-iss"><div class="box-h"><h2>Daily issues</h2><span class="sub">Troubleshooting, complaints and old pending matters</span></div><div class="box-b">
     ${old.length ? `<h3 class="ih">Pending from earlier days</h3>${old.map(e => `<div class="iss"><div class="iss-t"><div><b>${esc(e.what || e.act)}</b><small>${esc([e.type, e.who, "Since " + nice(e.since), pend(e)].filter(Boolean).join(". "))}</small>${e.last && !e.now && e.last.r ? `<small>Last update, ${nice(e.last.date)}: ${esc(e.last.r)}</small>` : e.act && e.what ? `<small>Done so far: ${esc(e.act)}</small>` : ""}</div>${seg(`data-isu="${esc(e.id)}" aria-label="Status today"`, (e.now || {}).s, PS)}</div>
       <label class="fld">Update for this day<textarea rows="2" maxlength="1000" data-iur="${esc(e.id)}">${esc((e.now || {}).r)}</textarea></label></div>`).join("")}` : ""}
     ${old.length && mine.length ? `<h3 class="ih">New in this report</h3>` : ""}
@@ -302,25 +368,28 @@ function drawFill(date) {
   main.innerHTML = `<div class="ph"><div><h1>Daily report</h1><p>${nice(date)}. Entries save as you make them.</p></div><div class="acts"><button class="btn ghost small" data-go="${add(date, -1)}">Previous day</button><input type="date" id="fDate" aria-label="Report date" value="${date}" max="${today()}">${date < today() ? `<button class="btn ghost small" data-go="${add(date, 1)}">Next day</button>` : ""}<a class="btn ghost small" href="#/view/${date}">View report</a></div></div>
   <div id="fStatus">${fillStatus(x)}</div>
   ${workHtml(all())}
-  <section class="box"><div class="box-h"><h2>1. Daily checking by location</h2><button type="button" class="btn ghost small" id="restOk">Mark the rest of this room OK</button></div><div class="box-b">
-    <div class="rooms" role="group" aria-label="Location">${rooms.map(q => { const n = DR.roomState((day.rooms || {})[q.id]); return `<button type="button" data-room="${esc(q.id)}" aria-pressed="${q.id === room}">${esc(q.name)}<small>${n.bad ? n.bad + (n.bad === 1 ? " issue" : " issues") + (n.todo ? ", " + n.todo + " left" : "") : n.todo ? n.todo + " left" : "Done"}</small></button>`; }).join("")}</div>
-    ${ITEMS.map(i => `<div class="item"><b>${i.name}</b><div class="cks">${i.checks.map(([k, label]) => `<div class="ck"><span id="l-${i.id}-${k}">${label}</span>${seg(`data-ck="${i.id}.${k}" aria-labelledby="l-${i.id}-${k}"`, c[i.id + "." + k], [["ok", "OK"], ["bad", "Issue"], ["na", "NA"]])}<textarea rows="2" data-rk="${i.id}.${k}" aria-label="${i.name}, ${label} remarks" placeholder="Remarks" maxlength="500">${esc(DR.remark(r, i, k))}</textarea></div>`).join("")}</div></div>`).join("")}</div></section>
-  <section class="box"><div class="box-h"><h2>2. Office internet lines</h2></div><div class="box-b">
-    ${lines.map(l => { const n = (day.net || {})[l.id] || {}; return `<div class="line"><div><b>${esc(l.name)}</b><div class="tel">${l.no ? "Phone " + esc(l.no) : '<a href="#/setup">Add the phone number in Setup</a>'}</div></div>${seg(`data-nets="${esc(l.id)}" aria-label="${esc(l.name)} status"`, n.s, [["ok", "Working"], ["bad", "Not working"]])}${n.s === "bad" ? `<div class="cmp"><span id="cm-${esc(l.id)}">Complaint made?</span>${seg(`data-netc="${esc(l.id)}" aria-labelledby="cm-${esc(l.id)}"`, n.c, [["yes", "Yes"], ["no", "No"]])}</div>` : ""}<label class="rem">Remarks<textarea rows="2" maxlength="500" data-net="${esc(l.id)}|r">${esc(n.r)}</textarea></label></div>`; }).join("")}</div></section>
-  ${list(cfg.wifi).length ? `<section class="box"><div class="box-h"><h2>3. WiFi check</h2></div><div class="box-b">
-    ${cfg.wifi.map(w => { const n = (day.wifi || {})[w.id] || {}; return `<div class="line"><div><b>${esc(w.name)}</b><div class="muted small">Internet</div></div>${seg(`data-wf="${w.id}" aria-label="${esc(w.name)} internet"`, n.s, [["ok", "Working"], ["bad", "Not working"]])}<label class="rem">Remarks<textarea rows="2" maxlength="500" data-wr="${w.id}">${esc(n.r)}</textarea></label></div>`; }).join("")}</div></section>` : ""}
-  ${issuesForm(date, day, list(cfg.wifi).length ? 4 : 3)}
-  <h2>${list(cfg.wifi).length ? 5 : 4}. Antivirus and backup</h2>
-  <label class="drop" id="drop"><input type="file" id="files" accept=".pdf,.xlsx,.xls,.csv" multiple><span class="btn small">Upload reports</span><span class="muted small">Trend Micro, Commvault and Acronis reports in PDF, Excel or CSV. Several files can be added together, or dropped here.</span><ul role="status">${said.map(s => `<li>${esc(s)}</li>`).join("")}</ul></label>
-  <section class="box"><div class="box-h"><h2>Antivirus: Trend Micro</h2>${x.avRead ? `<span class="sub">IT portal data at ${esc(x.avRead.time.slice(0, 5))}</span>` : ""}</div><div class="box-b">${bodyHtml(secs.find(s => s.id === "av"))}
+  <div id="fTabs">${fillTabs(x)}</div>
+  ${pane("fill", "rooms", picture("rooms", x, 1) + `<section class="box"><div class="box-h"><h2>Daily checking by location</h2><button type="button" class="btn ghost small" id="restOk">Mark the rest of this room OK</button></div><div class="box-b">
+    <div class="rooms" role="group" aria-label="Location">${rooms.map(q => { const n = DR.roomState((day.rooms || {})[q.id]); return `<button type="button" data-room="${esc(q.id)}" aria-pressed="${q.id === room}">${esc(q.name)}<small>${n.bad ? n.bad + (n.bad === 1 ? " issue" : " issues") + (n.todo ? ", " + n.todo + " left" : "") : n.todo ? n.todo + " left" : "Done"}</small>${segbar([["ok", n.ok, "OK"], ["bad", n.bad, "Issue"], ["na", n.na, "Not applicable"], ["todo", n.todo, "Not checked"]].filter(v => v[1]))}</button>`; }).join("")}</div>
+    ${ITEMS.map(i => `<div class="item"><b>${i.name}</b><div class="cks">${i.checks.map(([k, label]) => `<div class="ck"><span id="l-${i.id}-${k}">${label}</span>${seg(`data-ck="${i.id}.${k}" aria-labelledby="l-${i.id}-${k}"`, c[i.id + "." + k], [["ok", "OK"], ["bad", "Issue"], ["na", "NA"]])}<textarea rows="2" data-rk="${i.id}.${k}" aria-label="${i.name}, ${label} remarks" placeholder="Remarks" maxlength="500">${esc(DR.remark(r, i, k))}</textarea></div>`).join("")}</div></div>`).join("")}</div></section>`)}
+  ${pane("fill", "net", picture("net", x, 1) + `<section class="box"><div class="box-h"><h2>Office internet lines</h2></div><div class="box-b">
+    ${lines.map(l => { const n = (day.net || {})[l.id] || {}; return `<div class="line"><div><b>${esc(l.name)}</b><div class="tel">${l.no ? "Phone " + esc(l.no) : '<a href="#/setup">Add the phone number in Setup</a>'}</div></div>${seg(`data-nets="${esc(l.id)}" aria-label="${esc(l.name)} status"`, n.s, [["ok", "Working"], ["bad", "Not working"]])}${n.s === "bad" ? `<div class="cmp"><span id="cm-${esc(l.id)}">Complaint made?</span>${seg(`data-netc="${esc(l.id)}" aria-labelledby="cm-${esc(l.id)}"`, n.c, [["yes", "Yes"], ["no", "No"]])}</div>` : ""}<label class="rem">Remarks<textarea rows="2" maxlength="500" data-net="${esc(l.id)}|r">${esc(n.r)}</textarea></label></div>`; }).join("")}</div></section>`)}
+  ${list(cfg.wifi).length ? pane("fill", "wifi", picture("wifi", x, 1) + `<section class="box"><div class="box-h"><h2>WiFi check</h2></div><div class="box-b">
+    ${cfg.wifi.map(w => { const n = (day.wifi || {})[w.id] || {}; return `<div class="line"><div><b>${esc(w.name)}</b><div class="muted small">Internet</div></div>${seg(`data-wf="${w.id}" aria-label="${esc(w.name)} internet"`, n.s, [["ok", "Working"], ["bad", "Not working"]])}<label class="rem">Remarks<textarea rows="2" maxlength="500" data-wr="${w.id}">${esc(n.r)}</textarea></label></div>`; }).join("")}</div></section>`) : ""}
+  ${pane("fill", "iss", picture("iss", x, 1) + issuesForm(date, day))}
+  ${pane("fill", "av cv ac", `<label class="drop" id="drop"><input type="file" id="files" accept=".pdf,.xlsx,.xls,.csv" multiple><span class="btn small">Upload reports</span><span class="muted small">Trend Micro, Commvault and Acronis reports in PDF, Excel or CSV. Several files can be added together, or dropped here.</span><ul role="status">${said.map(s => `<li>${esc(s)}</li>`).join("")}</ul></label>`)}
+  ${pane("fill", "av", picture("av", x, 1) + `<section class="box"><div class="box-h"><h2>Antivirus: Trend Micro</h2>${x.avRead ? `<span class="sub">IT portal data at ${esc(x.avRead.time.slice(0, 5))}</span>` : ""}</div><div class="box-b">${bodyHtml(secs.find(s => s.id === "av"))}
     ${(s => s ? `<h3>${esc(s.title)}</h3>${bodyHtml(s)}` : "")(secs.find(s => s.id === "avu"))}
     <details class="more" ${x.avAuto ? "" : "open"}><summary>Enter or correct figures</summary><div class="flds">${f("t.found", "Threats found", t.found)}${f("t.handled", "Threats handled", t.handled)}${f("lic.total", "Licences purchased", lic.total, x.lic.total)}${f("lic.used", "Licences used", lic.used, x.lic.used)}${f("lic.expiry", "Licence valid until", lic.expiry, "", "date")}</div>
     <h3>Threats by user, entered by hand</h3><div id="avUsers">${users.map(userRow).join("")}</div><button type="button" class="btn ghost small" id="addUser">Add a row</button></details>
-    <label class="fld" style="margin-top:14px">Antivirus remarks<input type="text" data-av="note" maxlength="500" value="${esc(av.note)}"></label></div></section>
-  ${["cv", "ac"].map(id => { const s = secs.find(q => q.id === id); return `<section class="box"><div class="box-h"><h2>${esc(s.title)}</h2></div><div class="box-b">${bodyHtml(s)}</div></section>`; }).join("")}
-  <section class="box"><div class="box-h"><h2>Remarks and submission</h2></div><div class="box-b"><label class="fld">Remarks for the day<textarea id="note" rows="3" maxlength="2000">${esc(day.note)}</textarea></label>
-    <div class="acts" style="margin-top:14px;align-items:flex-end"><label class="fld">Submitted by<select id="by">${["", ...SUBMITTERS].map(n => `<option value="${esc(n)}"${n === ((day.sub || {}).by || localStorage.getItem("dailyItBy")) ? " selected" : ""}>${esc(n || "Choose a name")}</option>`).join("")}</select></label><button type="button" class="btn" id="submit">${day.sub ? "Submit again" : "Submit report"}</button></div></div></section>`;
+    <label class="fld" style="margin-top:14px">Antivirus remarks<input type="text" data-av="note" maxlength="500" value="${esc(av.note)}"></label></div></section>`)}
+  ${["cv", "ac"].map(id => { const s = secs.find(q => q.id === id); return pane("fill", id, picture(id, x, 1) + `<section class="box"><div class="box-h"><h2>${esc(s.title)}</h2></div><div class="box-b">${bodyHtml(s)}</div></section>`); }).join("")}
+  ${pane("fill", "send", glance(x) + `<section class="box"><div class="box-h"><h2>Remarks and submission</h2></div><div class="box-b"><label class="fld">Remarks for the day<textarea id="note" rows="3" maxlength="2000">${esc(day.note)}</textarea></label>
+    <div class="acts" style="margin-top:14px;align-items:flex-end"><label class="fld">Submitted by<select id="by">${["", ...SUBMITTERS].map(n => `<option value="${esc(n)}"${n === ((day.sub || {}).by || localStorage.getItem("dailyItBy")) ? " selected" : ""}>${esc(n || "Choose a name")}</option>`).join("")}</select></label><button type="button" class="btn" id="submit">${day.sub ? "Submit again" : "Submit report"}</button></div></div></section>`)}
+  <div class="steps" id="steps"></div>`;
+  steps();
 }
+const fillTabs = x => tabBar("fill", [...tabItems(x), ["send", NAMES.send, x.day.sub && !changed(x.day) ? "ok" : "todo", status(x.day).v]]);
 const fillStatus = x => `<p class="meta"><span>${pillHtml(status(x.day))}</span>${x.day.sub ? `<span>Submitted by <b>${esc(stamp(x.day))}</b></span>` : ""}${x.missing.length ? `<span>Still to fill: ${esc(x.missing.join(", "))}</span>` : "<span>Everything is filled.</span>"}</p>`;
 const userRow = u => `<div class="urow"><input type="text" data-u="u" aria-label="User or computer" placeholder="User or computer" value="${esc(u.u)}"><input type="text" data-u="threat" aria-label="Threat" placeholder="Threat" value="${esc(u.threat)}"><input type="number" min="0" data-u="n" aria-label="Count" placeholder="Count" value="${esc(u.n)}"><input type="text" data-u="action" aria-label="Action taken" placeholder="Action taken" value="${esc(u.action)}"><button type="button" class="btn ghost small" data-del>Remove</button></div>`;
 const setIn = (o, path, v) => { const p = path.split("."), k = p.pop(); p.forEach(n => o = o[n] = o[n] || {}); if (v === "" || v === undefined) delete o[k]; else o[k] = v; };
@@ -342,13 +411,14 @@ main.addEventListener("input", e => {
   else if (D.u) saveUsers(date);
   else if (el.id === "note") edit(date, d => { d.note = v; });
   else return;
-  $("fStatus").innerHTML = fillStatus(look(date));
+  const x = look(date); $("fStatus").innerHTML = fillStatus(x); $("fTabs").innerHTML = fillTabs(x);
 });
 main.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const [view, date] = where();
   if (b.dataset.go) { location.hash = "#/" + view + "/" + b.dataset.go; return; }
-  if (b.dataset.jump) { $(b.dataset.jump).scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth"}); return; }
+  if (b.dataset.jump) { showTab(b.dataset.jump, true); return; }
+  if (b.dataset.tab) { showTab(b.dataset.tab); return; }
   if (view === "dash" && b.dataset.r) { range = +b.dataset.r; draw(); return; }
   if (view !== "fill") return;
   const s = b.closest(".seg");
@@ -374,7 +444,7 @@ function submit(date) {
   const by = $("by").value.trim(); if (!by) { toast("Choose the name of the person submitting."); $("by").focus(); return; }
   const x = look(date); if (x.missing.length && !confirm("Still to fill: " + x.missing.join(", ") + ".\n\nSubmit the report anyway?")) return;
   localStorage.setItem("dailyItBy", by);
-  if (edit(date, d => { d.sub = {by, acct:DWSync.user() || "", at:new Date().toISOString(), sig:sigOf(d)}; })) { location.hash = "#/view/" + date; toast("Report for " + nice(date) + " submitted."); }
+  if (edit(date, d => { d.sub = {by, acct:DWSync.user() || "", at:new Date().toISOString(), sig:sigOf(d)}; })) { tabs.view = "home"; location.hash = "#/view/" + date; toast("Report for " + nice(date) + " submitted."); }
 }
 
 /* ---------- Files ---------- */
@@ -446,8 +516,8 @@ function bars(o) {
 const count = (m, k, n = 1) => m.set(k, (m.get(k) || 0) + n);
 const ranked = (m, unit) => [...m].filter(([, n]) => n).map(([name, n]) => ({name, n, text:unit ? plural(n, unit) : ""})).sort((x, y) => y.n - x.n || x.name.localeCompare(y.name));
 const pct = (n, of) => of ? Math.round(n / of * 100) + "%" : "-";
-const PARTS = [["d-rooms", "Room checks"], ["d-net", "Internet and WiFi"], ["d-av", "Antivirus"], ["d-cv", "Commvault backup"], ["d-ac", "Acronis backup"], ["d-iss", "Daily issues"]];
-const gapBars = (t, none) => bars({title:"Days without backup, by user", sub:"Days since each user's last completed backup, up to today", wide:1, none, top:15,
+const PARTS = ["rooms", "net", "av", "cv", "ac", "iss", "wifi"];
+const gapBars = (t, none, o) => bars({title:"Days without backup, by user", sub:"Days since each user's last completed backup", wide:1, none, top:15, ...o,
   rows:lateOf(t).map(u => ({name:u.u, n:u.gap === null ? 0 : u.gap, text:u.gap === null ? "No backup" : plural(u.gap, "day"), tip:u.u + "\nLast backup: " + (u.lastOk ? nice(u.lastOk) : "none found") + (u.open && u.open.reason ? "\n" + u.open.reason : "")}))});
 // One figure on the board at the top. ok is true, false, or null when there is nothing to judge.
 const cell = (to, label, v, small, ok) => `<button type="button" data-jump="${to}" class="${ok === null ? "" : ok ? "ok" : "bad"}"><span>${esc(label)}</span><b>${esc(v)}</b><small>${esc(small)}</small></button>`;
@@ -470,6 +540,7 @@ function drawDash() {
   // Internet lines
   const lines = cfg.lines.filter(l => !l.off).map(l => { const rec = days.map(d => (D(d).net || {})[l.id]), st = rec.map(DR.lineState), n = q => st.filter(v => v === q).length, c = q => rec.filter(v => DR.lineState(v) === "bad" && (v.c || "") === q).length; return {l, st, days:n("ok") + n("bad"), ok:n("ok"), bad:n("bad"), yes:c("yes"), no:c("no"), open:c("")}; }), sumL = k => lines.reduce((n, q) => n + q[k], 0);
   const lineDays = sumL("days"), lineBad = sumL("bad"), perDay = k => days.map((d, i) => lines.some(q => q.st[i]) ? lines.filter(q => q.st[i] === k).length : null);
+  const wf = cfg.wifi.map(w => { const st = days.map(d => DR.lineState((D(d).wifi || {})[w.id])); return {w, st, up:st.filter(v => v === "ok").length, no:st.filter(v => v === "bad").length}; }), wfDay = k => days.map((d, i) => wf.some(q => q.st[i]) ? wf.filter(q => q.st[i] === k).length : null);
   // Antivirus. A day without counts of its own shows the threats the IT portal had open.
   const avs = days.map(d => DR.threats(D(d), autoAv(d))), open = days.map((d, i) => avs[i].found === null && tmM.has(d) ? num(tmM.get(d).threats_unresolved) : null), byUser = new Map(), byThreat = new Map();
   avs.forEach((a, i) => { const named = a.users.some(u => u.threat); a.users.forEach(u => { const n = num(u.n) ?? 1; count(byUser, u.u || "Not named", n); if (u.threat) count(byThreat, u.threat, n); }); if (a.auto && !named) Object.entries(autoAv(days[i]).threats).forEach(([k, n]) => count(byThreat, k, n)); });
@@ -481,23 +552,25 @@ function drawDash() {
   const acS = ac ? ac.metrics : {}, two = (m, i) => days.map(d => m.has(d) ? m.get(d)[i] : null);
   // Daily issues
   const isDay = days.map(d => DR.dailyIssues(s.days, d)), isNew = isDay.flatMap(r => r.filter(e => !e.old)), isAdd = isDay.map(r => r.filter(e => !e.old).length), isEnd = isDay.map(r => r.filter(e => e.done).length), isOpen = isDay[isDay.length - 1].filter(e => !e.done);
-  const part = (i, note, stats, body) => `<section class="rtype" id="${PARTS[i][0]}" aria-labelledby="${PARTS[i][0]}-h"><div class="rtype-h"><h2 id="${PARTS[i][0]}-h">${PARTS[i][1]}</h2><span class="muted small">${esc(note)}</span></div><div class="stats">${stats}</div><div class="charts">${body}</div></section>`;
+  const part = (i, note, stats, body) => pane("dash", PARTS[i], `<section class="rtype"><div class="rtype-h"><h2>${NAMES[PARTS[i]]}</h2><span class="muted small">${esc(note)}</span></div><div class="stats">${stats}</div><div class="charts">${body}</div></section>`);
   main.innerHTML = `<div class="ph"><div><h1>Daily IT report</h1><p>${nice(now)}</p></div><div class="acts"><span class="seg" role="group" aria-label="Period">${[7, 30, 90].map(n => `<button type="button" data-r="${n}" aria-pressed="${range === n}">${n} days</button>`).join("")}</span></div></div>
   ${stale.map(([n, r]) => `<p class="warn">The IT portal has not received ${esc(n)} data since ${nice(r.date)}. Later days need an uploaded report.</p>`).join("")}${feedState === "bad" ? `<p class="warn">The IT portal's backup and antivirus data could not be read. Entries and uploaded reports are still shown.</p>` : ""}
-  <div class="board"><div class="today ${t.sub ? "done" : ""}"><span class="small">Today's report</span><b>${t.sub ? "Submitted" : "Pending"}</b><p>${t.sub ? esc(stamp(t)) : DR.hasData(t) ? "Started, not submitted yet" : "Not started yet"}</p><a class="btn small" href="#/fill">${t.sub ? "Edit today's report" : "Fill today's report"}</a></div>
-  <div class="cells">${cell("d-rooms", "Room checks with an issue", sum && sum.ok + sum.bad ? sum.bad : "-", !sum || !(sum.ok + sum.bad) ? "Not checked yet" : ago(last), sum && sum.ok + sum.bad ? !sum.bad : null)}${cell("d-net", "Internet lines working", sum && sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", sum && sum.lines - sum.linesTodo ? ago(last) : "Not checked yet", sum && sum.lines - sum.linesTodo ? !sum.down : null)}${cell("d-net", "WiFi working", sum && sum.wifi - sum.wifiTodo ? sum.wifiUp + " of " + sum.wifi : "-", sum && sum.wifi - sum.wifiTodo ? ago(last) : "Not checked yet", sum && sum.wifi - sum.wifiTodo ? !sum.wifiDown : null)}${avAny ? cell("d-av", "Threats found", avN, (avN > avH ? avN - avH + " not handled" : avN ? "All handled" : "None") + ". Last " + range + " days", avN <= avH) : cell("d-av", "Threats not resolved", tm ? tm.metrics.threats_unresolved ?? "-" : "-", tm ? ago(tm.date) : "No reading yet", tm && num(tm.metrics.threats_unresolved) !== null ? !+tm.metrics.threats_unresolved : null)}${cell("d-cv", "Commvault users without backup", x.cv.rows.length ? lateOf(x.cv).length : "-", x.cv.rows.length ? "For 2 days or more" : "No reading yet", x.cv.rows.length ? !lateOf(x.cv).length : null)}${x.acUsers.rows.length || !acS.storage_tb ? cell("d-ac", "Acronis users without backup", x.acUsers.rows.length ? lateOf(x.acUsers).length : "-", x.acUsers.rows.length ? "For 2 days or more" : "No reading yet", x.acUsers.rows.length ? !lateOf(x.acUsers).length : null) : cell("d-ac", "Acronis cloud storage", acS.storage_tb + " TB", ago(ac.date), null)}</div></div>
+  ${tabBar("dash", [["home", "Overview"], ...Object.keys(NAMES).filter(k => PARTS.includes(k)).map(k => [k, NAMES[k]])])}
+  ${pane("dash", "home", `<div class="board"><div class="today ${t.sub ? "done" : ""}"><span class="small">Today's report</span><b>${t.sub ? "Submitted" : "Pending"}</b><p>${t.sub ? esc(stamp(t)) : DR.hasData(t) ? "Started, not submitted yet" : "Not started yet"}</p><a class="btn small" href="#/fill">${t.sub ? "Edit today's report" : "Fill today's report"}</a></div>
+  <div class="cells">${cell("rooms", "Room checks with an issue", sum && sum.ok + sum.bad ? sum.bad : "-", !sum || !(sum.ok + sum.bad) ? "Not checked yet" : ago(last), sum && sum.ok + sum.bad ? !sum.bad : null)}${cell("net", "Internet lines working", sum && sum.lines - sum.linesTodo ? sum.up + " of " + sum.lines : "-", sum && sum.lines - sum.linesTodo ? ago(last) : "Not checked yet", sum && sum.lines - sum.linesTodo ? !sum.down : null)}${cell("wifi", "WiFi working", sum && sum.wifi - sum.wifiTodo ? sum.wifiUp + " of " + sum.wifi : "-", sum && sum.wifi - sum.wifiTodo ? ago(last) : "Not checked yet", sum && sum.wifi - sum.wifiTodo ? !sum.wifiDown : null)}${avAny ? cell("av", "Threats found", avN, (avN > avH ? avN - avH + " not handled" : avN ? "All handled" : "None") + ". Last " + range + " days", avN <= avH) : cell("av", "Threats not resolved", tm ? tm.metrics.threats_unresolved ?? "-" : "-", tm ? ago(tm.date) : "No reading yet", tm && num(tm.metrics.threats_unresolved) !== null ? !+tm.metrics.threats_unresolved : null)}${cell("cv", "Commvault users without backup", x.cv.rows.length ? lateOf(x.cv).length : "-", x.cv.rows.length ? "For 2 days or more" : "No reading yet", x.cv.rows.length ? !lateOf(x.cv).length : null)}${x.acUsers.rows.length || !acS.storage_tb ? cell("ac", "Acronis users without backup", x.acUsers.rows.length ? lateOf(x.acUsers).length : "-", x.acUsers.rows.length ? "For 2 days or more" : "No reading yet", x.acUsers.rows.length ? !lateOf(x.acUsers).length : null) : cell("ac", "Acronis cloud storage", acS.storage_tb + " TB", ago(ac.date), null)}</div></div>
   ${workHtml(s)}
   ${pendingHtml(s)}
   ${sum && sum.issues.length ? `<section class="box"><div class="box-h"><h2>Issues in the latest report</h2><span class="sub">${nice(last)}</span></div><div class="box-b">${table(["Place", "Issue", "Remarks"], sum.issues.map(i => [{v:i.place, b:1}, i.what, i.note]))}</div></section>` : ""}
-  <section class="box"><div class="box-h"><h2>Submitted reports</h2><span class="sub">${subs} of ${range} days</span></div><div class="box-b"><div class="key"><span><i style="background:var(--ok)"></i>Submitted</span><span><i style="background:var(--warn)"></i>Started, not submitted</span><span><i style="background:var(--line)"></i>No report</span></div><div class="cal" style="--n:${{7:7, 30:15, 90:18}[range]}">${days.map(d => { const v = D(d), k = v.sub ? "sub" : DR.hasData(v) ? "part" : ""; return `<a class="${k}" href="#/view/${d}" aria-label="${nice(d)}, ${k === "sub" ? "submitted" : k ? "started, not submitted" : "no report"}"><b>${+d.slice(8)}</b>${short(d).split(" ")[1]}</a>`; }).join("")}</div></div></section>
-  <div class="jump" role="group" aria-label="Go to a report type">${PARTS.map(([id, n]) => `<button type="button" data-jump="${id}">${n}</button>`).join("")}</div>
+  <section class="box"><div class="box-h"><h2>Submitted reports</h2><span class="sub">${subs} of ${range} days</span></div><div class="box-b"><div class="key"><span><i style="background:var(--ok)"></i>Submitted</span><span><i style="background:var(--warn)"></i>Started, not submitted</span><span><i style="background:var(--line)"></i>No report</span></div><div class="cal" style="--n:${{7:7, 30:15, 90:18}[range]}">${days.map(d => { const v = D(d), k = v.sub ? "sub" : DR.hasData(v) ? "part" : ""; return `<a class="${k}" href="#/view/${d}" aria-label="${nice(d)}, ${k === "sub" ? "submitted" : k ? "started, not submitted" : "no report"}"><b>${+d.slice(8)}</b>${short(d).split(" ")[1]}</a>`; }).join("")}</div></div></section>`)}
   ${part(0, "Checked in person each day", stat(roomDays + " of " + range, "Days checked") + stat(pct(rOk, rOk + rBad), "Checks that were OK") + stat(rBad, "Checks with an issue") + stat((ranked(byRoom)[0] || {name:"-"}).name, "Most issues"),
     chart({title:"Room checks each day", sub:"Checks marked OK and checks with an issue", days, whole:1, wide:1, series:[{name:"OK", color:c1, vals:sums.map(n => n && n.ok + n.bad ? n.ok : null)}, {name:"Issue", color:c2, vals:sums.map(n => n && n.ok + n.bad ? n.bad : null)}], none:"No room checks in this period yet."})
     + bars({title:"Issues by location", sub:"Checks with an issue in this period", rows:ranked(byRoom), none:"No room issues in this period."}) + bars({title:"Issues by equipment", sub:"Which checks failed most often", rows:ranked(byItem), none:"No room issues in this period."}))}
   ${part(1, "Checked in person each day", stat(pct(lineDays - lineBad, lineDays), "Line checks working") + stat(lineBad, "Line checks not working") + stat(sumL("yes"), "Complaints made") + stat(sumL("no") + sumL("open"), "Not working, no complaint recorded"),
     `<section class="box wide"><div class="box-b">${table(["Line", "Phone number", "Days checked", "Working", "Not working", "Complaint made", "Complaint not made"], lines.map(q => [{v:q.l.name, b:1}, {v:q.l.no || "-", n:1}, String(q.days), String(q.ok), q.bad ? pill("bad", String(q.bad)) : "0", String(q.yes), q.no ? pill("bad", String(q.no)) : "0"]))}</div></section>`
-    + `<section class="box wide"><div class="box-b">${table(["WiFi", "Days checked", "Working", "Not working"], cfg.wifi.map(w => { const st = days.map(d => DR.lineState((D(d).wifi || {})[w.id])), up = st.filter(v => v === "ok").length, no = st.filter(v => v === "bad").length; return [{v:w.name, b:1}, String(up + no), String(up), no ? pill("bad", String(no)) : "0"]; }))}</div></section>`
     + chart({title:"Internet lines each day", sub:"Lines working and not working", days, whole:1, wide:1, series:[{name:"Working", color:c1, vals:perDay("ok")}, {name:"Not working", color:c2, vals:perDay("bad")}], none:"No internet checks in this period yet."}))}
+  ${part(6, "Checked in person each day", stat(wf.reduce((n, q) => n + q.up + q.no, 0), "WiFi checks") + stat(wf.reduce((n, q) => n + q.no, 0), "Checks not working"),
+    `<section class="box wide"><div class="box-b">${table(["WiFi", "Days checked", "Working", "Not working"], wf.map(({w, up, no}) => { return [{v:w.name, b:1}, String(up + no), String(up), no ? pill("bad", String(no)) : "0"]; }))}</div></section>`
+    + chart({title:"WiFi each day", sub:"WiFi networks working and not working", days, whole:1, wide:1, series:[{name:"Working", color:c1, vals:wfDay("ok")}, {name:"Not working", color:c2, vals:wfDay("bad")}], none:"No WiFi checks in this period yet."}))}
   ${part(2, "Trend Micro" + (tmD || tm ? ", last reading " + at((tmD && (!tm || tmD.date >= tm.date) ? tmD : tm).date) : ""), stat(avAny ? avN : "-", "Threats found") + stat(avAny ? pct(avH, avN) : "-", "Threats handled") + stat(avAny ? byUser.size : "-", "Users with a threat") + stat(pcNow ? pcNow.metrics.online + " of " + pcNow.metrics.endpoints : "-", "Computers online", pcNow ? ago(pcNow.date) : "") + stat(num(lic.total) === null ? "-" : (lic.used ?? "-") + " of " + lic.total, "Licences used", [num(lic.used) !== null && +lic.used > +lic.total ? lic.used - lic.total + " more than purchased" : "", lic.from ? "As of " + nice(lic.from) : ""].filter(Boolean).join(". ")),
     chart({title:"Threats each day", sub:open.some(v => v !== null) ? "Handled and not handled. Older days show the threats the IT portal had open" : "Handled and not handled", days, whole:1, wide:1, series:[{name:"Handled", color:c1, vals:avs.map(a => a.found === null ? null : Math.min(a.handled || 0, a.found))}, {name:"Not handled", color:c2, vals:avs.map((a, i) => a.found === null ? open[i] : Math.max(0, a.found - (a.handled || 0)))}], none:"No Trend Micro data in this period."})
     + bars({title:"Threats by user", sub:"User or computer, in this period", rows:ranked(byUser), none:"No user-wise threats in this period."}) + bars({title:"Threats by name", sub:"The threats found most often", rows:ranked(byThreat), none:"No threat names in this period."})
