@@ -170,6 +170,29 @@
   .coach-rank .cr-row b{font-family:var(--serif);font-size:19px;color:var(--ink);} .coach-rank .cr-row .up b{color:#9DB8FF;} .coach-rank .cr-row .best{border:1px solid var(--gold);} .coach-rank .cr-row .best b{color:var(--gold);}
   .coach-rank .cr-row i{font-style:normal;color:var(--soft);} .coach-rank .cr-n{margin-top:10px;font-size:13.5px;color:var(--soft);}
   @media(max-width:620px){.coach-rank .cr-row{justify-content:center}.coach-rank .cr-row i{display:none}}
+  /* performance table */
+  .xbar{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 16px;}
+  .xbtn{font:700 14px var(--sans);padding:10px 18px;border-radius:24px;cursor:pointer;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);}
+  .xbtn:hover{border-color:#9DB8FF;} .xbtn.x{background:rgba(46,189,107,.16);border-color:rgba(46,189,107,.45);color:#5FE39A;} .xbtn:disabled{opacity:.6;cursor:wait;}
+  .tw{overflow-x:auto;border:1px solid var(--line);border-radius:18px;background:var(--card);-webkit-overflow-scrolling:touch;}
+  .pt{width:100%;border-collapse:collapse;font-size:14px;line-height:1.45;} .pt.wide{min-width:980px;}
+  .pt th,.pt td{padding:11px 13px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:left;vertical-align:middle;}
+  .pt th:last-child,.pt td:last-child{border-right:0;} .pt tr:last-child td{border-bottom:0;}
+  .pt th{background:rgba(255,255,255,.06);font-size:12.5px;color:#C9C9DA;} .pt td.c,.pt th.c{text-align:center;}
+  .pt .grp td{background:linear-gradient(90deg,rgba(245,197,66,.2),rgba(245,197,66,.05));font:700 18px var(--serif);text-align:center;color:var(--gold);}
+  .pt tr.go{cursor:pointer;} .pt tr.go:hover td{background:rgba(91,140,255,.1);}
+  .pt .ev{font:inherit;font-weight:700;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;}
+  .pt .r{font-weight:700;white-space:nowrap;} .pt .r.gold{color:var(--gold);} .pt .r.silver{color:var(--silver);} .pt .r.bronze{color:var(--bronze);} .pt .r.up{color:#9DB8FF;} .pt .r.other,.pt .r.none{color:var(--soft);font-weight:500;}
+  .sumt{margin-bottom:22px;} .sumt .pt td{font-size:15px;}
+  .num{font:700 22px var(--serif);min-width:52px;padding:4px 10px;border-radius:12px;cursor:pointer;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--ink);} .num:hover{border-color:#9DB8FF;}
+  .num.gold{color:var(--gold);} .num.silver{color:var(--silver);} .num.bronze{color:var(--bronze);}
+  .stat[data-open]{cursor:pointer;} .stat[data-open]:hover{border-color:#9DB8FF;}
+  .xm{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(5,5,10,.82);} .xm.open{display:flex;}
+  .xm-in{width:min(1180px,100%);max-height:92vh;display:flex;flex-direction:column;background:#101019;border:1px solid var(--line);border-radius:22px;padding:20px;}
+  .xm-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;} .xm-h h3{margin:0;flex:1 1 240px;font:700 21px var(--serif);}
+  .xm .tw{overflow:auto;flex:1 1 auto;min-height:0;} .xm .pt.wide thead th{position:sticky;top:0;background:#20202D;}
+  .xm .certs{margin-top:14px;}
+  @media(max-width:620px){.xm{padding:8px}.xm-in{padding:14px;max-height:96vh}.pt th,.pt td{padding:9px 10px}.pt.wide{min-width:860px;font-size:13px}.num{min-width:42px;font-size:19px;padding:3px 6px}.sumt .pt td{font-size:12.5px}.sumt .pt th,.sumt .pt td{padding:8px 5px}.sumt .pt th{font-size:11.5px}.sumt .num{min-width:36px;padding:3px 4px}}
   .reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease;} .reveal.in{opacity:1;transform:none;}
   @media(max-width:620px){.ti{grid-template-columns:1fr}.ti .res{grid-row:auto;grid-column:1;justify-content:flex-start}.nav{flex-direction:column;align-items:stretch;gap:8px;padding:10px 14px;background:rgba(11,11,18,.96);}
     .nav .links{display:flex;overflow-x:auto;gap:8px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
@@ -186,7 +209,7 @@
 </style>
 </head>
 <body>
-<div class="nav"><a href="index.html">← Sachin Chamaria Page</a><div class="links"><a href="#highlights">Highlights</a><a href="#ranking">Ranking</a><a href="#asian">Asian Para Games</a><a href="#worlds">World Championships</a><a href="#coach">Coach</a><a href="#national">National</a><a href="#journey">Journey</a><a href="#gallery">Gallery</a><a href="#licences">Licences</a></div></div>
+<div class="nav"><a href="index.html">← Sachin Chamaria Page</a><div class="links"><a href="#highlights">Highlights</a><a href="#ranking">Ranking</a><a href="#table">Table</a><a href="#asian">Asian Para Games</a><a href="#worlds">World Championships</a><a href="#coach">Coach</a><a href="#national">National</a><a href="#journey">Journey</a><a href="#gallery">Gallery</a><a href="#licences">Licences</a></div></div>
 
 <header class="hero split">
   <div class="heroimg" id="heroimg"></div>
@@ -214,6 +237,16 @@
     <div class="rbox wr" id="wrBox"><h3>World Boccia ranking · BC3</h3><div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><div><div class="big" id="wrBest">–</div><div style="color:var(--soft)" id="wrSub"></div></div><svg id="wrChart" viewBox="0 0 300 130" style="flex:1;min-width:220px;max-width:340px;height:auto"></svg></div><div class="yrs" id="wrYrs"></div><div style="margin-top:8px;font-size:12px;color:var(--soft)">Tap a year or a point on the graph to open that year's official ranking PDF.</div><div style="margin-top:12px;font-size:12px;color:var(--soft)">Source: World Boccia year-end (31 Dec) rankings, BC3 Individuals · Male — <a href="https://www.worldboccia.com/rankings/" target="_blank" rel="noopener" style="color:#9DB8FF">worldboccia.com/rankings</a></div></div>
   </div>
 </section>
+
+<section id="table" class="reveal">
+  <div class="kicker">Performance chart</div>
+  <div class="sh"><h2>All results in one table</h2><p>Click a medal count or any event to open its details. Every table can be downloaded in Excel.</p></div>
+  <div class="xbar"><button class="xbtn x" id="xAll">⬇ Download Excel</button><button class="xbtn" id="xFull">⛶ Open full screen</button></div>
+  <div class="tw sumt" id="sumT"></div>
+  <div class="tw" id="perfT"></div>
+</section>
+
+<div class="xm" id="xm" role="dialog" aria-modal="true" aria-labelledby="xmT"><div class="xm-in"><div class="xm-h"><h3 id="xmT"></h3><button class="xbtn x" id="xmX">⬇ Excel</button><button class="xbtn" id="xmC">✕ Close</button></div><div class="tw" id="xmB"></div><div id="xmF"></div></div></div>
 
 <section id="highlights" class="reveal">
   <div class="kicker">On the world stage</div>
@@ -342,7 +375,7 @@ function render(){
     [all.silver,'Silver','National '+nat.silver+' · International '+intl.silver,'var(--silver)'],
     [all.bronze,'Bronze','National '+nat.bronze+' · International '+intl.bronze,'var(--bronze)'],
     [countries.size,'Countries competed in',played.length+' championships played','var(--blue)']];
-  $('stats').innerHTML=st.map(s=>'<div class="stat"><div class="n" style="color:'+s[3]+'" data-n="'+s[0]+'">0</div><div class="l">'+s[1]+'</div><div class="s">'+s[2]+'</div></div>').join('');
+  $('stats').innerHTML=st.map((s,i)=>'<div class="stat" role="button" tabindex="0" title="Open as table" data-open="'+['all','gold','silver','bronze','intl'][i]+'"><div class="n" style="color:'+s[3]+'" data-n="'+s[0]+'">0</div><div class="l">'+s[1]+'</div><div class="s">'+s[2]+'</div></div>').join('');
   $('stats').querySelectorAll('[data-n]').forEach(e=>animate(e,+e.dataset.n));
   $('lead').textContent='National champion and international medallist in Boccia — '+total+' medals across '+played.length+' championships, representing India in '+countries.size+' countries since 2021.';
 
@@ -370,7 +403,7 @@ function render(){
   $('wcList').innerHTML=wcs.map(r=>'<div class="wc">'+(/seoul 2026/i.test(r.event_name)?'<div class="wc-banner"></div><img class="elogo" src="seoul2026-logo.png" alt="Seoul 2026 World Boccia Championships">':'<div class="globe">🌏</div>')+'<div><div class="lbl">Team India · BC3 Men\'s Individual</div><h3>'+esc(r.event_name)+'</h3>'+
     '<div class="meta">'+esc(r.location)+' · '+esc(r.dated)+'</div><div class="chips"><span class="chip">🎽 Represented India</span><span class="chip">'+esc(nice(r.individual_result))+'</span><span class="chip">World-level field</span>'+(/seoul 2026/i.test(r.event_name)?'<a class="chip" href="#coach" style="text-decoration:none;color:inherit">🧑‍🏫 Coach: David Henriques</a>':'')+'</div>'+certBtns(r)+'</div></div>').join('');
   if(!wcs.length) $('worlds').style.display='none';
-  renderTl();
+  renderTl(); renderPerf();
   document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
 }
 function renderTl(){
@@ -385,6 +418,94 @@ const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)e.targe
 document.querySelectorAll('#filters button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#filters button').forEach(x=>x.classList.remove('on'));b.classList.add('on');filt=b.dataset.f;renderTl();});
 supa.from('sachin_boccia_records').select('*').order('start_date',{ascending:false}).then(({data,error})=>{
   if(error){$('lead').textContent='Could not load achievements right now.';return;} rows=data||[]; render();});
+
+// ---- performance table: on-screen tables + Excel export (layout follows "Medal Count.xlsx", sheet 1) ----
+const MED=['gold','silver','bronze'], LV=['National','International'];
+const LVN={National:'National Championships',International:'International World Boccia Championships'};
+const cell=v=>kind(v)?nice(v):'--';
+const resTd=v=>'<td class="c"><span class="r '+(kind(v)||'none')+'">'+(icon[kind(v)]?icon[kind(v)]+' ':'')+esc(cell(v))+'</span></td>';
+// newest first; state events after the national ones, as in the Excel sheet
+const perfRows=lv=>rows.filter(r=>r.level===lv).sort((a,b)=>(lv==='National'?/state/i.test(a.championship||'')-/state/i.test(b.championship||''):0)||String(b.start_date).localeCompare(String(a.start_date)));
+const evCols=lv=>['Sl. No',lv==='National'?'State and National Events Played':'International Events Played','Championship','Location','Dated','Individual BC3 Male','BC3 Pair Mixed'];
+const evVals=(r,i)=>[i+1,r.event_name,r.championship||'',r.location||'',r.dated||'',cell(r.individual_result),cell(r.pair_result)];
+const ths=c=>'<tr>'+c.map((x,i)=>'<th scope="col"'+(i===0||i>4?' class="c"':'')+'>'+esc(x)+'</th>').join('')+'</tr>';
+const evTr=(r,i)=>'<tr class="go" data-ev="'+rows.indexOf(r)+'"><td class="c">'+(i+1)+'</td><td><button class="ev">'+esc(r.event_name)+'</button></td><td>'+esc(r.championship)+'</td><td>'+esc(r.location)+'</td><td>'+esc(r.dated)+'</td>'+resTd(r.individual_result)+resTd(r.pair_result)+'</tr>';
+const perfTable=()=>'<table class="pt wide">'+LV.map(lv=>'<tbody><tr class="grp"><td colspan="7">'+LVN[lv]+'</td></tr>'+ths(evCols(lv))+perfRows(lv).map(evTr).join('')+'</tbody>').join('')+'</table>';
+function renderPerf(){
+  const n=count('National'),i=count('International'),a=count(), sum=o=>o.gold+o.silver+o.bronze;
+  const b=(v,m,lv)=>'<td class="c"><button class="num '+(m==='all'?'':m)+'" data-open="'+m+'" data-lv="'+lv+'">'+v+'</button></td>';
+  const line=(t,o,lv)=>'<tr><td><b>'+t+'</b></td>'+MED.map(m=>b(o[m],m,lv)).join('')+b(sum(o),'all',lv)+'</tr>';
+  $('sumT').innerHTML='<table class="pt"><tr><th>Medal count</th><th class="c">Gold</th><th class="c">Silver</th><th class="c">Bronze</th><th class="c">Total</th></tr>'+
+    line('Domestic (National Championship)',n,'National')+line('International World Boccia',i,'International')+line('Total medals',a,'')+'</table>';
+  $('perfT').innerHTML=perfTable();
+}
+let xmExport=null, xmBack=null;
+function openX(title,html,foot,exp){if(!$('xm').classList.contains('open'))xmBack=document.activeElement;
+  $('xmT').textContent=title;$('xmB').innerHTML=html;$('xmB').scrollTop=0;$('xmF').innerHTML=foot||'';xmExport=exp;$('xm').classList.add('open');document.body.style.overflow='hidden';$('xmC').focus();}
+function closeX(){$('xm').classList.remove('open');document.body.style.overflow='';if(xmBack&&xmBack.focus)xmBack.focus({preventScroll:true});}
+// one line per medal, so the number of lines always equals the count that was clicked
+function openMedals(m,lv){
+  const cols=['Sl. No','Event','Championship','Location','Dated','Category','Medal'], list=[];
+  (lv?[lv]:LV).forEach(l=>perfRows(l).forEach(r=>[['Individual BC3 Male',r.individual_result],['BC3 Pair Mixed',r.pair_result]].forEach(([c,v])=>{const k=kind(v);if(MED.includes(k)&&(m==='all'||m===k))list.push({r,c,v});})));
+  const t=(lv?lv+' · ':'')+(m==='all'?'All medals':nice(m)+' medals')+' ('+list.length+')';
+  openX(t,'<table class="pt wide"><thead>'+ths(cols)+'</thead><tbody>'+(list.map((x,i)=>'<tr class="go" data-ev="'+rows.indexOf(x.r)+'"><td class="c">'+(i+1)+'</td><td><button class="ev">'+esc(x.r.event_name)+'</button></td><td>'+esc(x.r.championship)+'</td><td>'+esc(x.r.location)+'</td><td>'+esc(x.r.dated)+'</td><td class="c">'+x.c+'</td>'+resTd(x.v)+'</tr>').join('')||'<tr><td colspan="7" class="c">No medals here yet.</td></tr>')+'</tbody></table>','',
+    ()=>exportList(t,cols,list.map((x,i)=>[i+1,x.r.event_name,x.r.championship||'',x.r.location||'',x.r.dated||'',x.c,nice(x.v)])));
+}
+function openIntl(){const l=perfRows('International').filter(r=>kind(r.individual_result)!=='up'),t='International events played ('+l.length+')';
+  openX(t,'<table class="pt wide"><thead>'+ths(evCols('International'))+'</thead><tbody>'+l.map(evTr).join('')+'</tbody></table>','',()=>exportList(t,evCols('International'),l.map(evVals)));}
+function openEvent(r){
+  const f=[['Event',r.event_name],['Level',r.level],['Championship',r.championship||'--'],['Location',r.location||'--'],['Dated',r.dated||'--'],['Individual BC3 Male',cell(r.individual_result)],['BC3 Pair Mixed',cell(r.pair_result)]];
+  if(r.ranking_position)f.push(['Position',String(r.ranking_position)]);
+  openX(r.event_name,'<table class="pt">'+f.map(([k,v])=>'<tr><th scope="row">'+k+'</th><td>'+(icon[kind(v)]&&/BC3/.test(k)?icon[kind(v)]+' ':'')+esc(v)+'</td></tr>').join('')+'</table>',certBtns(r),()=>exportList(r.event_name,['Detail','Information'],f));
+}
+let xlLib=null;
+const loadXL=()=>xlLib||(xlLib=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';s.onload=()=>ok(window.ExcelJS);s.onerror=()=>{xlLib=null;s.remove();no(new Error('load'));};document.head.appendChild(s);}));
+const BD={style:'thin',color:{argb:'FF7F7F7F'}}, BOX={top:BD,left:BD,bottom:BD,right:BD};
+const fillC=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}});
+const MC={gold:'FFFFE699',silver:'FFD9D9D9',bronze:'FFF4C7A1'};
+function xRow(ws,n,vals,o={}){vals.forEach((v,i)=>{const c=ws.getCell(n,i+2);c.value=v;c.border=BOX;c.font={name:'Calibri',size:11,bold:!!o.bold};
+    c.alignment={wrapText:true,vertical:'middle',horizontal:!o.bold&&(i===1||(o.left&&i<2))?'left':'center'};
+    const k=typeof v==='string'&&MC[v.toLowerCase()];if(o.fill)c.fill=fillC(o.fill);else if(k){c.fill=fillC(k);c.font={name:'Calibri',size:11,bold:true};}});
+  // Excel does not grow rows by itself for wrapped text written by a library
+  const w=o.w||W7;ws.getRow(n).height=Math.max(20,15*Math.max(...vals.map((v,i)=>Math.ceil(String(v&&v.formula?'':v??'').length*1.12/w[i])))+5);}
+const W7=[7,42,28,40,34,20,18];
+function xBand(ws,n,text,cols,size,h,fill){ws.mergeCells(n,2,n,cols+1);const c=ws.getCell(n,2);c.value=text;c.font={name:'Calibri',size,bold:true};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};
+  for(let i=2;i<=cols+1;i++){ws.getCell(n,i).border=BOX;if(fill)ws.getCell(n,i).fill=fillC(fill);}ws.getRow(n).height=h;}
+function xSheet(wb,name,w,land){const ws=wb.addWorksheet(name,{views:[{showGridLines:false}],pageSetup:{paperSize:9,orientation:land?'landscape':'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.2,footer:.2}}});
+  ws.getColumn(1).width=1.7;w.forEach((x,i)=>ws.getColumn(i+2).width=x);return ws;}
+async function save(wb,name){const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  a.download=name.replace(/[\\/:*?"<>|·()]+/g,' ').replace(/\s+/g,' ').trim()+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}
+async function exportAll(){
+  const XL=await loadXL(),wb=new XL.Workbook(),ws=xSheet(wb,'Performance Chart',W7,true);
+  const ys=rows.filter(r=>kind(r.individual_result)!=='up').map(r=>String(r.start_date).slice(0,4)).sort();
+  xBand(ws,2,'Sachin Chamaria International Athlete BC3 Category\nPerformance Chart from Year '+ys[0]+' - '+ys[ys.length-1]+'\nNational and International',7,20,90);
+  let n=3;const rng={};
+  LV.forEach(lv=>{xBand(ws,n++,LVN[lv],7,20,40,'FFFFE699');xRow(ws,n++,evCols(lv),{bold:true,fill:'FFD9D9D9'});const a=n;perfRows(lv).forEach((r,i)=>xRow(ws,n++,evVals(r,i)));rng[lv]='$G$'+a+':$H$'+(n-1);});
+  n++;const top=n,cn={National:count('National'),International:count('International')},all=count();
+  const put=(r,c,v,o={})=>{const x=ws.getCell(r,c);x.value=v;x.border=BOX;x.font={name:'Calibri',size:o.size||11,bold:true};x.alignment={horizontal:'center',vertical:'middle',wrapText:true};if(o.fill)x.fill=fillC(o.fill);};
+  put(n,5,'Medal Count',{fill:'FFD9D9D9'});MED.forEach((m,i)=>put(n,6+i,nice(m),{fill:MC[m]}));
+  LV.forEach((lv,j)=>{put(n+1+j,5,j?LVN[lv]:'Domestic (National Championship)');MED.forEach((m,i)=>put(n+1+j,6+i,{formula:'COUNTIF('+rng[lv]+',"'+nice(m)+'")',result:cn[lv][m]}));});
+  put(n+3,5,'Total Medals',{fill:'FFD9D9D9'});MED.forEach((m,i)=>{const L='FGH'[i];put(n+3,6+i,{formula:'SUM('+L+(top+1)+':'+L+(top+2)+')',result:all[m]},{fill:'FFD9D9D9'});});
+  put(n+5,5,'All Medal Count',{size:14,fill:'FFFFE699'});put(n+5,6,{formula:'SUM(F'+(top+3)+':H'+(top+3)+')',result:all.gold+all.silver+all.bronze},{size:14,fill:'FFFFE699'});
+  for(let r=n;r<=n+5;r++)ws.getRow(r).height=22;
+  await save(wb,'Sachin Chamaria Performance Chart '+ys[0]+'-'+ys[ys.length-1]);
+}
+async function exportList(title,cols,data){
+  const XL=await loadXL(),wb=new XL.Workbook(),two=cols.length===2,w=two?[26,70]:W7,ws=xSheet(wb,'Details',w,!two);
+  xBand(ws,2,'Sachin Chamaria · BC3\n'+title,cols.length,two?14:18,two?44:56,'FFFFE699');
+  xRow(ws,3,cols,{bold:true,fill:'FFD9D9D9',w});data.forEach((r,i)=>xRow(ws,4+i,r,{left:two,w}));
+  if(!two)ws.views=[{state:'frozen',ySplit:3,showGridLines:false}];
+  await save(wb,'Sachin Chamaria '+title);
+}
+async function runX(btn,fn){if(!fn||!rows.length)return;const t=btn.textContent;btn.disabled=true;btn.textContent='Preparing…';
+  try{await fn();}catch(e){console.error(e);alert('Could not make the Excel file. Check the internet connection and try again.');}finally{btn.disabled=false;btn.textContent=t;}}
+$('xAll').onclick=e=>runX(e.currentTarget,exportAll); $('xmX').onclick=e=>runX(e.currentTarget,xmExport);
+$('xFull').onclick=()=>openX('Performance chart · National and International',perfTable(),'',exportAll);
+$('xmC').onclick=closeX; $('xm').onclick=e=>{if(e.target.id==='xm')closeX();};
+const openBy=el=>el.dataset.open==='intl'?openIntl():openMedals(el.dataset.open,el.dataset.lv||'');
+document.addEventListener('click',e=>{const o=e.target.closest('[data-open]');if(o)return openBy(o);const t=e.target.closest('tr[data-ev]');if(t)openEvent(rows[+t.dataset.ev]);});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('xm').classList.contains('open'))closeX();
+  else if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('.stat[data-open]')){e.preventDefault();openBy(e.target);}});
 
 // ---- photo gallery (private bucket, signed URLs) ----
 let photos=[], cur=0;
