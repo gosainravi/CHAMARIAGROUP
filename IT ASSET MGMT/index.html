@@ -273,6 +273,38 @@
   .panel-card-head h3{flex:1;}
   .detail-link{font-size:12px;color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap;padding-right:18px;}
   .detail-link:hover{text-decoration:underline;}
+  /* Daily IT Report on the dashboard (daily-it.js) */
+  .dit-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 18px 10px 0;}
+  .dit-seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;}
+  .dit-seg button{font:600 12px var(--sans);padding:7px 12px;border:0;background:transparent;color:var(--ink-soft);cursor:pointer;}
+  .dit-seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--ink);}
+  .dit-open{font-size:12.5px;font-weight:600;padding:8px 14px;border-radius:9px;background:var(--accent-dark);color:#fff;text-decoration:none;white-space:nowrap;}
+  .dit-open:hover{filter:brightness(1.1);}
+  .dit-open:focus-visible,.dit-seg button:focus-visible,.dit-col:focus-visible,.dit-table summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+  .dit-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;padding:16px 18px 6px;}
+  .dit-tile{border:1px solid var(--line);border-radius:11px;padding:11px 13px;background:var(--surface);min-width:0;}
+  .dit-tile span,.dit-tile small{display:block;font-size:11.5px;color:var(--ink-soft);}
+  .dit-tile b{display:flex;align-items:center;gap:7px;font-size:18px;margin:4px 0 2px;color:var(--ink);}
+  .dit-tile.ok b::before,.dit-tile.bad b::before,.dit-tile.warn b::before{content:"✓";font-size:11px;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--success);color:#0b1a14;}
+  .dit-tile.bad b::before{content:"!";background:var(--danger);color:#fff;}
+  .dit-tile.warn b::before{content:"…";background:var(--warn);color:#241a00;}
+  .dit-charts{display:grid;grid-template-columns:1fr 1fr;gap:22px 28px;padding:14px 18px 10px;}
+  .dit-chart{min-width:0;}
+  .dit-chart h4{margin:0;font-size:13.5px;color:var(--ink);}
+  .dit-chart p{margin:2px 0 8px;font-size:12px;color:var(--ink-soft);}
+  .dit-chart svg{display:block;width:100%;height:auto;overflow:visible;}
+  .dit-key{display:flex;gap:14px;font-size:12px;color:var(--ink-soft);margin-bottom:4px;}
+  .dit-key span{display:flex;align-items:center;gap:6px;}
+  .dit-key i{width:10px;height:10px;border-radius:3px;} .dit-key .g{background:var(--data);} .dit-key .b{background:var(--danger);}
+  .dit-good{fill:var(--data);} .dit-bad{fill:var(--danger);} .dit-hit{fill:transparent;}
+  .dit-col:hover .dit-hit,.dit-col:focus .dit-hit{fill:var(--hover);}
+  .dit-grid{stroke:var(--line);stroke-width:1;} .dit-tick{fill:var(--ink-soft);font:10.5px var(--sans);}
+  .dit-none{padding:26px 18px;font-size:13px;color:var(--ink-soft);}
+  .dit-chart .dit-none{padding:34px 0;}
+  .dit-table{padding:4px 18px 16px;font-size:12.5px;color:var(--ink-soft);} .dit-table summary{cursor:pointer;} .dit-table div{overflow-x:auto;margin-top:8px;}
+  .dit-tip{position:fixed;z-index:9999;pointer-events:none;background:var(--ink);color:var(--surface);font-size:12px;padding:6px 9px;border-radius:7px;max-width:260px;}
+  @media (max-width:900px){.dit-charts{grid-template-columns:1fr;}}
+  @media (max-width:600px){.dit-tiles{grid-template-columns:1fr 1fr;} .dit-tile b{font-size:15px;} .dit-tick{font-size:15px;}}
 
   .hero-card{background:var(--paper);border:1px solid var(--line);border-radius:20px;margin-bottom:24px;overflow:hidden;}
   .hero-head{padding:16px 20px 0;}
@@ -1368,6 +1400,16 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <div class="panel-card" id="dailyItCard" style="margin-bottom:20px;">
+      <div class="panel-card-head"><h3 style="color:var(--ink);">Daily IT Report</h3>
+        <div class="dit-acts">
+          <span class="dit-seg" role="group" aria-label="Period"><button type="button" data-dit-range="7" aria-pressed="true">7 days</button><button type="button" data-dit-range="30" aria-pressed="false">30 days</button></span>
+          <a class="dit-open" href="../daftarbox/daily-work/report.html" target="_blank" rel="noopener">Open Daily IT Report ↗</a>
+        </div>
+      </div>
+      <div id="dailyItBody"><div class="dit-none">Loading the Daily IT Report…</div></div>
     </div>
 
     <div class="dash-grid">
@@ -3257,6 +3299,7 @@
 </div>
 
 <div class="toast" id="toast"><span class="dot"></span><span id="toastMsg"></span></div>
+<script src="daily-it.js?v=20261231"></script>
 <script>
 /* =========================================================================
    DATABASE CONFIG — fill in from Supabase: Project Settings -> API
@@ -4349,6 +4392,7 @@ async function loadAll(){
   }
   populateDropdowns();
   renderDashboard();
+  if(typeof DailyIt !== 'undefined') DailyIt.load(supa);
   try{ updateHealthBadge(computeHealth()); }catch(e){ console.warn('Health badge skipped:', e); }
   try{ updateExpiryBadge(); }catch(e){ console.warn('Expiry badge skipped:', e); }
   renderAssets();
@@ -11059,10 +11103,44 @@ async function loadHealthTelemetry(){
     const seen = new Set(); const latest = [];
     healthHistory.forEach(r => { if(!seen.has(r.source)){ seen.add(r.source); latest.push(r); } });
     healthTelemetry = latest;
+    await hmTrendFromConsole();
   }catch(e){
     console.warn('Health telemetry not available — run the migration / agent.', e);
     healthTelemetry = []; healthHistory = [];
   }
+}
+
+// Trend Micro asks for a mobile code at sign-in, so the collector cannot read it.
+// Until it can, the card shows the newest figures a signed-in person sent with the
+// Daily IT Report, with that reading's own time, so an old one still shows as old.
+async function hmTrendFromConsole(){
+  try{
+    const i = healthTelemetry.findIndex(r => r.source === 'trendmicro');
+    if(i >= 0 && healthTelemetry[i].status !== 'error') return;
+    const { data, error } = await supa.from('health_telemetry').select('collected_at,metrics,collector_host')
+      .eq('source','trendmicro_detail').order('collected_at', { ascending:false }).limit(1);
+    if(error) throw error;
+    const row = hmTrendRow(data && data[0]);
+    if(row){ if(i >= 0) healthTelemetry[i] = row; else healthTelemetry.push(row); }
+  }catch(e){ console.warn('Trend Micro console reading skipped:', e); }
+}
+function hmTrendRow(d){
+  const m = d && d.metrics;
+  if(!m || !Number.isFinite(m.endpoints)) return null;
+  const from = new Date(new Date(d.collected_at).getTime() - 7*864e5).toISOString().slice(0,10);
+  const open = Object.entries(m.by_date || {}).filter(([day]) => day > from)
+    .reduce((n,[,v]) => n + Math.max(0, (v.found||0) - (v.handled||0)), 0);
+  const over = Math.max(0, (m.seats_in_use||0) - (m.seats_purchased||0));
+  const parts = [m.online + ' of ' + m.endpoints + ' computers online'];
+  if(open) parts.push(open + ' threat(s) not handled in 7 days');
+  if(over) parts.push('licence over by ' + over + ' seat(s)');
+  if(m.outdated) parts.push(m.outdated + ' with old updates');
+  return { source:'trendmicro', source_label:'Trend Micro Worry-Free', manual:true, error:null, items:[],
+    status: (open || over || m.offline > m.endpoints/2) ? 'critical' : (m.offline || m.outdated) ? 'warning' : 'ok',
+    summary: parts.join(', ') + '. Read by a signed-in person.',
+    collected_at:d.collected_at, collector_host:d.collector_host,
+    metrics:{ endpoints:m.endpoints, online:m.online, offline:m.offline, outdated:m.outdated, threats_not_handled:open,
+      seats_purchased:m.seats_purchased, seats_in_use:m.seats_in_use, licence_days_left:m.licence_days_left } };
 }
 
 function hmSourceRow(key){ return healthTelemetry.find(r => r.source === key) || null; }
@@ -11120,7 +11198,7 @@ function renderHealthLive(){
       : '';
 
     const ageCls = (eff === 'stale' || eff === 'none') ? ' stale' : '';
-    const ageTxt = hmAgeText(row) + (eff === 'stale' ? ' — agent may have stopped' : '');
+    const ageTxt = hmAgeText(row) + (eff === 'stale' ? (row.manual ? ' — needs a new signed-in reading' : ' — agent may have stopped') : '');
 
     // The detail the collector read out of the appliance itself — WAN links,
     // failing backup clients, offline access points. This is the part worth
@@ -12307,7 +12385,7 @@ function switchTab(tabName){
   void shown.offsetWidth;
   shown.classList.add('is-entering');
   shown.addEventListener('animationend', () => shown.classList.remove('is-entering'), { once:true });
-  if(tabName === 'dashboard') renderDashboard();
+  if(tabName === 'dashboard'){ renderDashboard(); if(typeof DailyIt !== 'undefined') DailyIt.refresh(supa); }
   if(tabName === 'health') renderHealth();
   if(tabName === 'expiry') renderExpiry();
   if(tabName === 'assets') renderAssets();
