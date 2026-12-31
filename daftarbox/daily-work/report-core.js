@@ -11,7 +11,7 @@ const DR = (() => {
   const CFG = {rooms:["Board Room", "Meeting Room 1", "Meeting Room 2", "Chairman's Room", "Director's Room"].map((name, i) => ({id:"r" + (i + 1), name})),
     lines:["WAN 1", "WAN 2", "WAN 3"].map((name, i) => ({id:"w" + (i + 1), name, no:""})),
     wifi:[["cg", "CG WiFi"], ["guest", "Guest WiFi"], ["director", "Director WiFi"]].map(([id, name]) => ({id, name, since:"2026-12-30"})),
-    vpn:[{id:"vpn", name:"VPN", since:"2026-12-31"}]};
+    vpn:[["ssl", "SSL VPN", "ERP Server access on SSL VPN"], ["ipsec", "IPSEC VPN", "FortiGate to SonicWall (Chairman's Home)"]].map(([id, name, about]) => ({id, name, about, since:"2026-12-31"}))};
   const ITEMS = [
     {id:"cpu", name:"Computer CPU", checks:[["power", "Power"], ["win", "Windows update"], ["soft", "Software update"]]},
     {id:"kbm", name:"Keyboard and mouse", checks:[["battery", "Battery power"], ["keys", "Keys working"]]},
@@ -52,7 +52,7 @@ const DR = (() => {
     used(cfg.rooms, day.rooms).forEach(room => { const r = (day.rooms || {})[room.id]; ITEMS.forEach(i => i.checks.forEach(([c, label]) => { if (r && r.c && r.c[i.id + "." + c] === "bad") out.push({place:room.name, room:room.id, what:i.name + ": " + label, note:remark(r, i, c) || (r.r && r.r[i.id]) || ""}); })); });
     used(cfg.lines, day.net).forEach(l => { const n = (day.net || {})[l.id], c = complaint(n); if (c) out.push({place:"Internet", what:l.name + ": Not working. " + c, note:n.r || ""}); });
     list(cfg.wifi).forEach(w => { const n = (day.wifi || {})[w.id]; if (lineState(n) === "bad") out.push({place:"WiFi", what:w.name + ": Internet not working", note:n.r || ""}); });
-    list(cfg.vpn).forEach(w => { const n = (day.vpn || {})[w.id]; if (lineState(n) === "bad") out.push({place:"VPN", what:"Not connected", note:n.r || ""}); });
+    list(cfg.vpn).forEach(w => { const n = (day.vpn || {})[w.id]; if (lineState(n) === "bad") out.push({place:"VPN", what:w.name + ", " + w.about + ": Not working", note:n.r || ""}); });
     return out;
   }
   // auto: the day's figures read from Trend Micro. Anything entered by hand or uploaded comes first.
@@ -104,7 +104,7 @@ const DR = (() => {
     if (s.linesTodo) out.push(s.linesTodo + " internet " + (s.linesTodo === 1 ? "line" : "lines"));
     used(cfg.lines, day.net).forEach(l => { const n = (day.net || {})[l.id]; if (lineState(n) === "bad" && !n.c) out.push("complaint answer for " + l.name); });
     if (s.wifiTodo) out.push(s.wifiTodo + " WiFi " + (s.wifiTodo === 1 ? "check" : "checks"));
-    if (s.vpnTodo) out.push("VPN check");
+    if (s.vpnTodo) out.push(s.vpnTodo + " VPN " + (s.vpnTodo === 1 ? "check" : "checks"));
     if (s.threats === null) out.push("antivirus threats");
     if (!hasJobs) out.push("Commvault report");
     if (!hasAcronis && !(day.ac && (day.ac.act || list(day.ac.users).length))) out.push("Acronis report");

@@ -15,7 +15,7 @@ test("a day is counted: checks, lines and issues", () => {
 });
 test("an opened day with nothing in it is not a report, and gaps are named", () => {
   eq(R.hasData({rooms:{r1:{c:{}, r:{}}}, net:{}}), false); eq(R.hasData({av:{t:{found:"0"}}}), true);
-  eq(R.missing(cfg, {}, false), ["75 room checks", "3 internet lines", "3 WiFi checks", "VPN check", "antivirus threats", "Commvault report", "Acronis report"]);
+  eq(R.missing(cfg, {}, false), ["75 room checks", "3 internet lines", "3 WiFi checks", "2 VPN checks", "antivirus threats", "Commvault report", "Acronis report"]);
 });
 test("no threats and not checked are different", () => { eq(R.threats({}).found, null); eq(R.threats({av:{t:{found:"0"}}}).found, 0); eq(R.threats({av:{users:[{u:"a", n:2}, {u:"b", n:""}]}}).found, 3); });
 test("three-day backup: the newest report decides a job, and old open jobs stay visible", () => {
@@ -90,10 +90,10 @@ test("Acronis list by user and content: date, size, error, longest wait first", 
 });
 
 test("VPN check: from its first day, with its own issue, and Seen counts as something recorded", () => {
-  const c = R.cfgOf({}), day = {vpn:{vpn:{s:"bad", r:"Slow"}}}, s = R.summary(c, day);
-  eq([s.vpn, s.vpnUp, s.vpnDown, s.vpnTodo], [1, 0, 1, 0]); eq(s.issues, [{place:"VPN", what:"Not connected", note:"Slow"}]);
-  ok(R.missing(c, {}).includes("VPN check")); ok(!R.missing(c, {vpn:{vpn:{s:"ok"}}}).includes("VPN check"));
-  eq(R.cfgAt(c, "2026-12-30").vpn, []); eq(R.cfgAt(c, "2026-12-31").vpn.length, 1); ok(R.hasData(day)); ok(R.hasData({seen:{cv:{by:"A", at:"x"}}})); ok(!R.hasData({seen:{}}));
+  const c = R.cfgOf({}), day = {vpn:{ssl:{s:"ok"}, ipsec:{s:"bad", r:"Slow"}}}, s = R.summary(c, day);
+  eq([s.vpn, s.vpnUp, s.vpnDown, s.vpnTodo], [2, 1, 1, 0]); eq(s.issues, [{place:"VPN", what:"IPSEC VPN, FortiGate to SonicWall (Chairman's Home): Not working", note:"Slow"}]);
+  ok(R.missing(c, {}).includes("2 VPN checks")); ok(R.missing(c, {vpn:{ssl:{s:"ok"}}}).includes("1 VPN check")); ok(!R.missing(c, day).some(t => t.includes("VPN")));
+  eq(R.cfgAt(c, "2026-12-30").vpn, []); eq(R.cfgAt(c, "2026-12-31").vpn.length, 2); ok(R.hasData(day)); ok(R.hasData({seen:{cv:{by:"A", at:"x"}}})); ok(!R.hasData({seen:{}}));
 });
 test("WiFi check: working, not working, still to fill, and not asked for before it started", () => {
   const c = R.cfgOf({}), day = {wifi:{cg:{s:"ok"}, guest:{s:"bad", r:"No internet"}}}, s = R.summary(c, day);
