@@ -358,6 +358,8 @@ renderRanks();
 const icon={gold:'🥇',silver:'🥈',bronze:'🥉'};
 const nice=s=>{const k=kind(s);return k==='gold'||k==='silver'||k==='bronze'?k[0].toUpperCase()+k.slice(1):String(s).trim();};
 let rows=[], filt='all';
+// '--', 'Not played' or 'Walkover' in both results means he did not play that event
+const didPlay=r=>[r.individual_result,r.pair_result].some(v=>{const k=kind(v);return k&&k!=='up'&&!/^(not played|walkover)/i.test(String(v).trim());});
 
 // decorative boccia balls
 [['r',90,'8%','22%'],['b',70,'84%','30%'],['w',40,'72%','70%'],['r',46,'6%','86%'],['b',30,'30%','14%'],['w',24,'62%','16%']].forEach(([c,s,l,t],i)=>{
@@ -368,7 +370,7 @@ function animate(el,to){let n=0;const step=Math.max(1,Math.ceil(to/30));const t=
 function render(){
   const all=count(),nat=count('National'),intl=count('International');
   const total=all.gold+all.silver+all.bronze; $('goldN').textContent=all.gold+'×';
-  const played=rows.filter(r=>kind(r.individual_result)!=='up');
+  const played=rows.filter(didPlay);
   const countries=new Set(rows.filter(r=>r.level==='International'&&kind(r.individual_result)!=='up').map(r=>String(r.location||'').split(',').pop().trim()).filter(Boolean));
   const st=[[total,'Total medals','National '+(nat.gold+nat.silver+nat.bronze)+' · International '+(intl.gold+intl.silver+intl.bronze),'var(--ink)'],
     [all.gold,'Gold','National '+nat.gold+' · International '+intl.gold,'var(--gold)'],
@@ -477,7 +479,7 @@ async function save(wb,name){const buf=await wb.xlsx.writeBuffer();const a=docum
   a.download=name.replace(/[\\/:*?"<>|·()]+/g,' ').replace(/\s+/g,' ').trim()+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}
 async function exportAll(){
   const XL=await loadXL(),wb=new XL.Workbook(),ws=xSheet(wb,'Performance Chart',W7,true);
-  const ys=rows.filter(r=>kind(r.individual_result)!=='up').map(r=>String(r.start_date).slice(0,4)).sort();
+  const ys=rows.filter(didPlay).map(r=>String(r.start_date).slice(0,4)).sort();
   xBand(ws,2,'Sachin Chamaria International Athlete BC3 Category\nPerformance Chart from Year '+ys[0]+' - '+ys[ys.length-1]+'\nNational and International',7,20,90);
   let n=3;const rng={};
   LV.forEach(lv=>{xBand(ws,n++,LVN[lv],7,20,40,'FFFFE699');xRow(ws,n++,evCols(lv),{bold:true,fill:'FFD9D9D9'});const a=n;perfRows(lv).forEach((r,i)=>xRow(ws,n++,evVals(r,i)));rng[lv]='$G$'+a+':$H$'+(n-1);});

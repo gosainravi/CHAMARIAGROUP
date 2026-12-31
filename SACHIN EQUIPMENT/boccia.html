@@ -166,7 +166,7 @@ function tally(){
   const c={National:{gold:0,silver:0,bronze:0},International:{gold:0,silver:0,bronze:0}};
   rows.forEach(r=>[r.individual_result,r.pair_result].forEach(v=>{const m=medalOf(v);if(c[r.level]&&c[r.level][m]!==undefined)c[r.level][m]++;}));
   const t=k=>c.National[k]+c.International[k], all=t('gold')+t('silver')+t('bronze');
-  const played=rows.filter(r=>medalOf(r.individual_result)!=='up').length;
+  const played=rows.filter(r=>[r.individual_result,r.pair_result].some(v=>{v=String(v||'').trim();return v&&!/^-+$/.test(v)&&!/^(upcoming|not played|walkover)/i.test(v);})).length; // '--', Not played or Walkover = did not play
   const tile=(n,l,split,col)=>'<div class="tile"><div class="n" style="color:'+(col||'var(--ink)')+'">'+n+'</div><div class="l">'+l+'</div>'+(split?'<div class="split">'+split+'</div>':'')+'</div>';
   $('tally').innerHTML=tile(all,'Total medals','National '+(c.National.gold+c.National.silver+c.National.bronze)+' · International '+(c.International.gold+c.International.silver+c.International.bronze))+
     tile(t('gold'),'🥇 Gold','National '+c.National.gold+' · Intl '+c.International.gold,'var(--gold)')+
