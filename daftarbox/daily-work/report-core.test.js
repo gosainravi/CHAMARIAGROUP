@@ -15,7 +15,7 @@ test("a day is counted: checks, lines and issues", () => {
 });
 test("an opened day with nothing in it is not a report, and gaps are named", () => {
   eq(R.hasData({rooms:{r1:{c:{}, r:{}}}, net:{}}), false); eq(R.hasData({av:{t:{found:"0"}}}), true);
-  eq(R.missing(cfg, {}, false), ["75 room checks", "3 internet lines", "3 WiFi checks", "2 VPN checks", "antivirus threats", "Commvault report", "Acronis report"]);
+  eq(R.missing(cfg, {}, false), ["75 room checks", "3 internet lines", "3 WiFi checks", "2 VPN checks", "3 CCTV checks", "antivirus threats", "Commvault report", "Acronis report"]);
 });
 test("no threats and not checked are different", () => { eq(R.threats({}).found, null); eq(R.threats({av:{t:{found:"0"}}}).found, 0); eq(R.threats({av:{users:[{u:"a", n:2}, {u:"b", n:""}]}}).found, 3); });
 test("three-day backup: the newest report decides a job, and old open jobs stay visible", () => {
@@ -94,6 +94,13 @@ test("VPN check: from its first day, with its own issue, and Seen counts as some
   eq([s.vpn, s.vpnUp, s.vpnDown, s.vpnTodo], [2, 1, 1, 0]); eq(s.issues, [{place:"VPN", what:"IPSEC VPN, FortiGate to SonicWall (Chairman's Home): Not working", note:"Slow"}]);
   ok(R.missing(c, {}).includes("2 VPN checks")); ok(R.missing(c, {vpn:{ssl:{s:"ok"}}}).includes("1 VPN check")); ok(!R.missing(c, day).some(t => t.includes("VPN")));
   eq(R.cfgAt(c, "2026-12-30").vpn, []); eq(R.cfgAt(c, "2026-12-31").vpn.length, 2); ok(R.hasData(day)); ok(R.hasData({seen:{cv:{by:"A", at:"x"}}})); ok(!R.hasData({seen:{}}));
+});
+test("CCTV check: cameras, NVR and recording, and a camera that is down needs its location", () => {
+  const c = R.cfgOf({}), day = {cctv:{cam:{s:"bad", r:"Gate 2"}, nvr:{s:"ok"}}}, s = R.summary(c, day);
+  eq([s.cctv, s.cctvUp, s.cctvDown, s.cctvTodo], [3, 1, 1, 1]); eq(s.issues, [{place:"CCTV", what:"CCTV cameras: Camera down", note:"Gate 2"}]);
+  const m = d => R.missing(c, {cctv:d}).filter(t => t.includes("CCTV")), loc = "location of the CCTV camera that is down";
+  eq(m({}), ["3 CCTV checks"]); eq(m(day.cctv), ["1 CCTV check"]); eq(m({cam:{s:"bad", r:" "}, nvr:{s:"ok"}, rec:{s:"bad"}}), [loc]); eq(m({cam:{s:"ok"}, nvr:{s:"ok"}, rec:{s:"ok"}}), []);
+  eq(R.cfgAt(c, "2026-12-30").cctv, []); eq(R.cfgAt(c, "2026-12-31").cctv.length, 3); ok(R.hasData(day)); ok(!R.hasData({cctv:{cam:{}}}));
 });
 test("WiFi check: working, not working, still to fill, and not asked for before it started", () => {
   const c = R.cfgOf({}), day = {wifi:{cg:{s:"ok"}, guest:{s:"bad", r:"No internet"}}}, s = R.summary(c, day);
