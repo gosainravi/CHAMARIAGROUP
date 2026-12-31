@@ -1,4 +1,4 @@
-/* Daily IT Report on the IT Asset dashboard: today's status and four charts, read only.
+/* Daily IT Report on the IT Asset dashboard: today's status and one chart for each section of the report, read only.
    The rules come from the report's own files (report-core.js, sync-core.js), so both pages count the same way. */
 "use strict";
 const DailyIt = (() => {
@@ -13,7 +13,7 @@ const DailyIt = (() => {
   const script = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error("Could not load " + src)); }; document.head.append(s); });
   async function rules() {
     if (typeof SyncCore === "undefined") await script(HOME + "sync-core.js?v=20261231");
-    if (typeof DR === "undefined") await script(HOME + "report-core.js?v=20261231");
+    if (typeof DR === "undefined") await script(HOME + "report-core.js?v=20261231f");
   }
 
   /* ---------- Reading ---------- */
@@ -30,7 +30,7 @@ const DailyIt = (() => {
       rows.push(...r.data); if (r.data.length < 1000) break;
     }
     const since = new Date(Date.now() - 34 * 864e5).toISOString();
-    const t = await db.from("health_telemetry").select("source,collected_at,metrics").in("source", ["commvault", "trendmicro_detail"]).gte("collected_at", since).order("collected_at", {ascending:false}).limit(300);
+    const t = await db.from("health_telemetry").select("source,collected_at,metrics").in("source", ["commvault", "trendmicro_detail", "acronis_detail"]).gte("collected_at", since).order("collected_at", {ascending:false}).limit(600);
     if (t.error) throw t.error;
     return {saved:SyncCore.apply(KEY, null, rows.filter(r => !r.deleted).map(r => [r.item, r.value])) || {}, feed:t.data.reverse()};
   }
@@ -42,9 +42,13 @@ const DailyIt = (() => {
     const jobs = new Map();
     feed.filter(r => r.source === "commvault" && r.metrics && DR.num(r.metrics.jobs_24h) !== null).forEach(r => jobs.set(at(r), [r.metrics.succeeded || 0, Math.max(0, r.metrics.jobs_24h - (r.metrics.succeeded || 0))]));
     const auto = d => { const r = feed.filter(x => x.source === "trendmicro_detail" && ((x.metrics || {}).by_date || {})[d]).pop(); return r ? r.metrics.by_date[d] : null; };
+    const runs = new Map(); DR.acronisRuns(all, days[0], days[days.length - 1]).forEach(r => { const v = runs.get(r.date) || [0, 0]; v[r.ok ? 0 : 1]++; runs.set(r.date, v); });
+    feed.filter(r => r.source === "acronis_detail").forEach(r => Object.entries((r.metrics || {}).runs_by_date || {}).forEach(([d, v]) => runs.set(d, v)));
     return {
       rooms:sums.map(s => pair(s.ok, s.bad)),
-      links:sums.map(s => pair(s.up + s.wifiUp + s.vpnUp, s.down + s.wifiDown + s.vpnDown)),
+      net:sums.map(s => pair(s.up, s.down)), wifi:sums.map(s => pair(s.wifiUp, s.wifiDown)), vpn:sums.map(s => pair(s.vpnUp, s.vpnDown)), cctv:sums.map(s => pair(s.cctvUp, s.cctvDown)),
+      issues:days.map(d => { const l = DR.dailyIssues(all, d), done = l.filter(x => x.done).length; return pair(done, l.length - done); }),
+      runs:days.map(d => { const v = runs.get(d); return v ? pair(v[0], v[1]) : null; }),
       threats:days.map(d => { const a = auto(d), t = DR.threats(all[d] || {}, a && {found:a.found, handled:a.handled, users:[]}); if (t.found === null) return null; const h = Math.min(t.handled || 0, t.found); return [h, t.found - h]; }),
       jobs:days.map(d => jobs.get(d) || null),
       sent:days.map(d => all[d] && all[d].sub ? "sub" : DR.hasData(all[d]) ? "part" : ""),
@@ -74,19 +78,22 @@ const DailyIt = (() => {
     if (data.no || data.error) { box.innerHTML = `<div class="dit-none">${esc(data.no || data.error)}</div>`; return; }
     const days = daysBack(range), f = figures(data.saved, data.feed, days), s = f.last, sent = f.sent[days.length - 1], end = a => { let i = a.length - 1; while (i >= 0 && !a[i]) i--; return i < 0 ? null : {v:a[i], d:days[i], today:i === a.length - 1}; };
     const when = e => e.today ? "Today" : "Last on " + nice(e.d), now = (up, down, n) => up + down ? [up + " of " + n, down ? down + " not working" : "Today", down ? "bad" : "ok"] : ["-", "Not checked today", ""];
-    const j = end(f.jobs), t = end(f.threats), rooms = s.ok + s.bad;
-    const list = [["Room checks OK", f.rooms], ["Room issues", f.rooms, 1], ["Links working", f.links], ["Links not working", f.links, 1], ["Threats handled", f.threats], ["Threats not handled", f.threats, 1], ["Backups completed", f.jobs], ["Backups not completed", f.jobs, 1]];
+    const a = end(f.runs), open = (f.issues[days.length - 1] || [0, 0])[1], j = end(f.jobs), t = end(f.threats), rooms = s.ok + s.bad;
+    const list = [["Room checks OK", f.rooms], ["Room issues", f.rooms, 1], ["Internet working", f.net], ["Internet not working", f.net, 1], ["WiFi working", f.wifi], ["WiFi not working", f.wifi, 1], ["VPN working", f.vpn], ["VPN not working", f.vpn, 1], ["CCTV working", f.cctv], ["CCTV not working", f.cctv, 1], ["Issues solved", f.issues], ["Issues pending", f.issues, 1], ["Threats handled", f.threats], ["Threats not handled", f.threats, 1], ["Commvault completed", f.jobs], ["Commvault not completed", f.jobs, 1], ["Acronis completed", f.runs], ["Acronis not completed", f.runs, 1]];
     box.innerHTML = `<div class="dit-tiles">
       ${tile("Today's report", sent === "sub" ? "Submitted" : sent ? "Started" : "Pending", sent === "sub" ? "Done" : sent ? "Not submitted yet" : "Not started yet", sent === "sub" ? "ok" : "warn")}
       ${tile("Room checks", rooms ? s.bad + (s.bad === 1 ? " issue" : " issues") : "-", rooms ? "Today" : "Not checked today", rooms ? (s.bad ? "bad" : "ok") : "")}
-      ${tile("Internet lines", ...now(s.up, s.down, s.lines))}${tile("WiFi", ...now(s.wifiUp, s.wifiDown, s.wifi))}${tile("VPN", ...now(s.vpnUp, s.vpnDown, s.vpn))}
+      ${tile("Internet lines", ...now(s.up, s.down, s.lines))}${tile("WiFi", ...now(s.wifiUp, s.wifiDown, s.wifi))}${tile("VPN", ...now(s.vpnUp, s.vpnDown, s.vpn))}${tile("CCTV", ...now(s.cctvUp, s.cctvDown, s.cctv))}${tile("Daily issues", open ? open + " pending" : "None pending", "Today", open ? "warn" : "ok")}
       ${t ? tile("Threats not handled", t.v[1], when(t), t.v[1] ? "bad" : "ok") : tile("Threats not handled", "-", "No reading", "")}
-      ${j ? tile("Backups not completed", j.v[1], when(j), j.v[1] ? "bad" : "ok") : tile("Backups not completed", "-", "No reading", "")}</div>
+      ${j ? tile("Commvault not completed", j.v[1], when(j), j.v[1] ? "bad" : "ok") : tile("Commvault not completed", "-", "No reading", "")}
+      ${a ? tile("Acronis not completed", a.v[1], when(a), a.v[1] ? "bad" : "ok") : tile("Acronis not completed", "-", "No reading", "")}</div>
       <div class="dit-charts">
       ${chart({title:"Room checks", sub:"Equipment checks each day", good:"OK", bad:"Issue", vals:f.rooms, none:"No room checks in this period."}, days)}
-      ${chart({title:"Internet, WiFi and VPN", sub:"Connections checked each day", good:"Working", bad:"Not working", vals:f.links, none:"No connection checks in this period."}, days)}
+      ${[["Internet lines", f.net], ["WiFi", f.wifi], ["VPN", f.vpn], ["CCTV", f.cctv]].map(([title, vals]) => chart({title, sub:"Checked in person each day", good:"Working", bad:"Not working", vals, none:"No checks in this period."}, days)).join("")}
+      ${chart({title:"Daily issues", sub:"Solved that day and still pending", good:"Solved", bad:"Pending", vals:f.issues, none:"No issues in this period."}, days)}
       ${chart({title:"Antivirus threats", sub:"Threats found by Trend Micro each day", good:"Handled", bad:"Not handled", vals:f.threats, none:"No Trend Micro reading in this period."}, days)}
-      ${chart({title:"Commvault backup jobs", sub:"Jobs in the 24 hours before each reading", good:"Completed", bad:"Not completed", vals:f.jobs, none:"No Commvault reading in this period."}, days)}</div>
+      ${chart({title:"Commvault backup jobs", sub:"Jobs in the 24 hours before each reading", good:"Completed", bad:"Not completed", vals:f.jobs, none:"No Commvault reading in this period."}, days)}
+      ${chart({title:"Acronis backup runs", sub:"Runs of backup plans each day", good:"Completed", bad:"Not completed", vals:f.runs, none:"No Acronis reading in this period."}, days)}</div>
       <details class="dit-table"><summary>Show these figures as a table</summary><div><table class="mini-table"><thead><tr><th>Date</th>${list.map(([n]) => `<th>${n}</th>`).join("")}</tr></thead><tbody>${days.map((d, i) => `<tr><td>${esc(nice(d))}</td>${list.map(([, a, k = 0]) => `<td>${a[i] ? a[i][k] : "-"}</td>`).join("")}</tr>`).reverse().join("")}</tbody></table></div></details>`;
   }
 
