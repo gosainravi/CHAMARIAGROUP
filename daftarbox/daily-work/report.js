@@ -41,9 +41,27 @@ async function loadDetail(date) {
   try {
     const rows = await DWSync.readings(["commvault_detail", "acronis_detail", "trendmicro_detail"], new Date(add(date, -3) + "T00:00:00").toISOString(), new Date(add(date, 1) + "T23:59:59").toISOString(), true);
     details.set(date, {rows:(rows || []).map(local), at:Date.now()});
-  } catch (e) { console.error(e); details.set(date, {rows:[], at:Date.now()}); }
+  } catch (e) { console.error(e); details.set(date, {rows:old ? old.rows : [], at:Date.now(), failed:true}); }
   later();
 }
+// The Refresh button: saves and fetches entries, then reads the newest stored readings. It cannot start a reading in the backup or antivirus consoles.
+let refreshing = false;
+async function refresh() {
+  if (refreshing) return;
+  if (!DWSync.online()) return toast("Sign in first, then refresh.");
+  const b = $("refresh"), date = where()[1]; refreshing = true; b.textContent = "Refreshing…"; b.setAttribute("aria-busy", "true");
+  try {
+    const synced = DWSync.refresh ? await DWSync.refresh() : true;
+    while (feedState === "loading" || (details.get(date) || {}).busy) await new Promise(r => setTimeout(r, 150));
+    feedState = "off"; details.forEach(d => d.at = 0);
+    await Promise.all([loadFeed(), loadDetail(date)]);
+    while ((details.get(date) || {}).busy) await new Promise(r => setTimeout(r, 150));
+    if (!synced || feedState === "bad" || (details.get(date) || {}).failed) return toast("Could not refresh everything. Check the internet and try again.");
+    const last = src => { const r = feed.filter(q => q.source === src + "_detail").pop(); return SRC[src] + " " + (r ? (r.date === today() ? "today" : short(r.date)) + " " + r.time.slice(0, 5) : "none"); };
+    toast("Refreshed. Last user-wise readings: " + ["commvault", "acronis", "trendmicro"].map(last).join(", ") + ".");
+  } finally { refreshing = false; b.textContent = "Refresh"; b.removeAttribute("aria-busy"); }
+}
+$("refresh").onclick = refresh;
 const reading = (src, date) => feed.filter(r => r.source === src && r.date === date).pop();
 const lastReading = (src, date) => feed.filter(r => r.source === src && r.date <= date).pop();
 const detailOf = (src, date) => ((details.get(date) || {}).rows || []).filter(r => r.source === src && r.date <= date);

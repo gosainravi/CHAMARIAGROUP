@@ -213,6 +213,7 @@
   /* ---------- For the pages ---------- */
   window.DWSync = {
     online:() => !!me,
+    refresh:() => sync(),
     user:() => me ? me.full_name || me.email : "",
     // Whether the signed-in account may comment on reports and give work.
     manager:() => !!me && ["owner", "admin"].includes(me.role),

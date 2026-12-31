@@ -15,7 +15,7 @@
 body.p-dailywork{--accent:#1B181D;--accent-soft:#F3F0F1;--red:#C8102E;--c1:#257de0;--c2:#f47230;--grid:#e6e3e5;--bg:#F6F5F5;--sunk:#F0EEEF;--ink:#1B181D;--muted:#5A545C;--line:#E2DDDF}
 .top{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}.top-in{height:68px}
 .brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink);white-space:nowrap;font-size:1.06rem;letter-spacing:.02em;font-weight:400}.brand img{height:36px;width:auto;display:block}.brand b{font-weight:800}
-.portal-name{color:var(--ink);font-weight:600}
+.portal-name{color:var(--ink);font-weight:600}#refresh{white-space:nowrap}#refresh[aria-busy]{cursor:progress;opacity:.7}@media (max-width:760px){#refresh{order:1;margin-left:auto}.top .nav{order:2}}@media (max-width:480px){.portal-name{display:none}}
 .nav{align-self:stretch;gap:4px}.nav a{display:flex;align-items:center;border-radius:0;padding:0 12px;border-bottom:3px solid transparent;border-top:3px solid transparent}.nav a:hover{background:none}.nav a[aria-current=page]{background:none;color:var(--ink);font-weight:700;border-bottom-color:var(--red)}.nav a:focus-visible{outline-offset:-4px}
 @media (max-width:760px){.top-in{height:auto;flex-wrap:wrap;gap:0 14px;padding-top:10px}.nav{flex:1 0 100%;-webkit-mask-image:none;mask-image:none;padding:0;justify-content:space-between}.nav a{padding:10px 4px}}
 body .dsync:not([data-s=off]){background:var(--bg);border-color:var(--line);color:var(--muted)}
@@ -97,6 +97,7 @@ table.t td .s{display:block;color:var(--muted);font-size:.84rem;font-weight:400}
   <a class="brand" href="../../index.html" aria-label="Chamaria Group, main page"><img src="cg-mark.png" width="138" height="102" alt=""><span><b>CHAMARIA</b> GROUP</span></a>
   <a class="portal-name" href="#/dash">Daily IT Report</a>
   <nav class="nav" aria-label="Daily IT report sections"><a href="#/dash">Dashboard</a><a href="#/fill">Daily report</a><a href="#/past">Past reports</a><a href="#/setup">Setup</a></nav>
+  <button type="button" class="btn ghost small" id="refresh" title="Show the newest saved entries and readings">Refresh</button>
 </div></header>
 <div class="printhead"><img src="cg-logo.png" width="216" height="139" alt="Chamaria Group"><b>IT Department</b></div>
 <main id="main"></main>
@@ -104,9 +105,9 @@ table.t td .s{display:block;color:var(--muted);font-size:.84rem;font-weight:400}
 <div class="toast" id="toast" role="status" hidden></div>
 <footer class="site noprint"><div>Sign in to save the report online.</div></footer>
 <script src="sync-core.js?v=20261230"></script>
-<script src="sync.js?v=20261230n"></script>
+<script src="sync.js?v=20261231a"></script>
 <script src="core.js?v=20261230"></script>
 <script src="report-core.js?v=20261230n"></script>
-<script src="report.js?v=20261230n"></script>
+<script src="report.js?v=20261231a"></script>
 </body>
 </html>
