@@ -120,7 +120,7 @@ const DR = (() => {
     // reports: uploaded PDFs by date, or a list of {d, t, jobs} that also has the portal's own readings.
     const all = Array.isArray(reports) ? reports : Object.keys(reports || {}).map(d => ({d, t:reports[d].time || "", jobs:reports[d].jobs}));
     const byId = new Map(), use = all.filter(r => r.d <= upTo).map(r => ({...r, key:r.d + " " + String(r.t || "").padStart(8, "0")})).sort((a, b) => a.key < b.key ? -1 : 1);
-    use.forEach(r => list(r.jobs).forEach(j => { const d = r.key; if (!j.admin) byId.set(j.id, {id:j.id, u:j.client, what:j.what || "", date:j.date, s:good(j.status) ? "ok" : /Delayed|Active|Running|Pending|Unknown/.test(j.status) ? "wait" : "bad", status:j.status, size:gb(j.app), reason:j.reason || "", seen:d}); }));
+    use.forEach(r => list(r.jobs).forEach(j => { const d = r.key; if (!j.admin) byId.set(j.id, {id:j.id, u:j.client, what:j.what || "", date:j.date, time:j.time || "", s:good(j.status) ? "ok" : /Delayed|Active|Running|Pending|Unknown/.test(j.status) ? "wait" : "bad", status:j.status, size:gb(j.app), reason:j.reason || "", seen:d}); }));
     return {entries:[...byId.values()], last:use.length ? use[use.length - 1].key : ""};
   }
   const brief = r => /^Another backup job/i.test(r) ? "An earlier backup job is still running." : String(r || "").replace(/\s*(<br\/?>)?\s*Source: .*$/i, "").split(/\.\s+(?=[A-Z])/)[0].replace(/[\s,.]*$/, "") + (r ? "." : "");
@@ -130,6 +130,7 @@ const DR = (() => {
     entries.filter(e => e.date && e.date <= upTo).forEach(e => {
       const recent = days.includes(e.date), open = e.s !== "ok" && (!last || e.seen === last);
       let u = users.get(e.u); if (!u) users.set(e.u, u = {u:e.u, what:"", days:{}, size:0, lastOk:"", open:null, show:false, okBy:{}, opens:[]});
+      if (e.date < upTo && e.time && e.date + e.time > (u.ran || "")) { u.ran = e.date + e.time; u.usual = e.time.slice(0, 5); } // when this backup normally starts
       if (e.what && !u.what.split(", ").includes(e.what)) u.what = [u.what, e.what].filter(Boolean).join(", ");
       if (e.s === "ok") { if (e.date > u.lastOk) u.lastOk = e.date; if (e.date > (u.okBy[e.what] || "")) u.okBy[e.what] = e.date; }
       if (recent) {

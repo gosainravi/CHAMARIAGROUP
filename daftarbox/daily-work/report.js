@@ -86,7 +86,7 @@ function look(date) {
   const cv = DR.commvault(cvList, date), cvTable = DR.byUser(cv.entries, date, add, cv.last, knownUsers("commvault_detail", date)), cvDay = cv.last.slice(0, 10);
   const acDetail = detailOf("acronis_detail", date).pop(), acUsers = DR.byUser(DR.acronisUsers(s.days, date, acDetail && acDetail.items), date, add, "", knownUsers("acronis_detail", date)), acPlans = DR.acronisPlans(s.days, date, add);
   // The console reading of this day, or of the three days before it.
-  const acFrom = feed.filter(r => r.source === "acronis_detail" && r.metrics.contents && r.date <= date && r.date >= add(date, -3)).pop(), acStored = acFrom ? {...DR.acronisStored(acFrom.metrics.contents, acFrom.date), on:acFrom.date} : null;
+  const acFrom = feed.filter(r => r.source === "acronis_detail" && r.metrics.contents && r.date <= date && r.date >= add(date, -3)).pop(), acStored = acFrom ? {...DR.acronisStored(acFrom.metrics.contents, acFrom.date), on:acFrom.date, at:acFrom.time.slice(0, 5)} : null;
   if (acStored) acUsers.rows = acStored.users;
   const acRead = reading("acronis", date), avAuto = autoAv(date), av = DR.threats(day, avAuto), avRead = reading("trendmicro", date);
   const lic = {...((day.av || {}).lic || {})}, m = avRead ? avRead.metrics : {};
@@ -103,6 +103,22 @@ function look(date) {
 const day3 = d => short(d) + " " + d.slice(0, 4);
 const pill = (p, v, s) => ({p, v, s});
 const dayCell = c => { const k = DR.cell(c); return !k ? "-" : k === "ok" ? pill("ok", DR.size(c.size)) : k === "part" ? pill("warn", DR.size(c.size), (c.bad + c.wait) + " not completed") : k === "bad" ? pill("bad", "Failed") : pill("warn", "Waiting"); };
+// Backups that have not started yet today. Only for today's report, and only when today's list has arrived.
+const notYet = at => ({v:"Not run yet", m:1, n:1, s:at ? "Usually " + at : ""});
+function todayOf(x, id) {
+  if (x.date !== today()) return null;
+  const n = {ok:0, bad:0, todo:0};
+  if (id === "cv") {
+    if (x.cvDay !== x.date) return null;
+    x.cv.rows.forEach(u => { const c = u.days[x.date]; n[!c ? "todo" : c.ok ? "ok" : "bad"]++; });
+    const r = detailOf("commvault_detail", x.date).filter(q => q.date === x.date).pop(); n.at = r ? r.time.slice(0, 5) : "";
+  } else {
+    if (!x.acStored || x.acStored.on !== x.date) return null;
+    x.acStored.rows.forEach(r => n[r.failed && r.errorOn === x.date ? "bad" : r.lastOk === x.date ? "ok" : "todo"]++); n.at = x.acStored.at;
+  }
+  n.text = "Today" + (n.at ? " until " + n.at : "") + ": " + [n.ok + " done", n.bad ? n.bad + " not completed" : "", n.todo ? n.todo + " not run yet" : ""].filter(Boolean).join(", ") + ".";
+  return n;
+}
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
 const gapCell = u => u.gap === null ? (u.known ? pill("bad", "No backup") : "-") : pill(u.gap <= DR.LATE ? "ok" : u.gap <= 3 ? "warn" : "bad", plural(u.gap, "day"));
 const lateOf = t => t.rows.filter(u => u.gap === null ? u.known : u.gap > DR.LATE);
@@ -111,8 +127,8 @@ const fixOf = (day, id, u) => (day.fix || {})[id + "|" + u] || {};
 // What usually has to be done for a failed backup. Only a hint in the empty box; it is never saved by itself.
 const hint = why => /unable to reach|not reachable|offline|not available|computer is not/i.test(why) ? "e.g. Switch on the computer, check internet and Commvault service" : /does not exist|cannot find/i.test(why) ? "e.g. Correct the folder path in the backup content" : "e.g. Check and run the backup again";
 const fixCells = (day, id, u, ph, form) => [["a", "Action required", ph], ["r", "Remarks", ""]].map(([k, label, p]) => ({v:fixOf(day, id, u)[k] || "", act:1, ...(form ? {fix:id + "|" + u, k, label:label + ", " + u, ph:p} : {})}));
-function userRows(t, date, id, day, form) {
-  return t.rows.map(u => [{v:u.u, b:1}, u.what || "-", ...t.days.map(d => dayCell(u.days[d])), DR.size(u.size), u.lastOk ? {v:day3(u.lastOk), n:1} : u.known ? "None found" : "Not in these reports", gapCell(u),
+function userRows(t, date, id, day, form, live) {
+  return t.rows.map(u => [{v:u.u, b:1}, u.what || "-", ...t.days.map(d => live && d === date && !u.days[d] ? notYet(u.usual) : dayCell(u.days[d])), DR.size(u.size), u.lastOk ? {v:day3(u.lastOk), n:1} : u.known ? "None found" : "Not in these reports", gapCell(u),
     {v:u.open ? (u.open.date < date ? "Not completed since " + short(u.open.date) + ". " : "") + (u.open.reason || "") : "", why:1},
     ...fixCells(day, id, u.u, u.open || (u.gap ?? 0) > DR.LATE ? hint((u.open || {}).reason || "") : "", form)]);
 }
@@ -133,11 +149,11 @@ function threatRows(s, date, form) {
 // Acronis by user: last backup date, what was backed up, size of data, and the error if there was one.
 const acHint = r => /malware/i.test(r.error) ? "e.g. Scan OneDrive and delete the infected file" : r.error || r.gap === null || r.gap > DR.LATE ? "e.g. Check the user in Acronis and run the backup again" : "";
 function acronisSection(x, info, form) {
-  const {rows, on} = x.acStored, wrong = rows.filter(r => r.error).length, late = rows.filter(r => r.gap === null || r.gap > DR.LATE).length, date = d => d === x.date ? "" : short(d) + ": ";
+  const now_ = todayOf(x, "ac"), {rows, on} = x.acStored, wrong = rows.filter(r => r.error).length, late = rows.filter(r => r.gap === null || r.gap > DR.LATE).length, date = d => d === x.date ? "" : short(d) + ": ";
   const said = [plural(rows.length, "backup") + " of " + plural(x.acStored.users.length, "user") + ".", late ? plural(late, "backup") + " not done for 2 days or more." : "All were backed up in the last day.", wrong ? plural(wrong, "backup") + " with an error." : "No errors in the last run."].join(" ");
-  return {id:"ac", title:"Backup: Acronis, by user", info:[info, said].filter(Boolean).join(" "), warn:on !== x.date ? "No Acronis list has arrived for this day. This table uses the one of " + nice(on) + "." : "",
-    head:["User", "Backup of", "Last backup date", "Size of data", "Total size of user", "Days without backup", "Error", "Action required", "Remarks"],
-    rows:rows.map(r => [{v:r.u, b:1}, r.what, r.lastOk ? {v:day3(r.lastOk), s:r.time + (r.added ? ", " + (r.added === "Nothing new" ? "nothing new" : r.added.split(", ")[0] + " added") : ""), n:1} : "None found", {v:DR.size(r.size), n:1}, {v:DR.size(r.total), b:1, n:1}, gapCell(r),
+  return {id:"ac", title:"Backup: Acronis, by user", info:[info, now_ && now_.text, said].filter(Boolean).join(" "), warn:on !== x.date ? "No Acronis list has arrived for this day. This table uses the one of " + nice(on) + "." : "",
+    head:["User", "Backup of", ...(now_ ? ["Today"] : []), "Last backup date", "Size of data", "Total size of user", "Days without backup", "Error", "Action required", "Remarks"],
+    rows:rows.map(r => [{v:r.u, b:1}, r.what, ...(now_ ? [r.failed && r.errorOn === x.date ? pill("bad", "Failed") : r.lastOk === x.date ? pill("ok", "Done", r.time) : notYet(r.time)] : []), r.lastOk ? {v:day3(r.lastOk), s:r.time + (r.added ? ", " + (r.added === "Nothing new" ? "nothing new" : r.added.split(", ")[0] + " added") : ""), n:1} : "None found", {v:DR.size(r.size), n:1}, {v:DR.size(r.total), b:1, n:1}, gapCell(r),
       {...(r.error ? pill(r.failed ? "bad" : "warn", r.failed ? "Failed" : "Part backed up", date(r.errorOn) + r.error) : pill("ok", "No error", r.before ? "Earlier, " + short(r.beforeOn) + ": " + r.before : "")), why:1},
       ...fixCells(x.day, "ac", r.u + "|" + r.what, acHint(r), form)])};
 }
@@ -166,8 +182,8 @@ function sections(x, form) {
   const tr = threatRows(x.s, date, form); if (tr.some(q => q[1].v !== "No data")) out.push({id:"avu", sub:1, title:"Threats by user, last 7 days", head:["Date", "User or computer", "Threat", "Count", "Action taken", "Action required", "Remarks"], rows:tr});
   if ((day.av || {}).note) out.push({id:"avn", sub:1, title:"Antivirus remarks", text:day.av.note});
   const c = x.cvRead && x.cvRead.metrics, heads = t => ["User or computer", "Content", ...t.days.map(short), "Total size", "Last backup date", "Days without backup", "Reason", "Action required", "Remarks"];
-  out.push({id:"cv", title:"Backup: Commvault, last three days", head:heads(x.cv), rows:x.cvDay ? userRows(x.cv, date, "cv", day, form) : [], empty:"No user-wise Commvault report for this day. Upload the Job Summary Report PDF.",
-    info:c ? "Last 24 hours: " + c.jobs_24h + " jobs, " + c.succeeded + " completed, " + c.failed + " failed. " + lateText(x.cv) : lateText(x.cv), warn:x.cvDay && x.cvDay !== date ? "No user-wise report has arrived for this day. This table uses the one of " + nice(x.cvDay) + "." : ""});
+  out.push({id:"cv", title:"Backup: Commvault, last three days", head:heads(x.cv), rows:x.cvDay ? userRows(x.cv, date, "cv", day, form, !!todayOf(x, "cv")) : [], empty:"No user-wise Commvault report for this day. Upload the Job Summary Report PDF.",
+    info:(n => n ? n.text + " " : "")(todayOf(x, "cv")) + (c ? "Last 24 hours: " + c.jobs_24h + " jobs, " + c.succeeded + " completed, " + c.failed + " failed. " + lateText(x.cv) : lateText(x.cv)), warn:x.cvDay && x.cvDay !== date ? "No user-wise report has arrived for this day. This table uses the one of " + nice(x.cvDay) + "." : ""});
   const a = x.acRead && x.acRead.metrics, st = x.acStore, acInfo = a ? [num(a.storage_tb) !== null ? a.storage_tb + " TB in cloud storage" : "", num(a.mailbox_gb) !== null ? "mailboxes " + DR.size(a.mailbox_gb) : "", num(a.onedrive_gb) !== null ? "OneDrive " + DR.size(a.onedrive_gb) : "", num(a.m365_seats) !== null ? a.m365_seats + " Microsoft 365 users protected" : "", (a.active_alerts || 0) + " active alerts"].filter(Boolean).join(", ") + "." : st ? st.size + " in cloud storage, " + st.n + " backups." : "";
   const plan = !x.acUsers.rows.length;
   if (x.acStored) out.push(acronisSection(x, acInfo, form));
@@ -241,6 +257,8 @@ function picture(id, x, form) {
     charts = chart({title:"Threats each day", sub:"Last 7 days", days, whole:1, wide:!rows, series:[{name:"Handled", color:c1, vals:t.map(a => a.found === null ? null : Math.min(a.handled || 0, a.found))}, {name:"Not handled", color:c2, vals:t.map(a => a.found === null ? null : Math.max(0, a.found - (a.handled || 0)))}], none:"No threat figures for these days."})
       + (rows ? `<section class="box chart"><div class="box-b"><h3>Computers and licences</h3><p>As last reported by Trend Micro</p>${rows}</div></section>` : "");
   }
+  const td = id === "cv" || id === "ac" ? todayOf(x, id) : null, tq = td ? [["ok", td.ok, "Done"], ["bad", td.bad, "Not completed"], ["todo", td.todo, "Not run yet"]].filter(v => v[1]) : [];
+  if (td) more = row_("Today" + (td.at ? " until " + td.at : ""), segbar(tq)) + `<div class="vr"><span></span>${legend(tq)}</div>`;
   if (id === "cv" && x.cv.rows.length) charts = gapBars(x.cv, "Every user was backed up in the last day.", {wide:0, top:8}) + bars({title:"Largest backups by user", sub:"Data in completed backups of the last three days", top:8, rows:x.cv.rows.filter(u => u.size).sort((a, b) => b.size - a.size).map(u => ({name:u.u, n:u.size, text:DR.size(u.size)})), none:"No completed backup with a size."});
   if (id === "ac" && x.acStored) charts = bars({title:"Storage by user", sub:"OneDrive and mailbox together", wide:1, rows:[...new Map(x.acStored.rows.map(u => [u.u, u.total])).entries()].filter(u => u[1]).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({name, n, text:DR.size(n)})), none:"No sizes in this reading."});
   const top_ = q.seg.length ? segbar(q.seg) + legend(q.seg) : "";
