@@ -1,6 +1,6 @@
 /* Daily IT Report: rules and file readers only, no page code. Also loaded by report-core.test.js.
    Saved as {cfg:{rooms, lines}, days:{"2026-12-30":{rooms:{id:{c:{"cpu.power":"ok"}, r:{"cpu.power":"remark"}}},
-   net:{id:{s, c:complaint "yes" or "no", r}}, wifi:{id:{s, r}}, vpn:{id:{s, r}}, cctv:{id:{s, r}}, seen:{"av", "cv" or "ac":{by, acct, at}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, fix:{"cv|user", "ac|user" or "av|date|user|threat":{a:action required, r:remarks}}, note, sub:{by, acct, at, sig}, head:{by, acct, at} when the head has seen the whole report,
+   net:{id:{s, c:complaint "yes" or "no", r}}, wifi:{id:{s, r}}, vpn:{id:{s, r}}, cctv:{id:{s, r}}, seen:{"av", "cv" or "ac":{by, acct, at}}, av:{t:{found, handled}, lic:{total, used, expiry}, users:[], note}, ac:{act, store, users:[]}, fix:{"cv|user", "ac|user" or "av|date|user|threat":{a:action required, r:remarks}}, note, sub:{by, acct, at, sig}, head:{by, acct, at} when the head has reviewed the whole report,
    talk:{id:{k:"comment", "work", "reply", "done" or "open", re:id it answers, by, acct, at, text, to, due}},
    iss:{id:{t:type, who, what, act:what was done, s:"open" or "done", since}}, iu:{id of an earlier day's issue:{s, r:update}}}}}
    Commvault reports are kept where the System Check Dashboard keeps them, so either page can upload them. */
@@ -116,23 +116,19 @@ const DR = (() => {
     return out;
   }
 
-  /* ---------- Who gives how much time ---------- */
-  // Whether the head has seen a submitted report: "" not submitted, "wait", "seen", or "again" when it was submitted once more after that.
+  /* ---------- Submitted by the IT person, reviewed by the head ---------- */
+  // Whether the head has reviewed a submitted report: "" not submitted, "wait", "seen", or "again" when it was submitted once more after that.
   const headState = d => !d || !d.sub ? "" : !d.head ? "wait" : Date.parse(d.sub.at) > Date.parse(d.head.at) ? "again" : "seen";
   const dur = s => { const m = Math.round(s / 60); return !s ? "0 min" : m < 1 ? "Under 1 min" : m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + m % 60 + " min" : ""); };
-  /* rows: {day, who, fill_s, read_s, last_at} for each account and day. nameOf turns an account into a person's name.
-     Returns the people in the order of names, then others with time, and the reports submitted from another person's account. */
-  function activity(rows, days, dates, names, nameOf) {
-    const m = new Map(), of = n => { if (!m.has(n)) m.set(n, {name:n, by:{}, fill:0, read:0, on:0, subs:0, seen:0, said:0, last:""}); return m.get(n); }, other = [], waits = [];
-    names.forEach(of);
-    list(rows).forEach(r => { if (!dates.includes(r.day)) return; const p = of(nameOf(r.who)), d = p.by[r.day] = p.by[r.day] || {fill:0, read:0}; if (d.fill + d.read === 0) p.on++; d.fill += r.fill_s; d.read += r.read_s; p.fill += r.fill_s; p.read += r.read_s; if (r.last_at > p.last) p.last = r.last_at; });
-    dates.forEach(date => {
-      const d = (days || {})[date]; if (!d) return;
-      if (d.sub) { of(d.sub.by).subs++; if (d.sub.acct && nameOf(d.sub.acct) !== d.sub.by) other.push({date, by:d.sub.by, acct:nameOf(d.sub.acct)}); }
-      if (d.head) { of(d.head.by).seen++; if (headState(d) === "seen") waits.push((Date.parse(d.head.at) - Date.parse(d.sub.at)) / 1000); }
-      Object.values(d.talk || {}).forEach(t => { if (t && t.by) of(t.by).said++; });
-    });
-    return {people:[...m.values()], other, wait:waits.length ? waits.reduce((a, b) => a + b, 0) / waits.length : null};
+  /* One row for each day from the first submitted report on. sub: "done", "miss" not submitted, "today" still to be submitted, "off" a Sunday without a report.
+     rev: "seen", "again", "wait", or "" when there was nothing to review. */
+  function activity(days, dates, now) {
+    const from = Object.keys(days || {}).filter(d => (days[d] || {}).sub).sort()[0] || "9", waits = [];
+    const rows = dates.filter(d => d >= from && d <= now).map(date => {
+      const d = days[date] || {}, rev = headState(d), took = rev === "seen" ? (Date.parse(d.head.at) - Date.parse(d.sub.at)) / 1000 : null; if (took !== null) waits.push(took);
+      return {date, day:d, sub:d.sub ? "done" : date === now ? "today" : new Date(date + "T00:00:00Z").getUTCDay() === 0 ? "off" : "miss", rev, took};
+    }), n = (k, ...v) => rows.filter(r => v.includes(r[k])).length;
+    return {rows, subs:n("sub", "done"), missed:n("sub", "miss"), reviewed:n("rev", "seen"), waiting:n("rev", "wait", "again"), wait:waits.length ? waits.reduce((a, b) => a + b, 0) / waits.length : null};
   }
 
   /* ---------- Sizes ---------- */

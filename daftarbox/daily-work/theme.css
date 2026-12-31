@@ -30,7 +30,7 @@ body.p-dailywork{
 @media (max-width:1080px){.portal-name{display:none}}.nav{align-items:center;gap:4px}.nav a,.nav a:hover{border:0;border-radius:12px;padding:8px 13px;font-weight:600;color:var(--dim)}.nav a:hover{background:var(--hover);color:var(--ink)}.nav a[aria-current=page]{background:var(--fill);color:var(--accent-ink);font-weight:600}
 @media (max-width:760px){.nav{padding:4px 0 10px}.nav a,.nav a:hover{padding:8px 9px}.top-in{gap:0 8px}}
 @media (max-width:480px){.brand{font-size:.86rem;gap:8px}.nav{gap:0}.nav a,.nav a:hover{padding:8px 8px;font-size:.86rem}}
-@media (min-width:1240px){.trio{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1240px){.trio{grid-template-columns:repeat(3,minmax(0,1fr))}}.rm{grid-column:1/-1}
 .look{position:relative}#look{width:38px;height:38px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;font-size:1rem;line-height:1}#look:hover{border-color:var(--accent)}
 #looks{position:absolute;right:0;top:46px;z-index:40;width:200px;padding:8px;border-radius:18px;border:1px solid var(--line);background:var(--surface);box-shadow:0 26px 60px -20px rgba(0,0,0,.6)}
 #looks button{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:1px solid transparent;border-radius:12px;background:none;color:var(--dim);font-weight:600;font-size:.88rem;cursor:pointer;text-align:left}#looks button:hover{background:var(--hover);color:var(--ink)}#looks [aria-checked=true]{border-color:var(--accent);color:var(--ink)}#looks i{width:22px;height:22px;border-radius:7px;border:1px solid var(--line)}

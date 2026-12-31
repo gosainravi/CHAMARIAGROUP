@@ -131,14 +131,13 @@ test("Daily issues: pending ones carry forward until solved, old start date, emp
   ok(!R.hasData({iss:{c:{t:"trouble"}}})); ok(R.hasData({iss:{c:{what:"x"}}})); ok(R.hasData({iu:{a:{r:"x"}}}));
 });
 
-test("Activity: time by person and day, seen after submission, and a report sent from another account", () => {
-  const nameOf = u => ({"v@x":"Vinay", "r@x":"Ravi"})[u] || u, sub = (at, acct) => ({by:"Vinay", acct, at}), head = at => ({by:"Ravi", acct:"r@x", at});
-  const days = {"2026-12-30":{sub:sub("2026-12-30T10:00:00Z", "r@x"), head:head("2026-12-30T10:30:00Z"), talk:{a:{k:"work", by:"Ravi", at:"x"}}}, "2026-12-31":{sub:sub("2026-12-31T12:00:00Z", "v@x"), head:head("2026-12-31T11:00:00Z")}, "2026-12-01":{sub:sub("2026-12-01T12:00:00Z", "v@x")}};
-  eq([{}, {sub:days["2026-12-30"].sub}, days["2026-12-30"], days["2026-12-31"]].map(R.headState), ["", "wait", "seen", "again"]);
-  const rows = [{day:"2026-12-30", who:"v@x", fill_s:600, read_s:60, last_at:"b"}, {day:"2026-12-31", who:"v@x", fill_s:300, read_s:0, last_at:"c"}, {day:"2026-12-31", who:"r@x", fill_s:0, read_s:120, last_at:"a"}, {day:"2026-12-31", who:"other", fill_s:0, read_s:5, last_at:"a"}, {day:"2026-11-01", who:"v@x", fill_s:999, read_s:0, last_at:"z"}];
-  const a = R.activity(rows, days, ["2026-12-30", "2026-12-31"], ["Vinay", "Ravi"], nameOf);
-  eq(a.people.map(p => [p.name, p.fill, p.read, p.on, p.subs, p.seen, p.said, p.last]), [["Vinay", 900, 60, 2, 2, 0, 0, "c"], ["Ravi", 0, 120, 1, 0, 2, 1, "a"], ["other", 0, 5, 1, 0, 0, 0, "a"]]);
-  eq(a.other, [{date:"2026-12-30", by:"Vinay", acct:"Ravi"}]); eq(a.wait, 1800);
+test("Activity: submitted or not and reviewed or not, day by day", () => {
+  const sub = at => ({by:"Vinay", at}), head = at => ({by:"Ravi", at});
+  const days = {"2026-12-24":{note:"x"}, "2026-12-25":{sub:sub("2026-12-25T10:00:00Z"), head:head("2026-12-25T10:30:00Z")}, "2026-12-28":{sub:sub("2026-12-28T12:00:00Z"), head:head("2026-12-28T11:00:00Z")}, "2026-12-29":{sub:sub("2026-12-29T12:00:00Z")}};
+  const dates = Array.from({length:8}, (_, i) => "2026-12-" + (24 + i)), a = R.activity(days, dates, "2026-12-31");
+  // The 24th is before the first submitted report; the 27th is a Sunday.
+  eq(a.rows.map(r => [r.date.slice(8), r.sub, r.rev, r.took]), [["25", "done", "seen", 1800], ["26", "miss", "", null], ["27", "off", "", null], ["28", "done", "again", null], ["29", "done", "wait", null], ["30", "miss", "", null], ["31", "today", "", null]]);
+  eq([a.subs, a.missed, a.reviewed, a.waiting, a.wait], [3, 2, 1, 2, 1800]); eq(R.activity({}, dates, "2026-12-31").rows, []);
   eq([0, 20, 60, 3600, 3900].map(R.dur), ["0 min", "Under 1 min", "1 min", "1 h", "1 h 5 min"]);
   ok(!R.hasData({head:head("x")}));
 });

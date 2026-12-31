@@ -228,13 +228,6 @@
         out.push(...data); if (data.length < 1000) return out;
       }
     },
-    // Time on the report. The database adds it to the signed-in account's own row for today and allows no more than the time that has passed.
-    async active(fill, read) { if (!me) return false; const {error} = await db.rpc("daily_it_active", {p_fill:fill, p_read:read}); if (error) throw error; return true; },
-    async activity(from, to) {
-      if (!me) return null;
-      const {data, error} = await db.from("daily_it_activity").select("user_id,day,who,fill_s,read_s,first_at,last_at").eq("tenant_id", me.tenant_id).gte("day", from).lte("day", to).order("day").limit(1000);
-      if (error) throw error; return data;
-    },
     // Adds a backup to the shared data: same entries are replaced, nothing else is removed.
     async merge(backup) {
       const now = readAll();
