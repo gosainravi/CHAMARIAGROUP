@@ -23,6 +23,13 @@ const RULES = [
   { id: "r3389", port: 3389, name: "RDP (remote desktop)", allow: false },
   { id: "r445", port: 445, name: "SMB (file share)", allow: false }];
 
+/* VLAN example. Plan comes from the IT Infra Planner. NEVER put real IPs here: this page is public. */
+const OURVLAN = [[10, "Data + Printer", "PC, laptop, printer", "#3BA7FF", "pc"], [20, "Voice", "IP phone", "#B48CFF", "phone"], [30, "CCTV", "Camera, NVR", "#FFC93C", "server"],
+  [40, "Wi-Fi", "Access point, mobile", "#FF8A3D", "phone"], [50, "Access control", "Door, biometric", "#7FE3D8", "server"], [60, "AV", "TV, projector, VC", "#FF7AC6", "pc"]];
+const OVALLOW = { "10>0": "PC ko Internet chahiye", "10>30": "camera dekhne ke liye, sirf NVR tak", "10>60": "TV / projector par present karna", "20>0": "phone ko sirf SIP server tak", "40>0": "Wi-Fi ko sirf Internet", "60>0": "video conference ke liye" };
+const ovRule = (a, b) => a === b ? { ok: true, same: true, why: "same VLAN, firewall tak jaata hi nahi" } : OVALLOW[a + ">" + b] ? { ok: true, why: OVALLOW[a + ">" + b] } : { ok: false, why: b ? "zaroorat nahi, isliye band" : "is device ko Internet ki zaroorat nahi" };
+const ovTable = l => `<table><tr><th>VLAN</th><th>${l === "hi" ? "Naam" : "Name"}</th><th>${l === "hi" ? "Kaun" : "Devices"}</th><th>Subnet (masked)</th></tr>${OURVLAN.map(v => `<tr><td style="color:${v[3]}"><b>${v[0]}</b></td><td>${v[1]}</td><td>${v[2]}</td><td><code>x.x.${v[0]}.0/24</code></td></tr>`).join("")}</table>`;
+
 Lesson({
  title: "Firewall Concepts", tag: "Visual + Hindi awaaz",
  sub: "Har tab mein animation hai. <b>🔊 Hindi mein suno</b> dabao — topic bol kar samjhaya jayega. Upar <b>English / Hinglish</b> chuno.",
@@ -165,6 +172,71 @@ Lesson({
    } },
 
  /* 5 ---------------------------------------------------------------- */
+ { id: "vlan", tab: "VLAN Concept", h: 400,
+   html: `<h2>VLAN kya hai?</h2>
+   <p><b>VLAN (Virtual LAN)</b> = ek hi switch ko software se kai <b>alag-alag networks</b> mein baantna. Taar aur switch wahi, par Accounts, CCTV aur Guest ek doosre ko dekh nahi sakte.</p>
+   <div class="kv"><div>Security</div><div>Ek VLAN ka virus seedha doosre VLAN mein nahi jaata</div>
+   <div>Speed</div><div>Broadcast sirf apne VLAN tak rehta hai</div>
+   <div>Control</div><div>VLAN ke beech ka traffic firewall se guzarta hai, wahan rule lagta hai</div></div>
+   <h3>Access port aur Trunk port</h3>
+   <p><b>Access port</b> = sirf ek VLAN, bina tag (PC, printer, camera). <b>Trunk port</b> = ek cable par kai VLAN, har frame par <b>802.1Q tag</b> (VLAN number 1–4094) — switch ↔ switch, switch ↔ firewall, switch ↔ AP.</p>
+   <h3>Setup ke 5 step</h3>
+   <ol><li>Switch par VLAN banao (number + naam)</li><li>User ports ko access mode mein sahi VLAN do</li><li>Firewall aur AP wale port ko trunk karo, zaroori VLAN allow karo</li><li>Firewall par har VLAN ka interface: gateway IP + DHCP</li><li>VLAN ke beech rules: pehle sab DENY, phir sirf zaroorat ka ALLOW</li></ol>
+   <div class="ex"><b>Yaad rakho:</b> VLAN 10 aur VLAN 20 ek hi switch par hokar bhi seedhi baat nahi kar sakte. Raasta sirf router / firewall se hai.</div>`,
+   en: `<h2>What is a VLAN?</h2>
+   <p>A <b>VLAN (Virtual LAN)</b> splits one physical switch into several <b>separate networks</b> in software. Same cables, same switch, but Accounts, CCTV and Guest cannot see each other.</p>
+   <div class="kv"><div>Security</div><div>Malware in one VLAN cannot reach another directly</div>
+   <div>Speed</div><div>Broadcasts stay inside their own VLAN</div>
+   <div>Control</div><div>Traffic between VLANs passes the firewall, where rules apply</div></div>
+   <h3>Access port and trunk port</h3>
+   <p><b>Access port</b> = one VLAN, untagged (PC, printer, camera). <b>Trunk port</b> = many VLANs on one cable, each frame carrying an <b>802.1Q tag</b> (VLAN number 1–4094) — switch ↔ switch, switch ↔ firewall, switch ↔ AP.</p>
+   <h3>Set-up in 5 steps</h3>
+   <ol><li>Create the VLANs on the switch (number + name)</li><li>Put user ports in access mode with the right VLAN</li><li>Make the firewall and AP ports trunks and allow the VLANs needed</li><li>On the firewall give each VLAN an interface: gateway IP + DHCP</li><li>Rules between VLANs: DENY all first, then ALLOW only what is needed</li></ol>
+   <div class="ex"><b>Remember:</b> VLAN 10 and VLAN 20 cannot talk directly even on the same switch. The only path is through a router / firewall.</div>`,
+   say: `वीलैन यानी वर्चुअल लैन। एक ही स्विच को सॉफ़्टवेयर से कई अलग नेटवर्क में बाँटना। तार और स्विच वही रहते हैं, पर अकाउंट्स, सी सी टी वी और गेस्ट एक दूसरे को नहीं देख सकते। एक्सेस पोर्ट में सिर्फ़ एक वीलैन होता है, वहाँ कंप्यूटर या कैमरा लगता है। ट्रंक पोर्ट में एक ही तार पर कई वीलैन चलते हैं, और हर फ़्रेम पर वीलैन नंबर का टैग लगता है। दो वीलैन आपस में सीधे बात नहीं कर सकते। उनका रास्ता फ़ायरवॉल से होकर जाता है, और वहीं नियम तय करता है कि जाने देना है या रोकना है।`,
+   draw(g, t) {
+     const A = "#3BA7FF", B = "#FFC93C";
+     device(g, 380, 70, "fw", ""); txt(g, "FIREWALL (VLAN 10 + 20 ke gateway)", 380, 24, "#FF8A94", 12, "center", true);
+     line(g, 380, 98, 380, 195, "#2ECC71", 5); txt(g, "Trunk: VLAN 10 + 20 (tagged)", 394, 150, "#2ECC71", 12);
+     box(g, 170, 195, 420, 50, "rgba(255,255,255,.05)", "rgba(255,255,255,.3)"); txt(g, "MANAGED SWITCH", 380, 225, "#fff", 13, "center", true);
+     const X = [[90, A, 10], [260, A, 10], [500, B, 20], [670, B, 20]], sx = x => Math.max(190, Math.min(570, x));
+     X.forEach(([x, c, v], i) => { line(g, sx(x), 245, x, 305, c, 3); device(g, x, 330, i < 2 ? "pc" : "phone", ["PC-1", "PC-2", "Phone-1", "Phone-2"][i], c); txt(g, "VLAN " + v, x, 384, c, 12, "center", true); });
+     const T = (t * .22) % 3, k = Math.floor(T), q = T - k;
+     if (k === 0) { const [x, y] = along([[90, 305], [190, 245], [260, 220], [260, 305]], q); packet(g, x, y, "VLAN 10", A); txt(g, "Same VLAN: switch seedha pahuncha deta hai ✓", 20, 110, "#2ECC71", 12); }
+     if (k === 1) { const x = lerp(190, 370, Math.min(1, q / .6)); packet(g, x, 220, q < .6 ? "VLAN 10" : "✗ roka", q < .6 ? A : "#FF4757"); txt(g, "VLAN 10 → 20 seedha: switch nahi jaane deta ✗", 20, 110, "#FF4757", 12); }
+     if (k === 2) { const [x, y] = along([[90, 305], [190, 245], [380, 220], [380, 100], [380, 220], [500, 245], [500, 305]], q); packet(g, x, y, q < .5 ? "tag 10" : "tag 20", q < .5 ? A : B); txt(g, "Firewall ke raaste: rule ALLOW ho tabhi ✓", 20, 110, B, 12); }
+   } },
+
+ { id: "ourvlan", tab: "Hamara VLAN Example", h: 420,
+   html: `<h2>Hamara VLAN plan (yaad rakhne ke liye)</h2>
+   <p>Ye humare <b>IT Infra Planner</b> ka VLAN plan hai. Asli IP nahi likhe: <code>x.x</code> ki jagah asli network hota hai.</p>
+   ${ovTable("hi")}
+   <h3>Port kaise lagte hain</h3>
+   <div class="kv"><div>PC / printer</div><div>Access, VLAN 10</div><div>IP phone</div><div>Access, VLAN 20</div><div>Camera / NVR</div><div>Access, VLAN 30</div><div>Wi-Fi AP</div><div>Trunk, VLAN 40 (aur SSID ke VLAN)</div><div>Switch → firewall</div><div>Trunk, 10 se 60 sab</div></div>
+   <div class="ex"><b>Dhyan do:</b> animation ke ALLOW / DENY rules samjhane ke liye sujhav hain, firewall se uthaye hue asli rules nahi. Ye page public hai, isliye asli IP, gateway ya password yahan kabhi mat likhna.</div>`,
+   en: `<h2>Our VLAN plan (a memory aid)</h2>
+   <p>This is the VLAN plan from our <b>IT Infra Planner</b>. Real IPs are not shown: <code>x.x</code> stands for the real network.</p>
+   ${ovTable("en")}
+   <h3>How ports are set</h3>
+   <div class="kv"><div>PC / printer</div><div>Access, VLAN 10</div><div>IP phone</div><div>Access, VLAN 20</div><div>Camera / NVR</div><div>Access, VLAN 30</div><div>Wi-Fi AP</div><div>Trunk, VLAN 40 (plus the SSID VLANs)</div><div>Switch → firewall</div><div>Trunk, all of 10 to 60</div></div>
+   <div class="ex"><b>Note:</b> the ALLOW / DENY rules in the animation are suggestions for teaching, not the real rules taken from the firewall. This page is public, so never write real IPs, gateways or passwords here.</div>`,
+   say: `यह हमारे आई टी प्लानर का वीलैन प्लान है। वीलैन दस में कंप्यूटर और प्रिंटर, बीस में फ़ोन, तीस में सी सी टी वी, चालीस में वाई फ़ाई, पचास में दरवाज़ों का एक्सेस कंट्रोल, और साठ में ऑडियो वीडियो। असली आई पी पता यहाँ छुपाया गया है। नीचे से भेजने वाला और पाने वाला चुनकर देखिए कि फ़ायरवॉल जाने देता है या रोकता है।`,
+   controls: `<label>Kahan se <select id="ovA">${OURVLAN.map(v => `<option value="${v[0]}">VLAN ${v[0]} ${v[1]}</option>`).join("")}</select></label>
+     <label>Kahan <select id="ovB">${OURVLAN.map(v => `<option value="${v[0]}"${v[0] === 30 ? " selected" : ""}>VLAN ${v[0]} ${v[1]}</option>`).join("")}<option value="0">Internet</option></select></label>`,
+   init(st, $) { const rd = () => { st.a = +$("#ovA").value; st.b = +$("#ovB").value; }; $("#ovA").onchange = $("#ovB").onchange = rd; rd(); },
+   draw(g, t, W, H, dt, st) {
+     const px = v => 70 + OURVLAN.findIndex(o => o[0] === v) * 124, r = ovRule(st.a, st.b), okc = "#2ECC71", bad = "#FF4757";
+     device(g, 640, 75, "cloud", "Internet"); device(g, 380, 75, "fw", ""); txt(g, "FIREWALL", 380, 28, "#FF8A94", 12, "center", true); line(g, 408, 75, 605, 75);
+     line(g, 380, 102, 380, 185, okc, 5); txt(g, "Trunk 10–60", 392, 148, okc, 12);
+     box(g, 30, 185, 700, 44, "rgba(255,255,255,.05)", "rgba(255,255,255,.3)"); txt(g, "MANAGED SWITCH", 380, 212, "#fff", 13, "center", true);
+     OURVLAN.forEach(([v, n, , c, k]) => { const x = px(v), on = v === st.a || v === st.b; line(g, x, 229, x, 285, c, on ? 4 : 2); device(g, x, 310, k, "", c); txt(g, "VLAN " + v, x, 356, c, 12.5, "center", true); txt(g, n, x, 373, "#B4B4BE", 11.5, "center"); });
+     const q = (t * .28) % 1, up = [[px(st.a), 285], [px(st.a), 207], [380, 207], [380, 100]];
+     const path = r.same ? [[px(st.a), 285], [px(st.a), 215], [px(st.a), 285]] : !r.ok ? up : up.concat(st.b ? [[380, 207], [px(st.b), 207], [px(st.b), 285]] : [[380, 75], [605, 75]]);
+     const p = r.ok ? q : Math.min(1, q / .75), [x, y] = along(path, p);
+     packet(g, x, y, !r.ok && p >= 1 ? "✗ DENY" : "VLAN " + st.a, r.ok ? OURVLAN.find(o => o[0] === st.a)[3] : bad);
+     txt(g, (r.ok ? "✓ ALLOW: " : "✗ DENY: ") + r.why, 380, 405, r.ok ? okc : bad, 13, "center", true);
+   } },
+
  { id: "ngfw", tab: "NGFW / UTM", h: 380,
    html: `<h2>Next-Generation Firewall (NGFW) / UTM</h2>
    <p>Purana firewall sirf IP aur port dekhta tha. Aaj attacks <b>port 443 (HTTPS)</b> ke andar chhup kar aate hain, isliye NGFW packet ke <b>andar ka maal</b> bhi dekhta hai (Deep Packet Inspection):</p>
