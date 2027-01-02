@@ -7,3 +7,4 @@
 .ph .btn{flex:none}.facts.one{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 @media(min-width:900px){.p-net .tabs{flex-wrap:wrap;overflow:visible}}
 .cabs{scroll-margin-top:84px}.face button:disabled{cursor:default;opacity:1}
+table.t .ed .btn{white-space:nowrap}

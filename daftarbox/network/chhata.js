@@ -26,11 +26,11 @@
   const mode = on => { can = on; $("acts").hidden = false; for (const id of ["refresh", "import", "out"]) $(id).hidden = !on; $("in").hidden = on; if (!tabs().some(x => x[0] === tab)) tab = "diagram"; };
   async function client() { if (sb) return sb; if (!window.supabase) await load(SUPA); return sb = window.supabase.createClient(URL_, PUB, {auth: {storageKey: KEY, storage: sessionStorage, detectSessionInUrl: false}}); }
   async function openPublic() { const r = await fetch("chhata-public.json", {cache: "no-cache"}).catch(() => null); if (!r || !r.ok) throw new Error("The page data could not be loaded. Check the internet connection and open the page again."); db = {...empty(), ...await r.json()}; mode(false); render(); }
-  function showLogin(msg = "") {
+  function showLogin(msg = "", then) {
     sheet("Sign in to edit", `<form id="login"><p>Use your IT Asset portal account.</p><label class="f">Email<input type="email" id="em" autocomplete="username" required></label><label class="f">Password<input type="password" id="pw" autocomplete="current-password" required></label><p class="err" id="lerr" role="alert">${esc(msg)}</p></form>`, `<button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" form="login" id="lgo">Sign in</button>`);
     $("login").onsubmit = async e => {
       e.preventDefault(); const b = $("lgo"); b.disabled = true; $("lerr").textContent = "";
-      try { const {error} = await (await client()).auth.signInWithPassword({email: $("em").value.trim(), password: $("pw").value}); if (error) throw new Error(/invalid/i.test(error.message) ? "The email or password is not correct." : error.message); await enter(); dlg.close(); }
+      try { const {error} = await (await client()).auth.signInWithPassword({email: $("em").value.trim(), password: $("pw").value}); if (error) throw new Error(/invalid/i.test(error.message) ? "The email or password is not correct." : error.message); await enter(); dlg.close(); if (then) then(); }
       catch (x) { if ($("lerr")) $("lerr").textContent = x.message; b.disabled = false; }
     };
     $("em").focus();
@@ -208,7 +208,7 @@
   const bar = n => `<div class="bar"><input type="search" id="q" value="${esc(q)}" placeholder="Search" aria-label="Search"><select id="fc" aria-label="Cabinet"><option value="">All cabinets</option>${list("cabinet").map(x => x.no).sort(Net.nat).map(x => opt(x, fCab)).join("")}${opt("-", fCab, "Not decided")}</select><select id="fs" aria-label="Status"><option value="">Any status</option>${Plant.STATUS.map(x => opt(x, fStatus)).join("")}</select><span class="c">${n}</span></div>`;
   function pointTab(ts, draw = true) {
     return all => { const every = list("point", p => ts.includes(p.type)).sort((a, b) => Net.nat(a.cab || "~", b.cab || "~") || Net.nat(a.tag, b.tag)), rows = every.filter(p => match(p, all)), multi = ts.length > 1;
-      return `${all ? "" : bar(`${rows.length} of ${every.length}`)}${draw ? box("Drawing", pointDraw(rows) || "<p>Nothing matches.</p>") : ""}${box("List", table(["Point", ...(multi ? ["Type"] : []), "Area", "Location", "Cabinet", "Panel port", "Switch port", ...(can ? ["IP address"] : []), "Cable (m)", "Make and model", "Status"], rows.map(p => `<tr><td>${link("point", p.id, p.tag)}${can && p.ask && !p.answer ? `<span class="ask">${esc(p.ask)}</span>` : ""}</td>${multi ? `<td>${c(p.type)}</td>` : ""}<td>${c(p.area)}</td><td>${c(p.loc)}</td><td>${cabLink(p.cab)}</td><td class="m">${panelLink(p)}</td><td class="m">${swLink(p)}</td>${can ? `<td class="m">${c(p.ip)}</td>` : ""}<td class="num">${+p.len > Plant.LIMIT ? `<span class="pill bad">${esc(p.len)}</span>` : c(p.len)}</td><td>${c([p.brand, p.model].filter(Boolean).join(" "))}</td><td>${pill(p.status)}</td></tr>`), "Nothing matches."), addBtn("point", "Add point"))}`; };
+      return `${all ? "" : bar(`${rows.length} of ${every.length}`)}${draw ? box("Drawing", pointDraw(rows) || "<p>Nothing matches.</p>") : ""}${box("List", table(["Point", ...(multi ? ["Type"] : []), "Area", "Location", "Cabinet", "Panel port", "Switch port", "Cable number", ...(can ? ["IP address"] : []), "Cable (m)", "Make and model", "Status", ...(all ? [] : [""])], rows.map(p => `<tr><td>${link("point", p.id, p.tag)}${can && p.ask && !p.answer ? `<span class="ask">${esc(p.ask)}</span>` : ""}</td>${multi ? `<td>${c(p.type)}</td>` : ""}<td>${c(p.area)}</td><td>${c(p.loc)}</td><td>${cabLink(p.cab)}</td><td class="m">${panelLink(p)}</td><td class="m">${swLink(p)}</td><td class="m">${c(p.cable)}</td>${can ? `<td class="m">${c(p.ip)}</td>` : ""}<td class="num">${+p.len > Plant.LIMIT ? `<span class="pill bad">${esc(p.len)}</span>` : c(p.len)}</td><td>${c([p.brand, p.model].filter(Boolean).join(" "))}</td><td>${pill(p.status)}</td>${all ? "" : `<td class="ed"><button type="button" class="btn ghost small" data-quick="${esc(p.id)}" aria-label="Fill in details of ${esc(p.tag)}">${p.ip || p.cable ? "Edit" : "Fill in"}</button></td>`}</tr>`), "Nothing matches."), addBtn("point", "Add point"))}`; };
   }
   const view = {
     diagram: () => box("Network diagram", plantDraw()),
@@ -280,18 +280,23 @@
   const dlg = $("dlg");
   const sheet = (title, body, foot) => { dlg.innerHTML = `<div class="dh"><h2 id="dlgT">${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div><div class="db">${body}</div>${foot ? `<div class="df">${foot}</div>` : ""}`; if (!dlg.open) dlg.showModal(); };
   const nameOf = (kind, d) => d.tag || d.name || d.no || d.item || (d.from ? `${d.from} to ${d.to}` : "");
-  function form(kind, id, pre) {
+  const QUICK = ["ip", "panel", "pport", "cable"];
+  // quick = only the details filled in on site, with a button that goes on to the next device in the list.
+  function quick(id) { if (!can) return showLogin("", () => quick(id)); if (db.point[id]) { form("point", id, null, true); const i = $("fm").elements.ip; i.focus(); i.select(); } }
+  function form(kind, id, pre, short) {
     const S = Plant.SCHEMA[kind], cur = id ? db[kind][id] : null, d = {...(cur || pre || {})};
     if (!can) return cur && sheet(nameOf(kind, d), facts(Object.fromEntries(S.fields.filter(f => d[f[0]]).map(f => [f[1], d[f[0]]]))), "");
     const cabs = list("cabinet").map(x => x.no).sort(Net.nat), sel = (k, opts, v) => `<select name="${k}"><option value=""></option>${(v && !opts.includes(v) ? [...opts, v] : opts).map(x => opt(x, v)).join("")}</select>`;
+    const net = d.vlan && list("vlan", v => v.no === d.vlan)[0], hint = net && net.subnet ? net.subnet.replace(/\.0\/24$/, ".") + " …" : "", order = short ? [...document.querySelectorAll("#panel [data-quick]")].map(x => x.dataset.quick) : [], nextId = order[order.indexOf(id) + 1] || "";
     const field = ([k, label, opts, long]) => { const v = Net.t(d[k]), fixed = cur && (k === S.key || (kind === "fibre" && (k === "from" || k === "to"))); let inp;
-      if (fixed) return ""; if (k === "cab" || k === "from" || k === "to") inp = sel(k, cabs, v); else if (k === "sw") inp = sel(k, list("switch").map(s => s.name).sort(Net.nat), v); else if (k === "panel") inp = sel(k, list("panel").map(s => s.no).sort(Net.nat), v); else if (opts) inp = sel(k, opts, v);
-      else if (long) inp = `<textarea name="${k}" rows="2">${esc(v)}</textarea>`; else inp = `<input type="text" name="${k}" value="${esc(v)}"${["pport", "swport", "len", "qty", "got", "done", "ports"].includes(k) ? ' inputmode="decimal"' : ""}>`;
+      if (fixed || (short && !QUICK.includes(k))) return ""; if (k === "cab" || k === "from" || k === "to") inp = sel(k, cabs, v); else if (k === "sw") inp = sel(k, list("switch").map(s => s.name).sort(Net.nat), v); else if (k === "panel") inp = sel(k, list("panel", x => !short || !d.cab || x.cab === d.cab).map(s => s.no).sort(Net.nat), v); else if (opts) inp = sel(k, opts, v);
+      else if (long) inp = `<textarea name="${k}" rows="2">${esc(v)}</textarea>`; else inp = `<input type="text" name="${k}" value="${esc(v)}"${["pport", "swport", "len", "qty", "got", "done", "ports"].includes(k) ? ' inputmode="decimal"' : ""}${k === "ip" && hint ? ` placeholder="${esc(hint)}"` : ""}>`;
       return `<label class="f${long ? " wide" : ""}">${label}${inp}</label>`; };
-    sheet(cur ? `Edit ${S.one}: ${nameOf(kind, d)}` : `Add ${S.one}`, `${d.ask && !d.answer ? `<p class="warn">${esc(d.ask)}</p>` : ""}<form id="fm"><div class="fg">${S.fields.map(field).join("")}</div></form><p class="err" id="ferr" role="alert"></p>`, `${cur ? `<button type="button" class="btn ghost l" id="del">Delete</button>` : ""}<button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" form="fm" id="sv">Save</button>`);
+    sheet(short ? `${d.tag}: details` : cur ? `Edit ${S.one}: ${nameOf(kind, d)}` : `Add ${S.one}`, `${short ? `<p class="note">${esc([d.type, d.loc, d.cab].filter(Boolean).join(", "))}. The switch port follows the panel port.</p>` : d.ask && !d.answer ? `<p class="warn">${esc(d.ask)}</p>` : ""}<form id="fm"><div class="fg">${(short ? QUICK.map(k => S.fields.find(f => f[0] === k)) : S.fields).map(field).join("")}</div></form><p class="err" id="ferr" role="alert"></p>`, `${short ? `<button type="button" class="btn ghost l" data-edit="point" data-id="${esc(id)}">All details</button>` : cur ? `<button type="button" class="btn ghost l" id="del">Delete</button>` : ""}<button type="button" class="btn ghost" data-close>Cancel</button>${nextId ? `<button class="btn ghost" form="fm" id="sn">Save and next</button>` : ""}<button class="btn" form="fm" id="sv">Save</button>`);
     const fail = m => { $("ferr").textContent = m; $("sv").disabled = false; };
     $("fm").onsubmit = async e => {
-      e.preventDefault(); const n = {...d}; for (const [k, v] of new FormData(e.target)) { const x = v.trim(); if (x) n[k] = x; else delete n[k]; }
+      e.preventDefault(); const go = e.submitter && e.submitter.id === "sn"; let n = {...d}; for (const [k, v] of new FormData(e.target)) { const x = v.trim(); if (x) n[k] = x; else delete n[k]; }
+      if (short) n = Plant.follow(db, d, n);
       if (n.ip && !Net.ipRange(n.ip)) return fail("This IP address is not correct.");
       for (const [k, l] of [["pport", "The panel port"], ["swport", "The switch port"]]) if (n[k] && !/^\d+$/.test(n[k])) return fail(`${l} must be a number.`);
       for (const [k, l] of [["len", "The length"], ["qty", "The quantity"], ["got", "The received quantity"], ["done", "The installed quantity"]]) if (n[k] && !/^\d+(\.\d+)?$/.test(n[k])) return fail(`${l} must be a number.`);
@@ -301,7 +306,7 @@
       if (n.ip) { const o = ["equip", "switch", "point"].flatMap(k => list(k).map(x => ({...x, k}))).find(x => !(x.k === kind && x.id === id) && x.ip === n.ip); if (o) return fail(`${n.ip} is already used by ${nameOf(o.k, o)}.`); }
       if (kind === "fibre" && n.from === n.to) return fail("Choose two different cabinets.");
       const nid = id || Plant.idFor(db, kind, n); if (!nid) return fail(kind === "fibre" ? "Choose both cabinets." : "Fill in the number or the name."); if (!cur && db[kind][nid]) return fail("This is already in the list.");
-      $("sv").disabled = true; try { await save(kind, nid, n); dlg.close(); render(); toast(DEMO ? "Changed in test mode only" : "Saved"); } catch (x) { fail(x.message); }
+      $("sv").disabled = true; try { await save(kind, nid, n); dlg.close(); render(); toast(DEMO ? "Changed in test mode only" : "Saved"); if (go) quick(nextId); } catch (x) { fail(x.message); }
     };
     if ($("del")) $("del").onclick = async e => {
       const b = e.target; if (!b.dataset.sure) {
@@ -348,8 +353,8 @@
   $("out").onclick = guard($("out"), async () => { if (!DEMO) await sb.auth.signOut({scope: "local"}).catch(() => {}); db = null; stamp = {}; docs = []; tenant = ""; await openPublic(); });
   dlg.addEventListener("click", e => { if (e.target === dlg && !$("fm")) dlg.close(); });
   document.addEventListener("click", e => {
-    const b = e.target.closest("[data-close],[data-tab],[data-edit],[data-add],[data-cab],[data-group],[data-port],[data-panel],[data-sw],[data-graph],[data-doc],[data-docsave],[data-docdel],[data-docadd]"); if (!b) return; const s = b.dataset;
-    if ("close" in s) dlg.close(); else if (s.tab) { if (dlg.open) dlg.close(); show(s.tab); $("t-" + s.tab).focus(); } else if (s.edit) form(s.edit, s.id); else if (s.add) form(s.add, "", s.type && {type: s.type});
+    const b = e.target.closest("[data-close],[data-tab],[data-edit],[data-add],[data-cab],[data-group],[data-port],[data-panel],[data-sw],[data-graph],[data-doc],[data-docsave],[data-docdel],[data-docadd],[data-quick]"); if (!b) return; const s = b.dataset;
+    if ("close" in s) dlg.close(); else if (s.quick) quick(s.quick); else if (s.tab) { if (dlg.open) dlg.close(); show(s.tab); $("t-" + s.tab).focus(); } else if (s.edit) form(s.edit, s.id); else if (s.add) form(s.add, "", s.type && {type: s.type});
     else if (s.panel || s.sw) { if (dlg.open) dlg.close(); const t = s.panel ? "panels" : "switches", stay = tab === t && b.closest(".cabs"); if (s.panel) openPanel = s.panel; else openSw = s.sw; show(t); const x = document.querySelector(".cabs"); if (x && !stay) x.scrollIntoView({block: "start"}); }
     else if ("graph" in s) { graph = !graph; render(); }
     else if ("docadd" in s) $("pdf").click(); else if (s.docdel) dropDoc(s.docdel);

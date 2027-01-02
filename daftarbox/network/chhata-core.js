@@ -13,7 +13,7 @@
     switch: {sheet: "Switches", one: "switch", key: "name", fields: [["name", "Switch name"], ["cab", "Cabinet No."], ["brand", "Brand"], ["model", "Model"], ["serial", "Serial number"], ["ports", "No. of ports"], ["ip", "Management IP"], ["mac", "MAC address"], ["vlan", "VLAN"], ["status", "Status", STATUS], REM]},
     panel: {sheet: "Patch Panels", one: "patch panel", key: "no", fields: [["no", "Panel No."], ["cab", "Cabinet No."], ["ports", "No. of ports"], ["brand", "Brand"], ["status", "Status", STATUS], REM]},
     equip: {sheet: "Equipment", one: "equipment", key: "name", fields: [["name", "Name"], ["type", "Type", ["Firewall", "NVR", "IP-PBX", "LIU", "UPS", "Server", "Router", "Other"]], ["cab", "Cabinet No."], ["brand", "Brand"], ["model", "Model"], ["ports", "No. of ports"], ["serial", "Serial number"], ["ip", "IP address"], ["mac", "MAC address"], ["vlan", "VLAN"], ["status", "Status", STATUS], REM]},
-    point: {sheet: "Points", one: "point", key: "tag", fields: [["tag", "Point"], ["type", "Type", TYPES], ["area", "Area", ["Plant", "Admin GF", "Admin FF"]], ["loc", "Location"], ["cab", "Cabinet No."], ["panel", "Patch panel"], ["pport", "Panel port"], ["sw", "Switch name"], ["swport", "Switch port"], ["len", "Cable length (m)"], ["brand", "Brand"], ["model", "Model"], ["serial", "Serial number"], ["ip", "IP address"], ["mac", "MAC address"], ["vlan", "VLAN"], ["status", "Status", STATUS], REM, ...ASK]},
+    point: {sheet: "Points", one: "point", key: "tag", fields: [["tag", "Point"], ["type", "Type", TYPES], ["area", "Area", ["Plant", "Admin GF", "Admin FF"]], ["loc", "Location"], ["cab", "Cabinet No."], ["panel", "Patch panel"], ["pport", "Panel port"], ["sw", "Switch name"], ["swport", "Switch port"], ["cable", "Cable number"], ["len", "Cable length (m)"], ["brand", "Brand"], ["model", "Model"], ["serial", "Serial number"], ["ip", "IP address"], ["mac", "MAC address"], ["vlan", "VLAN"], ["status", "Status", STATUS], REM, ...ASK]},
     fibre: {sheet: "Fibre", one: "fibre leg", fields: [["from", "From"], ["to", "To"], ["label", "Cable label"], ["len", "Length (m)"], ["media", "Cable type"], ["cores", "Core use"], ["loss", "Test result"], ["status", "Status", STATUS], REM]},
     ready: {sheet: "Site Readiness", one: "readiness item", key: "sno", fields: [["sno", "S.No."], ["item", "Item"], ["who", "Who"], ["due", "Needed by"], ["status", "Status", ["Ready", "Not ready"]], ["on", "Checked on"], REM]},
     vlan: {sheet: "VLANs", one: "VLAN", key: "no", fields: [["no", "VLAN ID"], ["name", "VLAN name"], ["subnet", "Subnet"], ["gateway", "Gateway"], ["ssid", "WiFi name (SSID)"], ["access", "Access", null, 1], REM]},
@@ -22,6 +22,14 @@
   const KINDS = Object.keys(SCHEMA), off = x => x.status === "Not needed", live = (db, k) => list(db, k).filter(x => !off(x));
   const findCab = (db, v) => { const f = list(db, "cabinet").find(c => squash(c.no) === squash(v)); return f ? f.no : ""; };
   const inCab = (db, no) => ({switches: live(db, "switch").filter(x => x.cab === no), panels: live(db, "panel").filter(x => x.cab === no), equip: live(db, "equip").filter(x => x.cab === no), points: live(db, "point").filter(x => x.cab === no).sort((a, b) => nat(a.tag, b.tag))});
+  // The switch that stands with a patch panel: first panel with the first switch of the cabinet, and so on. Port numbers are the same on both.
+  const pairOf = (db, no) => { const by = (k, f) => live(db, k).sort((a, b) => nat(a[f], b[f])), p = by("panel", "no").find(x => x.no === no); if (!p || !p.cab) return ""; const s = by("switch", "name").filter(x => x.cab === p.cab)[by("panel", "no").filter(x => x.cab === p.cab).findIndex(x => x.no === no)]; return s ? s.name : ""; };
+  // A new panel port moves the switch port with it, unless someone wired the switch port differently.
+  function follow(db, old, now) {
+    if (t(old.panel) === t(now.panel) && t(old.pport) === t(now.pport)) return now;
+    if (old.sw && !(old.sw === pairOf(db, old.panel) && +old.swport === +old.pport)) return now;
+    const n = {...now}, s = n.panel && n.pport ? pairOf(db, n.panel) : ""; if (s) { n.sw = s; n.swport = n.pport; } else { delete n.sw; delete n.swport; } return n;
+  }
   const poe = s => Math.min(24, +s.ports || 24); // copper ports for devices; the rest are uplinks
 
   /* Cabinets in the order the fibre passes them, starting at the core, and the leg between each pair.
@@ -92,5 +100,5 @@
   /* What anyone may see without signing in: no people, phone numbers, addresses, serial numbers or open questions. */
   const PRIVATE = ["contact", "phone", "email", "site", "serial", "ip", "mac", "vlan", "ask", "answer", "remarks", "approval", "pack", "due", "pubip", "wan", "support"], HIDE = ["ready", "vlan"];
   function publicCopy(db) { return Object.fromEntries(KINDS.map(k => [k, HIDE.includes(k) ? {} : Object.fromEntries(Object.entries(db[k] || {}).map(([id, d]) => [id, Object.fromEntries(Object.entries(d).filter(([f]) => !PRIVATE.includes(f)))]))])); }
-  return {SCHEMA, KINDS, publicCopy, liuLegs, TYPES, STATUS, LIMIT, live, inCab, poe, ring, compare, checks, idFor, toSheets, importSheets, findCab};
+  return {pairOf, follow, SCHEMA, KINDS, publicCopy, liuLegs, TYPES, STATUS, LIMIT, live, inCab, poe, ring, compare, checks, idFor, toSheets, importSheets, findCab};
 });
