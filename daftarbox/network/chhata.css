@@ -1,0 +1,8 @@
+/* Chhata plant network: small additions to network.css */
+.p-net{--t-fibre:#F0A030;--t-access:#B07CF7}
+.dia path.fib{stroke:var(--t-fibre);stroke-width:3;opacity:.95}.dia path.fib.hot{stroke-width:5}
+.dia .tag.f rect{stroke:var(--t-fibre)}.legend i{display:inline-block;width:22px;border-top:3px solid var(--k,var(--muted));margin-right:7px;vertical-align:4px}.legend i.d{border-top:2px dashed var(--muted)}
+.cabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.cabs button[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.face+.face,.face+h3,h3+.face{margin-top:8px}.num{text-align:right;font-family:var(--mono,monospace);white-space:nowrap}table.t tr.secn td{font-weight:700;background:var(--sunk)}table.t td .ask{display:block;color:var(--warn);font-size:.82rem;margin-top:3px}
+.ph .btn{flex:none}.facts.one{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+@media(min-width:900px){.p-net .tabs{flex-wrap:wrap;overflow:visible}}
