@@ -7,11 +7,13 @@
   const ASK = [["ask", "Please check", null, 1], ["answer", "Your answer", null, 1]], REM = ["remarks", "Remarks", null, 1];
   // [key, label, options list, "long"]. The label is also the Excel heading. "cab" always holds the cabinet number.
   const SCHEMA = {
-    po: {sheet: "PO", one: "purchase order", key: "no", fields: [["no", "PO number"], ["date", "PO date"], ["vendor", "Vendor"], ["contact", "Vendor contact"], ["phone", "Phone number"], ["email", "Email"], ["site", "Site contact"], ["due", "Completion date"], ["warranty", "Warranty"], ["pack", "Vendor document"], REM, ...ASK]},
+    po: {sheet: "PO", one: "purchase order", key: "no", fields: [["no", "PO number"], ["date", "PO date"], ["vendor", "Vendor"], ["contact", "Vendor contact"], ["phone", "Phone number"], ["email", "Email"], ["email2", "Second email"], ["web", "Website"], ["addr", "Vendor address", null, 1], ["gstin", "GSTIN"], ["site", "Site contact"], ["due", "Completion date"], ["warranty", "Warranty"], ["pack", "Vendor document"], REM, ...ASK]},
     order: {sheet: "PO Items", one: "PO item", key: "sno", fields: [["sno", "S.No."], ["section", "Section"], ["item", "Item"], ["make", "Make"], ["model", "Model"], ["unit", "Unit"], ["qty", "PO quantity"], ["phase1", "Phase 1"], ["phase2", "Phase 2"], ["approval", "Material approval", ["Data sheet received", "Sample received", "Approved", "Rejected"]], ["got", "Received quantity"], ["done", "Installed quantity"], ["counts", "Compare with", ["Rack", "Switch", "Patch panel", "LIU", "Firewall", "NVR", "IP-PBX", "CCTV", "ANPR camera", "WiFi"]], REM, ...ASK]},
     cabinet: {sheet: "Cabinets", one: "cabinet", key: "no", fields: [["no", "Cabinet No."], ["loc", "Location"], ["area", "Area", ["Plant", "Admin GF", "Admin FF"]], ["rack", "Rack size"], ["old", "Old number in drawing"], ["power", "Power"], ["earth", "Earthing"], ["survey", "Survey", ["Not signed", "Signed"]], ["status", "Status", STATUS], REM, ...ASK]},
     switch: {sheet: "Switches", one: "switch", key: "name", fields: [["name", "Switch name"], ["cab", "Cabinet No."], ["brand", "Brand"], ["model", "Model"], ["serial", "Serial number"], ["ports", "No. of ports"], ["ip", "Management IP"], ["mac", "MAC address"], ["vlan", "VLAN"], ["status", "Status", STATUS], REM]},
     panel: {sheet: "Patch Panels", one: "patch panel", key: "no", fields: [["no", "Panel No."], ["cab", "Cabinet No."], ["ports", "No. of ports"], ["brand", "Brand"], ["status", "Status", STATUS], REM]},
+    pport: {sheet: "Panel Ports", one: "patch panel port", key: "port", fields: [["panel", "Patch panel"], ["port", "Port"], ["cable", "Cable number"], ["loc", "Location"]]}, // a port whose cable is known but not its device
+    sport: {sheet: "Switch Ports", one: "switch port", key: "port", fields: [["sw", "Switch name"], ["port", "Port"], ["device", "Connected item"], ["cable", "Cable number"]]}, // a port whose item is not one of the points: an uplink, a server, a recorder
     equip: {sheet: "Equipment", one: "equipment", key: "name", fields: [["name", "Name"], ["type", "Type", ["Firewall", "NVR", "IP-PBX", "LIU", "UPS", "Server", "Router", "Other"]], ["cab", "Cabinet No."], ["brand", "Brand"], ["model", "Model"], ["ports", "No. of ports"], ["serial", "Serial number"], ["ip", "IP address"], ["mac", "MAC address"], ["vlan", "VLAN"], ["status", "Status", STATUS], REM]},
     point: {sheet: "Points", one: "point", key: "tag", fields: [["tag", "Point"], ["type", "Type", TYPES], ["area", "Area", ["Plant", "Admin GF", "Admin FF"]], ["loc", "Location"], ["cab", "Cabinet No."], ["panel", "Patch panel"], ["pport", "Panel port"], ["sw", "Switch name"], ["swport", "Switch port"], ["cable", "Cable number"], ["len", "Cable length (m)"], ["brand", "Brand"], ["model", "Model"], ["serial", "Serial number"], ["ip", "IP address"], ["mac", "MAC address"], ["vlan", "VLAN"], ["status", "Status", STATUS], REM, ...ASK]},
     fibre: {sheet: "Fibre", one: "fibre leg", fields: [["from", "From"], ["to", "To"], ["label", "Cable label"], ["len", "Length (m)"], ["media", "Cable type"], ["cores", "Core use"], ["loss", "Test result"], ["status", "Status", STATUS], REM]},
@@ -29,6 +31,37 @@
     if (t(old.panel) === t(now.panel) && t(old.pport) === t(now.pport)) return now;
     if (old.sw && !(old.sw === pairOf(db, old.panel) && +old.swport === +old.pport)) return now;
     const n = {...now}, s = n.panel && n.pport ? pairOf(db, n.panel) : ""; if (s) { n.sw = s; n.swport = n.pport; } else { delete n.sw; delete n.swport; } return n;
+  }
+  const portRec = (db, panel, port) => list(db, "pport").find(x => squash(x.panel) === squash(panel) && +x.port === +port) || null;
+  const swRec = (db, sw, port) => list(db, "sport").find(x => squash(x.sw) === squash(sw) && +x.port === +port) || null;
+  const differ = (db, out) => (kind, id, data) => { const old = (db[kind] || {})[id]; if (!old || [...new Set([...Object.keys(old), ...Object.keys(data)])].some(k => t(old[k]) !== t(data[k]))) out.push({kind, id, data, deleted: false}); };
+  const ipError = (db, ip, dev) => { if (!ip) return ""; if (!ipRange(ip)) return "This IP address is not correct."; const o = ["equip", "switch", "point"].flatMap(k => list(db, k).map(x => ({...x, k}))).find(x => !(x.k === "point" && x.id === dev) && t(x.ip) === ip); return o ? `${ip} is already used by ${o.tag || o.name}.` : ""; };
+  const cableNote = (db, cable, skip) => { const x = cable && [...list(db, "point").map(x => ({...x, k: "point"})), ...list(db, "pport").map(x => ({...x, k: "pport", tag: `${x.panel} port ${x.port}`})), ...list(db, "sport").map(x => ({...x, k: "sport", tag: `${x.sw} port ${x.port}`}))].find(x => !skip.includes(x.k + "|" + x.id) && squash(x.cable) === squash(cable)); return x ? `Cable ${cable} is also on ${x.tag}.` : ""; };
+  /* What changes when one switch port is saved: a point from the list, or the typed name of anything else. */
+  function planSwPort(db, sw, port, v) {
+    port = String(+port); const here = list(db, "point").find(x => x.sw === sw && +x.swport === +port), rec = swRec(db, sw, port), out = [], put = differ(db, out), dev = t(v.dev), name = t(v.device), cable = t(v.cable), ip = t(v.ip);
+    if (dev && name) return {error: "Choose an item from the list or type a name, not both."}; if (ip && !dev) return {error: "Choose the item for this IP address from the list."}; if (dev && !(db.point || {})[dev]) return {error: "This item is no longer in the list."};
+    const bad = ipError(db, ip, dev); if (bad) return {error: bad};
+    if (here && here.id !== dev) { const n = {...db.point[here.id]}; delete n.sw; delete n.swport; put("point", here.id, n); }
+    if (dev) { const n = {...db.point[dev], sw, swport: port}; if (cable) n.cable = cable; else delete n.cable; if (ip) n.ip = ip; else delete n.ip; put("point", dev, n); if (rec) out.push({kind: "sport", id: rec.id, data: db.sport[rec.id], deleted: true}); }
+    else if (name || cable) { const n = {sw, port}; if (name) n.device = name; if (cable) n.cable = cable; put("sport", rec ? rec.id : idFor(db, "sport", n), n); } else if (rec) out.push({kind: "sport", id: rec.id, data: db.sport[rec.id], deleted: true});
+    return {changes: out, note: cableNote(db, cable, [`point|${dev}`, here ? `point|${here.id}` : "", rec ? `sport|${rec.id}` : ""])};
+  }
+  /* What changes when one patch panel port is saved. The cable number belongs to the port: it is kept on the device, or on the port itself while no device is known.
+     Gives {error} or {changes: [{kind, id, data, deleted}], note}. */
+  function planPort(db, panel, port, v) {
+    port = String(+port); const here = list(db, "point").find(x => x.panel === panel && +x.pport === +port), rec = portRec(db, panel, port), out = [], dev = t(v.dev), cable = t(v.cable), loc = t(v.loc), ip = t(v.ip);
+    const put = differ(db, out);
+    const set = (o, k, x) => { if (x) o[k] = x; else delete o[k]; };
+    if (ip && !dev) return {error: "Choose the device for this IP address."}; if (dev && !(db.point || {})[dev]) return {error: "This device is no longer in the list."};
+    const bad = ipError(db, ip, dev); if (bad) return {error: bad};
+    if (here && here.id !== dev) { const old = db.point[here.id], n = {...old}; for (const k of ["panel", "pport", "cable"]) delete n[k]; put("point", here.id, follow(db, old, n)); }
+    if (dev) {
+      const old = db.point[dev], n = {...old, panel, pport: port}; set(n, "cable", cable); set(n, "loc", loc); set(n, "ip", ip); const m = follow(db, old, n), o = m.sw && m.swport && list(db, "point").find(x => x.id !== dev && !(here && x.id === here.id) && x.sw === m.sw && +x.swport === +m.swport);
+      if (o) return {error: `Switch ${m.sw} port ${m.swport} is already used by ${o.tag}.`};
+      const sr = m.sw && swRec(db, m.sw, m.swport); if (sr && sr.device) return {error: `Switch ${m.sw} port ${m.swport} is already used by ${sr.device}.`}; if (sr) out.push({kind: "sport", id: sr.id, data: db.sport[sr.id], deleted: true}); put("point", dev, m); if (rec) out.push({kind: "pport", id: rec.id, data: db.pport[rec.id], deleted: true});
+    } else if (cable || loc) { const n = {panel, port}; set(n, "cable", cable); set(n, "loc", loc); put("pport", rec ? rec.id : idFor(db, "pport", n), n); } else if (rec) out.push({kind: "pport", id: rec.id, data: db.pport[rec.id], deleted: true});
+    return {changes: out, note: cableNote(db, cable, [`point|${dev}`, here ? `point|${here.id}` : "", rec ? `pport|${rec.id}` : ""])};
   }
   const poe = s => Math.min(24, +s.ports || 24); // copper ports for devices; the rest are uplinks
 
@@ -65,6 +98,8 @@
     for (const g of dup(dev, d => ipRange(d.ip) ? String(ipRange(d.ip)) : "")) add("bad", g[1].kind, g[1].id, `${g[0].ip} is used ${g.length} times: ${g.map(name).join(", ")}.`);
     for (const g of dup(dev, d => squash(d.mac))) add("bad", g[1].kind, g[1].id, `Same MAC address on ${g.map(name).join(" and ")}.`);
     for (const d of dev) if (ipRange(d.ip) && !isPrivate(d.ip)) add("warn", d.kind, d.id, `${name(d)}: ${d.ip} is not a private address. Use 10.x, 172.16 to 172.31 or 192.168.x.`);
+    for (const g of dup([...pts, ...list(db, "pport").map(x => ({...x, tag: `${x.panel} port ${x.port}`, rec: 1})), ...list(db, "sport").map(x => ({...x, tag: `${x.sw} port ${x.port}`, rec: 1}))], x => squash(x.cable))) add("warn", "point", (g.find(x => !x.rec) || {}).id || "", `Cable number ${g[0].cable} is used ${g.length} times: ${g.map(name).join(", ")}.`);
+    for (const x of list(db, "sport")) { const p = x.device && pts.find(p => squash(p.sw) === squash(x.sw) && +p.swport === +x.port); if (p) add("bad", "point", p.id, `${x.sw} port ${x.port} is used by ${p.tag} and by ${x.device}.`); }
     for (const c of live(db, "cabinet").sort((a, b) => nat(a.no, b.no))) { const x = inCab(db, c.no), cap = x.switches.reduce((a, s) => a + poe(s), 0), n = x.points.length; if (n > cap) add("bad", "cabinet", c.id, `${c.no}: ${n} points but only ${cap} switch ports.`); else if (n && n === cap) add("warn", "cabinet", c.id, `${c.no}: all ${cap} switch ports are used, so there is no spare port.`); }
     for (const c of compare(db)) if (c.po !== c.page && !["Access control", "Attendance"].includes(c.what)) add("warn", "order", (list(db, "order").find(o => o.counts === c.what && +o.qty) || list(db, "order").find(o => o.counts === c.what) || {}).id || "", `${c.what}: the PO has ${c.po}, this page has ${c.page}.`);
       else if (!c.po && c.page) add("warn", "point", "", `${c.what}: ${c.page} on this page, but none in the PO.`);
@@ -78,8 +113,17 @@
   }
 
   /* ---------- Excel ---------- */
-  const keyVal = (kind, d) => kind === "fibre" ? (t(d.from) && t(d.to) ? `${d.from}-${d.to}` : "") : t(d[SCHEMA[kind].key]);
-  const idFor = (db, kind, d) => { const k = keyVal(kind, d); if (!k) return ""; const f = list(db, kind).find(x => squash(keyVal(kind, x)) === squash(k)); return f ? f.id : ["order", "ready"].includes(kind) && /^\d$/.test(k) ? "0" + k : slug(k); };
+  const keyVal = (kind, d) => kind === "pport" ? (t(d.panel) && t(d.port) ? `${d.panel}-${d.port}` : "") : kind === "sport" ? (t(d.sw) && t(d.port) ? `${d.sw}-${d.port}` : "") : kind === "fibre" ? (t(d.from) && t(d.to) ? `${d.from}-${d.to}` : "") : t(d[SCHEMA[kind].key]);
+  const idFor = (db, kind, d) => { const k = keyVal(kind, d); if (!k) return ""; const f = list(db, kind).find(x => squash(keyVal(kind, x)) === squash(k)); if (f) return f.id; const s = ["order", "ready"].includes(kind) && /^\d$/.test(k) ? "0" + k : slug(k); let id = s; for (let i = 2; (db[kind] || {})[id]; i++) id = `${s}-${i}`; return id; }; // a renamed record keeps its old id, so that id is not given away
+  // Where the number or name of a record is written on other records.
+  const REFS = {cabinet: [["switch", "cab"], ["panel", "cab"], ["equip", "cab"], ["point", "cab"], ["fibre", "from"], ["fibre", "to"]], switch: [["point", "sw"], ["sport", "sw"]], panel: [["point", "panel"], ["pport", "panel"]], vlan: [["point", "vlan"], ["switch", "vlan"], ["equip", "vlan"]]};
+  /* Saving a changed record. A new number or name is also written on every record that uses the old one. */
+  function planSave(db, kind, id, data) {
+    const k = keyVal(kind, data), key = (SCHEMA[kind] || {}).key, old = db[kind][id], out = {}; if (!k) return {error: "Fill in the number or the name."};
+    const twin = list(db, kind).find(x => x.id !== id && squash(keyVal(kind, x)) === squash(k)); if (twin && squash(k) !== squash(keyVal(kind, old))) return {error: `${k} is already in the list.`};
+    if (key && t(old[key]) !== t(data[key])) for (const [rk, f] of REFS[kind] || []) for (const [rid, d] of Object.entries(db[rk] || {})) if (t(d[f]) === t(old[key])) { const q = rk + "|" + rid; out[q] = out[q] || {kind: rk, id: rid, data: {...d}}; out[q].data[f] = data[key]; }
+    return {changes: [{kind, id, data}, ...Object.values(out)]};
+  }
   const toSheets = db => KINDS.map(k => ({name: SCHEMA[k].sheet, rows: [SCHEMA[k].fields.map(f => f[1]), ...list(db, k).sort((a, b) => nat(keyVal(k, a), keyVal(k, b))).map(d => SCHEMA[k].fields.map(f => t(d[f[0]])))]}));
   /* sheets: [{name, rows:[[...]]}]. Gives {db, changes:[{kind,id,data,isNew}], skipped}. Blank cells never erase. */
   function importSheets(db0, sheets) {
@@ -98,7 +142,7 @@
     return {db, skipped, changes: Object.keys(hit).map(k => { const [kind, id] = k.split("\u0000"); return {kind, id, data: db[kind][id], isNew: !(db0[kind] && db0[kind][id])}; })};
   }
   /* What anyone may see without signing in: no people, phone numbers, addresses, serial numbers or open questions. */
-  const PRIVATE = ["contact", "phone", "email", "site", "serial", "ip", "mac", "vlan", "ask", "answer", "remarks", "approval", "pack", "due", "pubip", "wan", "support"], HIDE = ["ready", "vlan"];
+  const PRIVATE = ["contact", "phone", "email", "email2", "web", "addr", "gstin", "site", "serial", "ip", "mac", "vlan", "ask", "answer", "remarks", "approval", "pack", "due", "pubip", "wan", "support"], HIDE = ["ready", "vlan"];
   function publicCopy(db) { return Object.fromEntries(KINDS.map(k => [k, HIDE.includes(k) ? {} : Object.fromEntries(Object.entries(db[k] || {}).map(([id, d]) => [id, Object.fromEntries(Object.entries(d).filter(([f]) => !PRIVATE.includes(f)))]))])); }
-  return {pairOf, follow, SCHEMA, KINDS, publicCopy, liuLegs, TYPES, STATUS, LIMIT, live, inCab, poe, ring, compare, checks, idFor, toSheets, importSheets, findCab};
+  return {planSave, portRec, swRec, planPort, planSwPort, pairOf, follow, SCHEMA, KINDS, publicCopy, liuLegs, TYPES, STATUS, LIMIT, live, inCab, poe, ring, compare, checks, idFor, toSheets, importSheets, findCab};
 });

@@ -8,3 +8,4 @@
 @media(min-width:900px){.p-net .tabs{flex-wrap:wrap;overflow:visible}}
 .cabs{scroll-margin-top:84px}.face button:disabled{cursor:default;opacity:1}
 table.t .ed .btn{white-space:nowrap}
+@media (max-width:640px){.face:not(.sw){grid-template-columns:repeat(3,minmax(0,1fr))}dialog .df{display:grid;grid-template-columns:1fr 1fr}dialog .df .btn{margin:0;width:100%}dialog .df .btn:only-child{grid-column:1/-1}}
