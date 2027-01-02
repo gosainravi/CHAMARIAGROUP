@@ -29,8 +29,8 @@
 
   /* App groups: one soft colour each; rows line up across the three columns */
   main{flex:1;padding-block:38px 52px}
-  .groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(3,auto);gap:14px 22px}
-  .group{--c:#C8102E;--soft:#FDF1F2;--tile:#FBDDE1;display:grid;grid-row:span 4;grid-template-rows:subgrid;padding:20px 16px 16px;border-radius:24px;background:var(--soft)}
+  .groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(4,auto);gap:14px 22px}
+  .group{--c:#C8102E;--soft:#FDF1F2;--tile:#FBDDE1;display:grid;grid-row:span 5;grid-template-rows:subgrid;padding:20px 16px 16px;border-radius:24px;background:var(--soft)}
   .group:nth-child(2){--c:#1B5E9E;--soft:#EFF6FC;--tile:#D5E8F8}
   .group:nth-child(3){--c:#96540A;--soft:#FDF6EA;--tile:#FAE6C4}
   .group h2{margin:0;padding-inline:6px;font-size:1.25rem;font-weight:750;font-stretch:110%;letter-spacing:-.015em}
@@ -100,6 +100,14 @@
         <span class="app-text">
           <strong>IT Asset Management &amp; Helpdesk</strong><span class="lock"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>Sign-in needed</span>
           <span class="desc">Assets, employees, tickets, IT projects, office network and security status.</span>
+        </span>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="app-card" href="daftarbox/network/index.html">
+        <span class="app-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="8.2" y="2.4" width="7.6" height="5.8" rx="1.7" fill="currentColor" opacity=".24"/><rect x="8.2" y="2.4" width="7.6" height="5.8" rx="1.7" stroke="currentColor" stroke-width="1.5"/><path d="M12 8.2v3.9M5.2 15.8v-2.2c0-.83.67-1.5 1.5-1.5h10.6c.83 0 1.5.67 1.5 1.5v2.2M12 12.1v3.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="2.6" y="15.8" width="5.2" height="5.2" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="9.4" y="15.8" width="5.2" height="5.2" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="16.2" y="15.8" width="5.2" height="5.2" rx="1.5" stroke="currentColor" stroke-width="1.5"/></svg></span>
+        <span class="app-text">
+          <strong>Delhi Office Network</strong><span class="lock"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>Sign-in needed</span>
+          <span class="desc">Network diagram, switches, patch panels, WiFi and equipment list. For the IT owner only.</span>
         </span>
         <svg class="arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
       </a>
