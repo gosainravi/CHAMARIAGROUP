@@ -8,11 +8,11 @@
   // [key, label, options list, "long"]. The label is also the Excel heading. "cab" always holds the cabinet number.
   const SCHEMA = {
     po: {sheet: "PO", one: "purchase order", key: "no", fields: [["no", "PO number"], ["date", "PO date"], ["vendor", "Vendor"], ["contact", "Vendor contact"], ["phone", "Phone number"], ["email", "Email"], ["site", "Site contact"], ["due", "Completion date"], ["warranty", "Warranty"], ["pack", "Vendor document"], REM, ...ASK]},
-    order: {sheet: "PO Items", one: "PO item", key: "sno", fields: [["sno", "S.No."], ["section", "Section"], ["item", "Item"], ["make", "Make"], ["model", "Model"], ["unit", "Unit"], ["qty", "PO quantity"], ["phase1", "Phase 1"], ["phase2", "Phase 2"], ["approval", "Material approval", ["Data sheet received", "Sample received", "Approved", "Rejected"]], ["got", "Received quantity"], ["done", "Installed quantity"], ["counts", "Compare with", ["Rack", "Switch", "Patch panel", "Firewall", "NVR", "IP-PBX", "CCTV", "ANPR camera", "WiFi"]], REM, ...ASK]},
+    order: {sheet: "PO Items", one: "PO item", key: "sno", fields: [["sno", "S.No."], ["section", "Section"], ["item", "Item"], ["make", "Make"], ["model", "Model"], ["unit", "Unit"], ["qty", "PO quantity"], ["phase1", "Phase 1"], ["phase2", "Phase 2"], ["approval", "Material approval", ["Data sheet received", "Sample received", "Approved", "Rejected"]], ["got", "Received quantity"], ["done", "Installed quantity"], ["counts", "Compare with", ["Rack", "Switch", "Patch panel", "LIU", "Firewall", "NVR", "IP-PBX", "CCTV", "ANPR camera", "WiFi"]], REM, ...ASK]},
     cabinet: {sheet: "Cabinets", one: "cabinet", key: "no", fields: [["no", "Cabinet No."], ["loc", "Location"], ["area", "Area", ["Plant", "Admin GF", "Admin FF"]], ["rack", "Rack size"], ["old", "Old number in drawing"], ["power", "Power"], ["earth", "Earthing"], ["survey", "Survey", ["Not signed", "Signed"]], ["status", "Status", STATUS], REM, ...ASK]},
     switch: {sheet: "Switches", one: "switch", key: "name", fields: [["name", "Switch name"], ["cab", "Cabinet No."], ["brand", "Brand"], ["model", "Model"], ["serial", "Serial number"], ["ports", "No. of ports"], ["ip", "Management IP"], ["mac", "MAC address"], ["status", "Status", STATUS], REM]},
     panel: {sheet: "Patch Panels", one: "patch panel", key: "no", fields: [["no", "Panel No."], ["cab", "Cabinet No."], ["ports", "No. of ports"], ["brand", "Brand"], ["status", "Status", STATUS], REM]},
-    equip: {sheet: "Equipment", one: "equipment", key: "name", fields: [["name", "Name"], ["type", "Type", ["Firewall", "NVR", "IP-PBX", "UPS", "Server", "Router", "Other"]], ["cab", "Cabinet No."], ["brand", "Brand"], ["model", "Model"], ["serial", "Serial number"], ["ip", "IP address"], ["mac", "MAC address"], ["status", "Status", STATUS], REM]},
+    equip: {sheet: "Equipment", one: "equipment", key: "name", fields: [["name", "Name"], ["type", "Type", ["Firewall", "NVR", "IP-PBX", "LIU", "UPS", "Server", "Router", "Other"]], ["cab", "Cabinet No."], ["brand", "Brand"], ["model", "Model"], ["ports", "No. of ports"], ["serial", "Serial number"], ["ip", "IP address"], ["mac", "MAC address"], ["status", "Status", STATUS], REM]},
     point: {sheet: "Points", one: "point", key: "tag", fields: [["tag", "Point"], ["type", "Type", TYPES], ["area", "Area", ["Plant", "Admin GF", "Admin FF"]], ["loc", "Location"], ["cab", "Cabinet No."], ["panel", "Patch panel"], ["pport", "Panel port"], ["sw", "Switch name"], ["swport", "Switch port"], ["len", "Cable length (m)"], ["brand", "Brand"], ["model", "Model"], ["serial", "Serial number"], ["ip", "IP address"], ["mac", "MAC address"], ["vlan", "VLAN"], ["status", "Status", STATUS], REM, ...ASK]},
     fibre: {sheet: "Fibre", one: "fibre leg", fields: [["from", "From"], ["to", "To"], ["label", "Cable label"], ["len", "Length (m)"], ["media", "Cable type"], ["cores", "Core use"], ["loss", "Test result"], ["status", "Status", STATUS], REM]},
     ready: {sheet: "Site Readiness", one: "readiness item", key: "sno", fields: [["sno", "S.No."], ["item", "Item"], ["who", "Who"], ["due", "Needed by"], ["status", "Status", ["Ready", "Not ready"]], ["on", "Checked on"], REM]},
@@ -34,7 +34,10 @@
     return {core, order, path, closed, extra: legs.filter(l => !used.has(l.id)), alone: cabs.map(c => c.no).filter(n => !order.includes(n)), total: legs.reduce((a, l) => a + (+l.len || 0), 0)};
   }
 
-  function countOf(db, what) { return what === "Rack" ? live(db, "cabinet").length : what === "Switch" ? live(db, "switch").length : what === "Patch panel" ? live(db, "panel").length : ["Firewall", "NVR", "IP-PBX"].includes(what) ? live(db, "equip").filter(e => e.type === what).length : live(db, "point").filter(p => p.type === what).length; }
+  /* The fibre legs on the LIU of a cabinet. Ports 1-6 take the cable from the cabinet before it, 7-12 the one to the next. */
+  function liuLegs(db, no) { const r = ring(db), i = r.order.indexOf(no); return i < 0 || r.order.length < 2 ? {before: null, next: null} : {before: i ? r.path[i - 1] : r.closed, next: r.path[i] || r.closed}; }
+
+  function countOf(db, what) { return what === "Rack" ? live(db, "cabinet").length : what === "Switch" ? live(db, "switch").length : what === "Patch panel" ? live(db, "panel").length : ["Firewall", "NVR", "IP-PBX", "LIU"].includes(what) ? live(db, "equip").filter(e => e.type === what).length : live(db, "point").filter(p => p.type === what).length; }
   /* PO quantity against what is on the page */
   function compare(db) {
     const g = {}; for (const o of list(db, "order")) if (o.counts) g[o.counts] = (g[o.counts] || 0) + (+o.qty || 0);
@@ -86,7 +89,7 @@
     return {db, skipped, changes: Object.keys(hit).map(k => { const [kind, id] = k.split("\u0000"); return {kind, id, data: db[kind][id], isNew: !(db0[kind] && db0[kind][id])}; })};
   }
   /* What anyone may see without signing in: no people, phone numbers, addresses, serial numbers or open questions. */
-  const PRIVATE = ["contact", "phone", "email", "site", "serial", "ip", "mac", "vlan", "sw", "swport", "ask", "answer", "remarks", "approval", "pack", "due"], HIDE = ["ready", "vlan", "line"];
+  const PRIVATE = ["contact", "phone", "email", "site", "serial", "ip", "mac", "vlan", "sw", "swport", "ask", "answer", "remarks", "approval", "pack", "due", "pubip", "wan", "support"], HIDE = ["ready", "vlan"];
   function publicCopy(db) { return Object.fromEntries(KINDS.map(k => [k, HIDE.includes(k) ? {} : Object.fromEntries(Object.entries(db[k] || {}).map(([id, d]) => [id, Object.fromEntries(Object.entries(d).filter(([f]) => !PRIVATE.includes(f)))]))])); }
-  return {SCHEMA, KINDS, publicCopy, TYPES, STATUS, LIMIT, live, inCab, poe, ring, compare, checks, idFor, toSheets, importSheets, findCab};
+  return {SCHEMA, KINDS, publicCopy, liuLegs, TYPES, STATUS, LIMIT, live, inCab, poe, ring, compare, checks, idFor, toSheets, importSheets, findCab};
 });
