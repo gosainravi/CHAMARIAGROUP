@@ -6,3 +6,4 @@
 .face+.face,.face+h3,h3+.face{margin-top:8px}.num{text-align:right;font-family:var(--mono,monospace);white-space:nowrap}table.t tr.secn td{font-weight:700;background:var(--sunk)}table.t td .ask{display:block;color:var(--warn);font-size:.82rem;margin-top:3px}
 .ph .btn{flex:none}.facts.one{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 @media(min-width:900px){.p-net .tabs{flex-wrap:wrap;overflow:visible}}
+.cabs{scroll-margin-top:84px}.face button:disabled{cursor:default;opacity:1}
