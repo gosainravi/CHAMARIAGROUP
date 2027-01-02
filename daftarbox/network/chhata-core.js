@@ -62,6 +62,7 @@
       else if (!c.po && c.page) add("warn", "point", "", `${c.what}: ${c.page} on this page, but none in the PO.`);
     for (const o of list(db, "order")) if (o.approval === "Rejected") add("bad", "order", o.id, `PO item ${o.sno} (${o.item}) was rejected.`);
     const no = pts.filter(p => !p.cab); if (no.length) add("ask", "point", no[0].id, `${no.length} points have no cabinet: ${no.slice(0, 6).map(name).join(", ")}${no.length > 6 ? " and more" : ""}.`);
+    for (const s of live(db, "switch")) if (!s.cab) add("ask", "switch", s.id, `${s.name}: which cabinet is this switch for?`);
     const r = ring(db); if (list(db, "fibre").length && !r.closed) add("bad", "fibre", "", "The fibre does not come back to the server room, so it is not a ring."); for (const n of r.alone) add("warn", "cabinet", (list(db, "cabinet").find(c => c.no === n) || {}).id, `${n} is not on the fibre ring.`);
     for (const x of list(db, "ready")) if (x.status === "Not ready") add("bad", "ready", x.id, `Site not ready: ${x.item}${x.remarks ? ` (${x.remarks})` : ""}.`);
     for (const k of ["po", "cabinet", "order", "point"]) for (const x of list(db, k).sort((a, b) => nat(a.id, b.id))) if (t(x.ask) && !t(x.answer)) add("ask", k, x.id, `${k === "order" ? `PO item ${x.sno}, ${x.item}` : name(x)}: ${x.ask}`);
