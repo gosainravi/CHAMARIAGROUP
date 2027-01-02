@@ -124,7 +124,7 @@
     if (key && t(old[key]) !== t(data[key])) for (const [rk, f] of REFS[kind] || []) for (const [rid, d] of Object.entries(db[rk] || {})) if (t(d[f]) === t(old[key])) { const q = rk + "|" + rid; out[q] = out[q] || {kind: rk, id: rid, data: {...d}}; out[q].data[f] = data[key]; }
     return {changes: [{kind, id, data}, ...Object.values(out)]};
   }
-  const toSheets = db => KINDS.map(k => ({name: SCHEMA[k].sheet, rows: [SCHEMA[k].fields.map(f => f[1]), ...list(db, k).sort((a, b) => nat(keyVal(k, a), keyVal(k, b))).map(d => SCHEMA[k].fields.map(f => t(d[f[0]])))]}));
+  const toSheets = db => KINDS.map(k => [k, SCHEMA[k].fields.filter(f => !(CLOSED[k] || []).includes(f[0]))]).map(([k, F]) => ({name: SCHEMA[k].sheet, rows: [F.map(f => f[1]), ...list(db, k).sort((a, b) => nat(keyVal(k, a), keyVal(k, b))).map(d => F.map(f => t(d[f[0]])))]}));
   /* sheets: [{name, rows:[[...]]}]. Gives {db, changes:[{kind,id,data,isNew}], skipped}. Blank cells never erase. */
   function importSheets(db0, sheets) {
     const db = JSON.parse(JSON.stringify(db0)), hit = {}, skipped = [], at = s => KINDS.findIndex(k => SCHEMA[k].sheet.toLowerCase() === t(s.name).toLowerCase());
@@ -142,7 +142,9 @@
     return {db, skipped, changes: Object.keys(hit).map(k => { const [kind, id] = k.split("\u0000"); return {kind, id, data: db[kind][id], isNew: !(db0[kind] && db0[kind][id])}; })};
   }
   /* What anyone may see without signing in: no people, phone numbers, addresses, serial numbers or open questions. */
+  // Kept in the database but never sent to the page, which anyone can open. The same list is in the database function chhata_private.
+  const CLOSED = {po: ["contact", "phone", "email", "email2", "web", "addr", "gstin", "site", "remarks", "ask", "answer", "pack"], order: ["ask", "answer"]};
   const PRIVATE = ["contact", "phone", "email", "email2", "web", "addr", "gstin", "site", "serial", "ip", "mac", "vlan", "ask", "answer", "remarks", "approval", "pack", "due", "pubip", "wan", "support"], HIDE = ["ready", "vlan"];
   function publicCopy(db) { return Object.fromEntries(KINDS.map(k => [k, HIDE.includes(k) ? {} : Object.fromEntries(Object.entries(db[k] || {}).map(([id, d]) => [id, Object.fromEntries(Object.entries(d).filter(([f]) => !PRIVATE.includes(f)))]))])); }
-  return {planSave, portRec, swRec, planPort, planSwPort, pairOf, follow, SCHEMA, KINDS, publicCopy, liuLegs, TYPES, STATUS, LIMIT, live, inCab, poe, ring, compare, checks, idFor, toSheets, importSheets, findCab};
+  return {CLOSED, planSave, portRec, swRec, planPort, planSwPort, pairOf, follow, SCHEMA, KINDS, publicCopy, liuLegs, TYPES, STATUS, LIMIT, live, inCab, poe, ring, compare, checks, idFor, toSheets, importSheets, findCab};
 });

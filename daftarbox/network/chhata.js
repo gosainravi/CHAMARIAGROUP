@@ -1,116 +1,59 @@
 /* Chhata plant network: diagram, lists, forms, Excel and print. Rules are in chhata-core.js.
-   Without sign-in the page shows the public copy (chhata-public.json) and nothing can be changed.
-   After sign-in it reads and saves the full records in the database. */
+   Anyone who opens the page can change the records: there is no sign-in, by the owner's decision.
+   If the database cannot be reached, the page shows chhata-public.json and nothing can be changed. */
 "use strict";
 (() => {
   const URL_ = "https://bnaoylezumflyvfdmsnm.supabase.co";
-  // Public key: it only identifies the project. The database gives nothing without the owner's sign-in.
+  // Public key: it only identifies the project. The database opens only the two functions of this page with it.
   const PUB = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJuYW95bGV6dW1mbHl2ZmRtc25tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU0OTk3NTIsImV4cCI6MjEwMTA3NTc1Mn0.MG8UmI7d7TrqWnwgAPp5dv3sEdTrNv5vuyV3lZDwYEI";
-  const SUPA = ["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js", "sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug"];
+  // The database keeps the earlier version of every record that is changed.
   const XL = ["https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js", "sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"];
-  const TABLE = "network_records", SITE = "chhata", KEY = "chhataNetAuth";
   // Test mode: localhost only, full sample file, nothing is saved.
   const DEMO = ["localhost", "127.0.0.1"].includes(location.hostname) && new URLSearchParams(location.search).has("demo");
   const $ = id => document.getElementById(id), esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const COLOR = {"CCTV": "cctv", "ANPR camera": "cctv", "WiFi": "wifi", "LAN point": "data", "Access control": "lock", "Attendance": "att", "Printer": "data", "Other": "other"};
-  const TABS = [["diagram", "Diagram", "Network diagram"], ["po", "PO items", "PO items"], ["vendor", "Vendor", "Vendor details"], ["cabs", "Cabinets", "Cabinets and ports"], ["cctv", "CCTV", "CCTV cameras"], ["wifi", "WiFi", "WiFi access points"], ["lan", "LAN points", "LAN points and printers"], ["access", "Access and attendance", "Access control and attendance"], ["panels", "Patch panels", "Patch panels"], ["switches", "Switches", "Switches"], ["liu", "LIU", "LIU (fibre boxes)"], ["fibre", "Fibre ring", "Fibre ring"], ["equip", "Equipment", "Firewall, recorders and IP-PBX"], ["ip", "IP and VLAN", "IP addresses, VLANs and internet"], ["docs", "Documents", "Documents"], ["ready", "Site readiness", "Site readiness"], ["check", "To check", "To check"]];
-  const OPEN = ["diagram", "po", "cabs", "cctv", "wifi", "lan", "access", "panels", "switches", "liu", "fibre", "equip"]; // tabs without sign-in
-  let sb = null, db = null, stamp = {}, tab = "diagram", q = "", fCab = "", fStatus = "", openCab = "", openPanel = "", openSw = "", graph = false, can = false, tenant = "", docs = [], docErr = "";
+  const TABS = [["diagram", "Diagram", "Network diagram"], ["po", "PO items", "PO items"], ["vendor", "Vendor", "Vendor details"], ["cabs", "Cabinets", "Cabinets and ports"], ["cctv", "CCTV", "CCTV cameras"], ["wifi", "WiFi", "WiFi access points"], ["lan", "LAN points", "LAN points and printers"], ["access", "Access and attendance", "Access control and attendance"], ["panels", "Patch panels", "Patch panels"], ["switches", "Switches", "Switches"], ["liu", "LIU", "LIU (fibre boxes)"], ["fibre", "Fibre ring", "Fibre ring"], ["equip", "Equipment", "Firewall, recorders and IP-PBX"], ["ip", "IP and VLAN", "IP addresses, VLANs and internet"], ["ready", "Site readiness", "Site readiness"], ["check", "To check", "To check"]];
+  const OPEN = ["diagram", "po", "vendor", "cabs", "cctv", "wifi", "lan", "access", "panels", "switches", "liu", "fibre", "equip"]; // tabs shown when the database cannot be reached
+  let db = null, stamp = {}, tab = "diagram", q = "", fCab = "", fStatus = "", openCab = "", openPanel = "", openSw = "", graph = false, can = false;
   const tabs = () => TABS.filter(x => can || OPEN.includes(x[0]));
 
   const load = ([src, integrity]) => new Promise((ok, no) => { const s = Object.assign(document.createElement("script"), {src, integrity, crossOrigin: "anonymous", onload: ok, onerror: () => { s.remove(); no(new Error("A needed file did not load. Check the internet connection and try again.")); }}); document.head.append(s); });
   let tt; const toast = m => { const e = $("toast"); e.textContent = m; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => e.hidden = true, 4200); };
   const empty = () => Object.fromEntries(Plant.KINDS.map(k => [k, {}])), c = v => esc(v) || "–", list = (k, f) => Net.list(db, k).filter(f || (() => true));
 
-  /* ---------- Sign-in and saving ---------- */
-  const mode = on => { can = on; $("acts").hidden = false; for (const id of ["refresh", "import", "out"]) $(id).hidden = !on; $("in").hidden = on; if (!tabs().some(x => x[0] === tab)) tab = "diagram"; };
-  async function client() { if (sb) return sb; if (!window.supabase) await load(SUPA); return sb = window.supabase.createClient(URL_, PUB, {auth: {storageKey: KEY, storage: sessionStorage, detectSessionInUrl: false}}); }
+  /* ---------- Loading and saving ---------- */
+  const mode = on => { can = on; $("acts").hidden = false; $("import").hidden = !on; if (!tabs().some(x => x[0] === tab)) tab = "diagram"; };
+  // One database call. The messages are the ones the database function raises.
+  async function call(fn, args, failed) {
+    const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, {method: "POST", headers: {apikey: PUB, authorization: "Bearer " + PUB, "content-type": "application/json"}, body: JSON.stringify(args), cache: "no-store"}).catch(() => null); if (r && r.ok) return r.json();
+    const m = r ? await r.text().catch(() => "") : "";
+    throw new Error(/record_exists/.test(m) ? "This was added in another window. Press Refresh and try again." : /record_changed/.test(m) ? "This was changed in another window. Press Refresh, then make the change again." : /bad_text/.test(m) ? "Not saved. Use less than 1,000 letters in a box, and leave out the signs < and >." : /too_many/.test(m) ? "Too many changes in a short time. Try again in an hour." : failed);
+  }
+  const push = (rows, force = false) => call("chhata_save", {p_rows: rows, p_force: force}, "Not saved. Check the internet connection and try again.");
   async function openPublic() { const r = await fetch("chhata-public.json", {cache: "no-cache"}).catch(() => null); if (!r || !r.ok) throw new Error("The page data could not be loaded. Check the internet connection and open the page again."); db = {...empty(), ...await r.json()}; mode(false); render(); }
-  function showLogin(msg = "", then) {
-    sheet("Sign in to edit", `<form id="login"><p>Use your IT Asset portal account.</p><label class="f">Email<input type="email" id="em" autocomplete="username" required></label><label class="f">Password<input type="password" id="pw" autocomplete="current-password" required></label><p class="err" id="lerr" role="alert">${esc(msg)}</p></form>`, `<button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" form="login" id="lgo">Sign in</button>`);
-    $("login").onsubmit = async e => {
-      e.preventDefault(); const b = $("lgo"); b.disabled = true; $("lerr").textContent = "";
-      try { const {error} = await (await client()).auth.signInWithPassword({email: $("em").value.trim(), password: $("pw").value}); if (error) throw new Error(/invalid/i.test(error.message) ? "The email or password is not correct." : error.message); await enter(); dlg.close(); if (then) then(); }
-      catch (x) { if ($("lerr")) $("lerr").textContent = x.message; b.disabled = false; }
-    };
-    $("em").focus();
-  }
-  async function enter() {
-    const {data: {session}} = await (await client()).auth.getSession(); if (!session) throw new Error("Please sign in again.");
-    const {data, error} = await sb.from("profiles").select("role,approved,tenant_id").eq("id", session.user.id).maybeSingle();
-    if (error) throw new Error("The account could not be checked. Try again.");
-    if (!data || !data.approved || data.role !== "owner") { await sb.auth.signOut({scope: "local"}); throw new Error("This account cannot edit this page."); }
-    tenant = data.tenant_id; await reload(); mode(true); render();
-  }
+  async function enter() { await reload(); mode(true); render(); }
+  const open = () => enter().catch(async x => { await openPublic(); toast(x.message + " The page is for viewing only until then."); });
 
-  /* ---------- Documents ---------- */
-  // Private PDF files. They open only with the owner's sign-in and have no public address.
-  const DOCS = "network-docs", DOCMAX = 10 * 1024 * 1024, folder = () => `${tenant}/${SITE}`, store = () => sb.storage.from(DOCS), docTitle = n => n.replace(/\.pdf$/i, "");
-  async function loadDocs() {
-    if (DEMO) return; docErr = "";
-    const {data, error} = await store().list(folder(), {limit: 200, sortBy: {column: "name", order: "asc"}});
-    if (error) { docs = []; docErr = "The documents could not be loaded. Use Refresh to try again."; return; }
-    docs = data.filter(f => /\.pdf$/i.test(f.name)).map(f => ({name: f.name, size: (f.metadata || {}).size || 0, at: f.created_at}));
-  }
-  async function addDocs(files) {
-    let n = 0; const bad = [];
-    for (const f of files) {
-      const name = docTitle(f.name).normalize("NFKD").replace(/[^\w !().,&+-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 140) + ".pdf";
-      if (!/\.pdf$/i.test(f.name) || name === ".pdf") { bad.push(`${f.name} is not a PDF.`); continue; }
-      if (f.size > DOCMAX) { bad.push(`${f.name} is larger than 10 MB.`); continue; }
-      if (docs.some(d => d.name.toLowerCase() === name.toLowerCase())) { bad.push(`${docTitle(name)} is already in the list. Remove the old one first.`); continue; }
-      if (DEMO) docs.push({name, size: f.size, at: new Date().toISOString(), blob: f});
-      else { const {error} = await store().upload(`${folder()}/${name}`, f, {contentType: "application/pdf"}); if (error) { bad.push(`${f.name} was not saved. Check the internet connection and try again.`); continue; } }
-      n++;
-    }
-    if (n) await loadDocs(); render(); toast([n ? `${n} ${n > 1 ? "documents" : "document"} ${DEMO ? "added in test mode only" : "saved"}.` : "", ...bad].filter(Boolean).join(" "));
-  }
-  async function openDoc(name, asFile) {
-    const w = asFile ? null : window.open("", "_blank"); // opened first, so the browser does not block it
-    try {
-      let blob = (docs.find(d => d.name === name) || {}).blob;
-      if (!blob) { const {data, error} = await store().download(`${folder()}/${name}`); if (error) throw new Error("The document could not be opened. Try again."); blob = data; }
-      const u = URL.createObjectURL(blob); if (w) w.location = u; else Object.assign(document.createElement("a"), {href: u, download: name}).click(); setTimeout(() => URL.revokeObjectURL(u), 6e5);
-    } catch (x) { if (w) w.close(); throw x; }
-  }
-  function dropDoc(name) {
-    sheet("Remove document", `<p>Remove <b>${esc(docTitle(name))}</b> from this page? It cannot be brought back.</p><p class="err" id="derr" role="alert"></p>`, `<button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn" id="ddel">Remove</button>`);
-    $("ddel").onclick = async e => { e.target.disabled = true; try { if (DEMO) docs = docs.filter(d => d.name !== name); else { const {data, error} = await store().remove([`${folder()}/${name}`]); if (error || !data.length) throw new Error("The document was not removed. Try again."); await loadDocs(); } dlg.close(); render(); toast("Document removed"); } catch (x) { $("derr").textContent = x.message; e.target.disabled = false; } };
-  }
   async function reload() {
     if (DEMO) { if (!db) { const r = await fetch("../network-data/chhata-seed.json").catch(() => null); db = {...empty(), ...(r && r.ok ? await r.json() : {})}; } return; }
-    const next = empty(), st = {};
-    for (let from = 0; ; from += 1000) {
-      const {data, error} = await sb.from(TABLE).select("kind,id,data,updated_at").eq("site", SITE).eq("deleted", false).order("kind").order("id").range(from, from + 999);
-      if (error) throw new Error("The network data could not be loaded. Try again.");
-      for (const r of data) { if (!next[r.kind]) continue; next[r.kind][r.id] = r.data; st[r.kind + "|" + r.id] = r.updated_at; }
-      if (data.length < 1000) break;
-    }
-    db = next; stamp = st; await loadDocs();
+    const next = empty(), st = {}, got = await call("chhata_load", {}, "The network data could not be loaded. Try again.");
+    for (const r of got) { if (!next[r.kind]) continue; next[r.kind][r.id] = r.data; st[r.kind + "|" + r.id] = r.at; }
+    db = next; stamp = st;
   }
   async function save(kind, id, data, deleted = false) {
-    if (!can) throw new Error("Sign in to make changes.");
+    if (!can) throw new Error("Changes cannot be saved just now. Press Refresh.");
     if (!DEMO) {
-      const k = kind + "|" + id, old = stamp[k]; let r;
-      if (old) r = await sb.from(TABLE).update({data, deleted}).match({site: SITE, kind, id}).eq("updated_at", old).select("updated_at");
-      else { // A deleted record keeps its row, so adding it again brings that row back.
-        r = await sb.from(TABLE).update({data, deleted}).match({site: SITE, kind, id, deleted: true}).select("updated_at");
-        if (!r.error && !r.data.length) r = await sb.from(TABLE).insert({site: SITE, kind, id, data, deleted}).select("updated_at");
-      }
-      if (r.error) throw new Error(r.error.code === "23505" ? "This was added in another window. Press Refresh and try again." : "Not saved. Check the internet connection and try again.");
-      if (!r.data.length) throw new Error("This was changed in another window. Press Refresh, then make the change again.");
-      if (deleted) delete stamp[k]; else stamp[k] = r.data[0].updated_at;
+      const k = kind + "|" + id, [r] = await push([{kind, id, data, deleted, at: stamp[k] || null}]);
+      if (deleted) delete stamp[k]; else stamp[k] = r.at;
     }
     if (deleted) delete db[kind][id]; else db[kind][id] = data;
   }
 
   // Several records in one request: either all of them are saved or none.
-  async function saveAll(rows, kind, id, cur) {
-    if (!can) throw new Error("Sign in to make changes.");
+  async function saveAll(rows) {
+    if (!can) throw new Error("Changes cannot be saved just now. Press Refresh.");
     if (DEMO) { for (const x of rows) db[x.kind][x.id] = x.data; return; }
-    const {data, error} = await sb.from(TABLE).select("updated_at").match({site: SITE, kind, id, deleted: false}).maybeSingle(); if (error) throw new Error("Not saved. Check the internet connection and try again.");
-    if (!data || data.updated_at !== stamp[kind + "|" + id]) throw new Error("This was changed in another window. Press Refresh, then make the change again.");
-    const r = await sb.from(TABLE).upsert(rows.map(x => ({site: SITE, kind: x.kind, id: x.id, data: x.data, deleted: false})), {onConflict: "tenant_id,site,kind,id"}); if (r.error) throw new Error("Not saved. Check the internet connection and try again.");
+    await push(rows.map(x => ({kind: x.kind, id: x.id, data: x.data, deleted: false, at: stamp[x.kind + "|" + x.id] || null})));
     await reload();
   }
 
@@ -219,14 +162,14 @@
   const bar = n => `<div class="bar"><input type="search" id="q" value="${esc(q)}" placeholder="Search" aria-label="Search"><select id="fc" aria-label="Cabinet"><option value="">All cabinets</option>${list("cabinet").map(x => x.no).sort(Net.nat).map(x => opt(x, fCab)).join("")}${opt("-", fCab, "Not decided")}</select><select id="fs" aria-label="Status"><option value="">Any status</option>${Plant.STATUS.map(x => opt(x, fStatus)).join("")}</select><span class="c">${n}</span></div>`;
   function pointTab(ts, draw = true) {
     return all => { const every = list("point", p => ts.includes(p.type)).sort((a, b) => Net.nat(a.cab || "~", b.cab || "~") || Net.nat(a.tag, b.tag)), rows = every.filter(p => match(p, all)), multi = ts.length > 1;
-      return `${all ? "" : bar(`${rows.length} of ${every.length}`)}${draw ? box("Drawing", pointDraw(rows) || "<p>Nothing matches.</p>") : ""}${box("List", table(["Point", ...(multi ? ["Type"] : []), "Area", "Location", "Cabinet", "Panel port", "Switch port", "Cable number", ...(can ? ["IP address"] : []), "Cable (m)", "Make and model", "Status", ...(all ? [] : [""])], rows.map(p => `<tr><td>${link("point", p.id, p.tag)}${can && p.ask && !p.answer ? `<span class="ask">${esc(p.ask)}</span>` : ""}</td>${multi ? `<td>${c(p.type)}</td>` : ""}<td>${c(p.area)}</td><td>${c(p.loc)}</td><td>${cabLink(p.cab)}</td><td class="m">${panelLink(p)}</td><td class="m">${swLink(p)}</td><td class="m">${c(p.cable)}</td>${can ? `<td class="m">${c(p.ip)}</td>` : ""}<td class="num">${+p.len > Plant.LIMIT ? `<span class="pill bad">${esc(p.len)}</span>` : c(p.len)}</td><td>${c([p.brand, p.model].filter(Boolean).join(" "))}</td><td>${pill(p.status)}</td>${all ? "" : `<td class="ed"><button type="button" class="btn ghost small" data-quick="${esc(p.id)}" aria-label="Fill in details of ${esc(p.tag)}">${p.ip || p.cable ? "Edit" : "Fill in"}</button></td>`}</tr>`), "Nothing matches."), addBtn("point", "Add point"))}`; };
+      return `${all ? "" : bar(`${rows.length} of ${every.length}`)}${draw ? box("Drawing", pointDraw(rows) || "<p>Nothing matches.</p>") : ""}${box("List", table(["Point", ...(multi ? ["Type"] : []), "Area", "Location", "Cabinet", "Panel port", "Switch port", "Cable number", ...(can ? ["IP address"] : []), "Cable (m)", "Make and model", "Status", ...(all || !can ? [] : [""])], rows.map(p => `<tr><td>${link("point", p.id, p.tag)}${can && p.ask && !p.answer ? `<span class="ask">${esc(p.ask)}</span>` : ""}</td>${multi ? `<td>${c(p.type)}</td>` : ""}<td>${c(p.area)}</td><td>${c(p.loc)}</td><td>${cabLink(p.cab)}</td><td class="m">${panelLink(p)}</td><td class="m">${swLink(p)}</td><td class="m">${c(p.cable)}</td>${can ? `<td class="m">${c(p.ip)}</td>` : ""}<td class="num">${+p.len > Plant.LIMIT ? `<span class="pill bad">${esc(p.len)}</span>` : c(p.len)}</td><td>${c([p.brand, p.model].filter(Boolean).join(" "))}</td><td>${pill(p.status)}</td>${all || !can ? "" : `<td class="ed"><button type="button" class="btn ghost small" data-quick="${esc(p.id)}" aria-label="Fill in details of ${esc(p.tag)}">${p.ip || p.cable ? "Edit" : "Fill in"}</button></td>`}</tr>`), "Nothing matches."), addBtn("point", "Add point"))}`; };
   }
   const view = {
     diagram: () => box("Network diagram", plantDraw()),
     po: all => {
       const po = list("po")[0], rows = list("order").sort((a, b) => Net.nat(a.sno, b.sno)).filter(o => all || !q || Object.values(o).join(" ").toLowerCase().includes(q.toLowerCase())); let sec = "";
       const state = o => !(+o.qty) ? "Nil" : +o.done >= +o.qty ? "Complete" : +o.done ? "Part installed" : +o.got >= +o.qty ? "Received" : +o.got ? "Part received" : "Ordered";
-      return `${po ? box(`Purchase order ${esc(po.no)}`, facts({"Vendor": po.vendor, "PO date": po.date, ...(can ? {"Completion date": po.due, "Vendor contact": po.contact, "Phone number": po.phone, "Site contact": po.site, "Vendor document": po.pack} : {}), "Warranty": po.warranty}) + (po.remarks ? `<p class="note">${esc(po.remarks)}</p>` : ""), can ? `<button type="button" class="btn ghost small" data-edit="po" data-id="${esc(po.id)}">Edit</button>` : "") : ""}
+      return `${po ? box(`Purchase order ${esc(po.no)}`, facts({"Vendor": po.vendor, "PO date": po.date, "Completion date": po.due, "Warranty": po.warranty}) + (po.remarks ? `<p class="note">${esc(po.remarks)}</p>` : ""), can ? `<button type="button" class="btn ghost small" data-edit="po" data-id="${esc(po.id)}">Edit</button>` : "") : ""}
         ${all ? "" : `<div class="bar"><input type="search" id="q" value="${esc(q)}" placeholder="Search item, make or model" aria-label="Search"><span class="c">${rows.length} items</span></div>`}
         ${box("Items", table(["S.No.", "Item", "Make", "Model", "Unit", "Quantity", "Phase 1", "Phase 2", "Received", "Installed", "Status"], rows.map(o => { const h = o.section !== sec ? `<tr class="secn"><td colspan="11">${esc(sec = o.section)}</td></tr>` : ""; return `${h}<tr${+o.qty ? "" : ' class="off"'}><td class="num">${c(o.sno)}</td><td>${link("order", o.id, o.item)}${can && o.ask && !o.answer ? `<span class="ask">${esc(o.ask)}</span>` : ""}</td><td>${c(o.make)}</td><td>${c(o.model)}</td><td>${c(o.unit)}</td><td class="num">${+o.qty ? (+o.qty).toLocaleString("en-IN") : "Nil"}</td><td class="num">${c(o.phase1)}</td><td class="num">${c(o.phase2)}</td><td class="num">${c(o.got)}</td><td class="num">${c(o.done)}</td><td>${pill(state(o))}</td></tr>`; }), "Nothing matches."), addBtn("order", "Add item"))}
         ${box("PO against this page", table(["Item", "In the PO", "On this page", "Difference"], Plant.compare(db).map(x => `<tr><td>${esc(x.what)}</td><td class="num">${x.po}</td><td class="num">${x.page}</td><td>${x.po === x.page ? pill("Complete").replace("Complete", "Same") : `<span class="pill warn">${x.page > x.po ? `${x.page - x.po} more on the page` : `${x.po - x.page} more in the PO`}</span>`}</td></tr>`), "Nothing to compare."))}`;
@@ -243,8 +186,8 @@
     panels: all => {
       const P = list("panel").sort((a, b) => Net.nat(a.cab || "~", b.cab || "~") || Net.nat(a.no, b.no)), used = p => panelPorts(p).filter(x => x.p || x.r).length; if (!P.some(p => p.no === openPanel)) openPanel = (P[0] || {}).no || "";
       const one = pn => { const ps = panelPorts(pn), k = list("cabinet", x => x.no === pn.cab)[0] || {}, kinds = [...new Set(ps.filter(x => x.p).map(x => x.p.type))];
-        return box(`Patch panel ${esc(pn.no)}, ${esc(pn.cab || "cabinet not decided")}`, `${graph || all ? panelDraw(pn, ps) : ""}<div class="face" role="group" aria-label="Front view of ${esc(pn.no)}">${ps.map(x => `<button type="button" ${portAct(x, pn)} class="${x.p || x.r ? "" : "none"}${x.p && can && x.p.ask && !x.p.answer ? " ask" : ""}"${x.p ? ` style="--k:var(--t-${COLOR[x.p.type] || "other"})"` : ""} title="${esc(`Port ${x.no}: ${x.p ? portTip(x.p) : x.r ? [x.r.cable, x.r.loc].filter(Boolean).join(", ") : "free"}`)}"><b>${x.no}</b><span class="w">${esc(x.p ? x.p.cable || x.p.tag : x.r ? x.r.cable || "–" : "–")}</span><span>${esc(x.p ? [x.p.cable && x.p.tag, x.p.loc || x.p.type].filter(Boolean).join(", ") : x.r ? x.r.loc || "" : "")}</span></button>`).join("")}</div><p class="legend">${kinds.map(t => `<span><i class="dot" style="--k:var(--t-${COLOR[t] || "other"})"></i>${esc(t)}</span>`).join("")}${ps.some(x => x.p && can && x.p.ask && !x.p.answer) ? `<span>"?" means something is still to be checked.</span>` : ""}<span>Click a port to fill in its cable number.</span></p>${facts({"Location": k.loc, "Make": pn.brand, "Ports": pn.ports, "Used": String(used(pn)), "Free": String(ps.length - used(pn)), "Status": pn.status})}` +
-          table(["Port", "Cable number", "Device", "Type", "Location", "Cable (m)", "Switch port", "Status", ...(all ? [] : [""])], ps.map(x => { const o = x.p || x.r || {}; return `<tr${x.p || x.r ? "" : ' class="off"'}><td class="m">${x.no}</td><td class="m">${c(o.cable)}</td><td>${x.p ? link("point", x.p.id, x.p.tag) : x.r ? "Not chosen" : "Free"}</td><td>${x.p ? c(x.p.type) : "–"}</td><td>${c(o.loc)}</td><td class="num">${x.p ? c(x.p.len) : "–"}</td><td class="m">${x.p ? swLink(x.p) : "–"}</td><td>${x.p ? pill(x.p.status) : "–"}</td>${all ? "" : `<td class="ed"><button type="button" class="btn ghost small" ${portAct(x, pn)} aria-label="Edit port ${x.no}">Edit</button></td>`}</tr>`; })), all ? "" : `<div class="bt"><button type="button" class="btn small" data-graph aria-expanded="${graph}">${graph ? "Hide graph" : "Show graph"}</button>${can ? `<button type="button" class="btn ghost small" data-edit="panel" data-id="${esc(pn.id)}">Edit panel</button>` : ""}</div>`); };
+        return box(`Patch panel ${esc(pn.no)}, ${esc(pn.cab || "cabinet not decided")}`, `${graph || all ? panelDraw(pn, ps) : ""}<div class="face" role="group" aria-label="Front view of ${esc(pn.no)}">${ps.map(x => `<button type="button" ${portAct(x, pn)} class="${x.p || x.r ? "" : "none"}${x.p && can && x.p.ask && !x.p.answer ? " ask" : ""}"${x.p ? ` style="--k:var(--t-${COLOR[x.p.type] || "other"})"` : ""} title="${esc(`Port ${x.no}: ${x.p ? portTip(x.p) : x.r ? [x.r.cable, x.r.loc].filter(Boolean).join(", ") : "free"}`)}"><b>${x.no}</b><span class="w">${esc(x.p ? x.p.cable || x.p.tag : x.r ? x.r.cable || "–" : "–")}</span><span>${esc(x.p ? [x.p.cable && x.p.tag, x.p.loc || x.p.type].filter(Boolean).join(", ") : x.r ? x.r.loc || "" : "")}</span></button>`).join("")}</div><p class="legend">${kinds.map(t => `<span><i class="dot" style="--k:var(--t-${COLOR[t] || "other"})"></i>${esc(t)}</span>`).join("")}${ps.some(x => x.p && can && x.p.ask && !x.p.answer) ? `<span>"?" means something is still to be checked.</span>` : ""}${can ? "<span>Click a port to fill in its cable number.</span>" : ""}</p>${facts({"Location": k.loc, "Make": pn.brand, "Ports": pn.ports, "Used": String(used(pn)), "Free": String(ps.length - used(pn)), "Status": pn.status})}` +
+          table(["Port", "Cable number", "Device", "Type", "Location", "Cable (m)", "Switch port", "Status", ...(all || !can ? [] : [""])], ps.map(x => { const o = x.p || x.r || {}; return `<tr${x.p || x.r ? "" : ' class="off"'}><td class="m">${x.no}</td><td class="m">${c(o.cable)}</td><td>${x.p ? link("point", x.p.id, x.p.tag) : x.r ? "Not chosen" : "Free"}</td><td>${x.p ? c(x.p.type) : "–"}</td><td>${c(o.loc)}</td><td class="num">${x.p ? c(x.p.len) : "–"}</td><td class="m">${x.p ? swLink(x.p) : "–"}</td><td>${x.p ? pill(x.p.status) : "–"}</td>${all || !can ? "" : `<td class="ed"><button type="button" class="btn ghost small" ${portAct(x, pn)} aria-label="Edit port ${x.no}">Edit</button></td>`}</tr>`; })), all ? "" : `<div class="bt"><button type="button" class="btn small" data-graph aria-expanded="${graph}">${graph ? "Hide graph" : "Show graph"}</button>${can ? `<button type="button" class="btn ghost small" data-edit="panel" data-id="${esc(pn.id)}">Edit panel</button>` : ""}</div>`); };
       const pick = `<div class="cabs">${P.map(p => `<button type="button" class="btn small${p.no === openPanel ? "" : " ghost"}" data-panel="${esc(p.no)}" aria-pressed="${p.no === openPanel}">${esc(p.no)}</button>`).join("")}${can ? `<button type="button" class="btn ghost small" data-add="panel">Add panel</button>` : ""}</div>`;
       const sum = box("All patch panels", table(["Panel", "Cabinet", "Make", "Ports", "Used", "Free", "Switch", "Status"], P.map(p => { const all = panelPorts(p).filter(x => x.p || x.r), u = all.filter(x => x.p); return `<tr><td>${goPanel(p.no)}</td><td>${cabLink(p.cab)}</td><td>${c(p.brand)}</td><td class="num">${c(p.ports)}</td><td class="num">${all.length}</td><td class="num">${(+p.ports || 24) - all.length}</td><td>${[...new Set(u.map(x => x.p.sw).filter(Boolean))].map(n => goSw(n)).join(", ") || "–"}</td><td>${pill(p.status)}</td></tr>`; }), "No patch panels yet."), addBtn("panel", "Add patch panel"));
       const no = list("point", p => !p.panel || !p.pport), rest = no.length ? `<p class="note">${no.length} points have no patch panel port yet: ${[...new Set(no.map(p => p.cab || "no cabinet"))].map(n => `${esc(n)} ${no.filter(p => (p.cab || "no cabinet") === n).length}`).join(", ")}.</p>` : "";
@@ -255,8 +198,8 @@
       const used = s => swPorts(s).filter(x => !x.up && (x.p || x.r)).length;
       const one = s => { const ps = swPorts(s), k = list("cabinet", x => x.no === s.cab)[0] || {};
         return box(`${esc(s.name)}, ${esc(s.cab || "cabinet not decided")}`, facts({"Location": k.loc, "Make and model": [s.brand, s.model].filter(Boolean).join(" "), "Ports": s.ports, "Used": String(used(s)), "Free": String(Plant.poe(s) - used(s)), ...(can ? {"Serial number": s.serial, "Management IP": s.ip, "VLAN": s.vlan} : {}), "Status": s.status}) +
-          `<div class="face sw" role="group" aria-label="Front view of ${esc(s.name)}">${ps.map(x => `<button type="button" ${swAct(s, x)} class="${x.p || x.r || x.up ? "" : "none"}"${x.p || x.r || x.up ? ` style="--k:var(--t-${x.p ? COLOR[x.p.type] || "other" : x.up ? "fibre" : "other"})"` : ""} title="${esc(`Port ${x.no}: ${swTip(x)}`)}"><b>${x.no}</b><span class="w">${esc(swText(x) || "–")}</span><span>${esc(x.p ? x.p.cable || "" : x.up ? "Uplink" : x.r && x.r.device ? x.r.cable || "" : "")}</span></button>`).join("")}</div><p class="legend"><span>Ports 1 to ${Plant.poe(s)} are for devices. The last ports are for the uplink.</span><span>Click a port to fill in what is connected to it.</span></p>` +
-          table(["Port", "Connected item", "Type", "Location", "Cable number", "Patch panel port", ...(can ? ["VLAN", "IP address"] : []), "Status", ...(all ? [] : [""])], ps.map(x => { const p = x.p || {}; return `<tr${x.p || x.r ? "" : ' class="off"'}><td class="m">${x.no}</td><td>${x.p ? link("point", p.id, p.tag) : x.r ? esc(x.r.device) || "Not chosen" : x.up ? "Uplink" : "Free"}</td><td>${x.r && x.up && !x.p ? "Uplink" : c(p.type)}</td><td>${c(p.loc)}</td><td class="m">${c(p.cable || (x.r || {}).cable)}</td><td class="m">${x.p ? panelLink(p) : "–"}</td>${can ? `<td>${c(p.vlan)}</td><td class="m">${c(p.ip)}</td>` : ""}<td>${x.p ? pill(p.status) : "–"}</td>${all ? "" : `<td class="ed"><button type="button" class="btn ghost small" ${swAct(s, x)} aria-label="Edit port ${x.no}">Edit</button></td>`}</tr>`; })), can && !all ? `<button type="button" class="btn ghost small" data-edit="switch" data-id="${esc(s.id)}">Edit switch</button>` : ""); };
+          `<div class="face sw" role="group" aria-label="Front view of ${esc(s.name)}">${ps.map(x => `<button type="button" ${swAct(s, x)} class="${x.p || x.r || x.up ? "" : "none"}"${x.p || x.r || x.up ? ` style="--k:var(--t-${x.p ? COLOR[x.p.type] || "other" : x.up ? "fibre" : "other"})"` : ""} title="${esc(`Port ${x.no}: ${swTip(x)}`)}"><b>${x.no}</b><span class="w">${esc(swText(x) || "–")}</span><span>${esc(x.p ? x.p.cable || "" : x.up ? "Uplink" : x.r && x.r.device ? x.r.cable || "" : "")}</span></button>`).join("")}</div><p class="legend"><span>Ports 1 to ${Plant.poe(s)} are for devices. The last ports are for the uplink.</span>${can ? "<span>Click a port to fill in what is connected to it.</span>" : ""}</p>` +
+          table(["Port", "Connected item", "Type", "Location", "Cable number", "Patch panel port", ...(can ? ["VLAN", "IP address"] : []), "Status", ...(all || !can ? [] : [""])], ps.map(x => { const p = x.p || {}; return `<tr${x.p || x.r ? "" : ' class="off"'}><td class="m">${x.no}</td><td>${x.p ? link("point", p.id, p.tag) : x.r ? esc(x.r.device) || "Not chosen" : x.up ? "Uplink" : "Free"}</td><td>${x.r && x.up && !x.p ? "Uplink" : c(p.type)}</td><td>${c(p.loc)}</td><td class="m">${c(p.cable || (x.r || {}).cable)}</td><td class="m">${x.p ? panelLink(p) : "–"}</td>${can ? `<td>${c(p.vlan)}</td><td class="m">${c(p.ip)}</td>` : ""}<td>${x.p ? pill(p.status) : "–"}</td>${all || !can ? "" : `<td class="ed"><button type="button" class="btn ghost small" ${swAct(s, x)} aria-label="Edit port ${x.no}">Edit</button></td>`}</tr>`; })), can && !all ? `<button type="button" class="btn ghost small" data-edit="switch" data-id="${esc(s.id)}">Edit switch</button>` : ""); };
       const pick = `<div class="cabs">${S.map(p => `<button type="button" class="btn small${p.name === openSw ? "" : " ghost"}" data-sw="${esc(p.name)}" aria-pressed="${p.name === openSw}">${esc(p.name)}</button>`).join("")}</div>`;
       const sum = box("All switches", table(["Switch", "Cabinet", "Make and model", "Ports", "Used", "Free", ...(can ? ["Serial number", "IP address"] : []), "Patch panel", "Status"], S.map(s => `<tr><td>${goSw(s.name)}</td><td>${cabLink(s.cab)}</td><td>${c([s.brand, s.model].filter(Boolean).join(" "))}</td><td class="num">${c(s.ports)}</td><td class="num">${used(s)}</td><td class="num">${Plant.poe(s) - used(s)}</td>${can ? `<td class="m">${c(s.serial)}</td><td class="m">${c(s.ip)}</td>` : ""}<td>${[...new Set(swPorts(s).map(x => x.p && x.p.panel).filter(Boolean))].map(n => goPanel(n)).join(", ") || "–"}</td><td>${pill(s.status)}</td></tr>`), "No switches yet."), addBtn("switch", "Add switch"));
       return all ? sum + S.filter(used).map(one).join("") : pick + S.filter(p => p.name === openSw).map(one).join("") + sum;
@@ -271,8 +214,7 @@
     ip: all => { const dev = [...list("equip", x => x.type !== "LIU").map(x => ({...x, k: "equip", n: x.name})), ...list("switch").map(x => ({...x, k: "switch", n: x.name, type: "Switch"})), ...list("point", p => p.type !== "LAN point").map(x => ({...x, k: "point", n: x.tag}))], rows = dev.filter(d => match(d, all)).sort((a, b) => (Net.ipRange(a.ip) || [1e12])[0] - (Net.ipRange(b.ip) || [1e12])[0]), have = dev.filter(d => d.ip).length;
       return `${all ? "" : bar(`${have} of ${dev.length} have an IP`)}${box("IP addresses", table(["IP address", "Device", "Type", "Cabinet", "VLAN", "MAC address", "Model"], rows.map(d => `<tr><td class="m">${d.ip ? esc(d.ip) : '<span class="missing">Not filled</span>'}</td><td>${link(d.k, d.id, d.n)}</td><td>${c(d.type)}</td><td>${cabLink(d.cab)}</td><td>${c(d.vlan)}</td><td class="m">${c(d.mac)}</td><td>${c(d.model)}</td></tr>`), "Nothing matches."))}${box("VLANs", table(["VLAN", "Name", "Subnet", "Gateway", "WiFi name", "Access", "Remarks"], list("vlan").sort((a, b) => Net.nat(a.no, b.no)).map(v => `<tr><td>${link("vlan", v.id, v.no)}</td><td>${c(v.name)}</td><td class="m">${c(v.subnet)}</td><td class="m">${c(v.gateway)}</td><td>${c(v.ssid)}</td><td>${c(v.access)}</td><td>${c(v.remarks)}</td></tr>`), "The VLAN plan is not added yet."), addBtn("vlan", "Add VLAN"))}${box("Internet", table(["Line", "Type", "Speed", "Public IP", "Firewall port", "Support", "Status"], list("line").map(l => `<tr><td>${link("line", l.id, l.name)}</td><td>${c(l.type)}</td><td>${c(l.speed)}</td><td class="m">${c(l.pubip)}</td><td>${c(l.wan)}</td><td>${c(l.support)}</td><td>${pill(l.status)}</td></tr>`), "No internet line added yet."), addBtn("line", "Add internet line"))}`; },
     ready: () => { const r = list("ready").sort((a, b) => Net.nat(a.sno, b.sno)); return box("Before the vendor starts work", `<p class="note">${r.filter(x => x.status === "Ready").length} of ${r.length} are ready.</p>` + table(["S.No.", "Item", "Who", "Needed by", "Status", "Checked on", "Remarks"], r.map(x => `<tr><td class="num">${c(x.sno)}</td><td>${link("ready", x.id, x.item)}</td><td>${c(x.who)}</td><td>${c(x.due)}</td><td>${x.status ? pill(x.status) : '<span class="missing">Not checked</span>'}</td><td>${c(x.on)}</td><td>${c(x.remarks)}</td></tr>`), "Nothing added yet."), addBtn("ready", "Add item")); },
-    vendor: () => list("po").map(v => box(esc(v.vendor || "Vendor"), facts({"Contact person": v.contact, "Phone number": v.phone, "Email": v.email, "Second email": v.email2, "Website": v.web, "GSTIN": v.gstin, "Address": v.addr, "PO number": v.no, "PO date": v.date, "Completion date": v.due, "Warranty": v.warranty, "Vendor document": v.pack, "Our site contact": v.site}), `<button type="button" class="btn small" data-edit="po" data-id="${esc(v.id)}">Edit vendor details</button>`)).join("") + view.docs(),
-    docs: () => box("Project documents", (docErr ? `<p class="warn">${esc(docErr)}</p>` : table(["Document", "Size", "Added", ""], docs.map(d => `<tr><td><button type="button" class="lnk" data-doc="${esc(d.name)}">${esc(docTitle(d.name))}</button></td><td>${d.size ? (d.size < 1048576 ? Math.max(1, Math.round(d.size / 1024)) + " KB" : (d.size / 1048576).toFixed(1) + " MB") : "–"}</td><td>${d.at ? new Date(d.at).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}) : "–"}</td><td class="ed"><div class="bt"><button type="button" class="btn ghost small" data-docsave="${esc(d.name)}">Download</button><button type="button" class="btn ghost small" data-docdel="${esc(d.name)}">Remove</button></div></td></tr>`), "No documents yet. Add the PO copy and the vendor's PDF files here.")) + `<p class="legend"><span>PDF files up to 10 MB. Only the signed-in owner can see them.</span></p>`, `<button type="button" class="btn small" data-docadd>Add PDF</button>`),
+    vendor: () => list("po").map(v => box(esc(v.vendor || "Vendor"), facts({"PO number": v.no, "PO date": v.date, "Completion date": v.due, "Warranty": v.warranty}) + `<p class="note">The phone number, email, GSTIN and PO copy are not kept on this page, because anyone can open it.</p>`, `<button type="button" class="btn small" data-edit="po" data-id="${esc(v.id)}">Edit</button>`)).join(""),
     check: () => { const k = Plant.checks(db), N = {bad: ["Problem", "bad"], warn: ["Check", "warn"], ask: ["Question", ""]}; return box("Open points", k.length ? `<ul class="ck">${["bad", "warn", "ask"].flatMap(l => k.filter(x => x.level === l)).map(x => `<li><span class="pill ${N[x.level][1]}">${N[x.level][0]}</span><p>${esc(x.text)}</p>${x.id ? `<button type="button" class="btn ghost small" data-edit="${x.kind}" data-id="${esc(x.id)}">Open</button>` : ""}</li>`).join("")}</ul>` : "<p>Nothing to check.</p>"); }
   };
   function tiles() {
@@ -298,9 +240,9 @@
   const nameOf = (kind, d) => d.tag || d.name || d.no || d.item || (d.from ? `${d.from} to ${d.to}` : "");
   // One port of a patch panel (cable number first) or of a switch (connected item first).
   function portForm(key, isSw) {
-    if (!can) return showLogin("", () => portForm(key, isSw));
     const i = key.lastIndexOf("|"), no = key.slice(0, i), port = +key.slice(i + 1), box = isSw ? list("switch", x => x.name === no)[0] : list("panel", x => x.no === no)[0]; if (!box) return;
     const ps = (isSw ? swPorts : panelPorts)(box), x = ps[port - 1], cur = x.p || x.r || {}, last = port >= ps.length, mine = p => x.p && p.id === x.p.id;
+    if (!can) return x.p && form("point", x.p.id);
     const devs = list("point", p => mine(p) || (p.cab === box.cab && p.status !== "Not needed" && (isSw || !(p.panel && p.pport)))).sort((a, b) => Net.nat(a.tag, b.tag)), now = p => isSw && !mine(p) && p.sw && p.swport ? ` (now on ${p.sw === no ? "" : p.sw + " "}port ${p.swport})` : "";
     const fCable = `<label class="f">Cable number<input type="text" name="cable" value="${esc(cur.cable)}" autocomplete="off"></label>`, fIp = `<label class="f">IP address<input type="text" name="ip" value="${esc((x.p || {}).ip)}"></label>`;
     const fDev = `<label class="f">${isSw ? "Connected item" : "Device"}<select name="dev"><option value="">${isSw ? "Not in this list" : "Not chosen yet"}</option>${devs.map(p => `<option value="${esc(p.id)}"${mine(p) ? " selected" : ""}>${esc([p.tag, p.type].join(", ") + now(p))}</option>`).join("")}</select></label>`;
@@ -321,14 +263,14 @@
   }
   const QUICK = ["ip", "panel", "pport", "cable"];
   // quick = only the details filled in on site, with a button that goes on to the next device in the list.
-  function quick(id) { if (!can) return showLogin("", () => quick(id)); if (db.point[id]) { form("point", id, null, true); const i = $("fm").elements.ip; i.focus(); i.select(); } }
+  function quick(id) { if (db.point[id]) { form("point", id, null, true); const i = $("fm").elements.ip; i.focus(); i.select(); } }
   function form(kind, id, pre, short) {
     const S = Plant.SCHEMA[kind], cur = id ? db[kind][id] : null, d = {...(cur || pre || {})};
     if (!can) return cur && sheet(nameOf(kind, d), facts(Object.fromEntries(S.fields.filter(f => d[f[0]]).map(f => [f[1], d[f[0]]]))), "");
     const cabs = list("cabinet").map(x => x.no).sort(Net.nat), sel = (k, opts, v) => `<select name="${k}"><option value=""></option>${(v && !opts.includes(v) ? [...opts, v] : opts).map(x => opt(x, v)).join("")}</select>`;
     const net = d.vlan && list("vlan", v => v.no === d.vlan)[0], hint = net && net.subnet ? net.subnet.replace(/\.0\/24$/, ".") + " …" : "", order = short ? [...document.querySelectorAll("#panel [data-quick]")].map(x => x.dataset.quick) : [], nextId = order[order.indexOf(id) + 1] || "";
-    const field = ([k, label, opts, long]) => { const v = Net.t(d[k]); let inp;
-      if (short && !QUICK.includes(k)) return ""; if (k === "cab" || k === "from" || k === "to") inp = sel(k, cabs, v); else if (k === "sw") inp = sel(k, list("switch").map(s => s.name).sort(Net.nat), v); else if (k === "panel") inp = sel(k, list("panel", x => !short || !d.cab || x.cab === d.cab).map(s => s.no).sort(Net.nat), v); else if (opts) inp = sel(k, opts, v);
+    const closed = Plant.CLOSED[kind] || [], field = ([k, label, opts, long]) => { const v = Net.t(d[k]); let inp;
+      if (closed.includes(k) || (short && !QUICK.includes(k))) return ""; if (k === "cab" || k === "from" || k === "to") inp = sel(k, cabs, v); else if (k === "sw") inp = sel(k, list("switch").map(s => s.name).sort(Net.nat), v); else if (k === "panel") inp = sel(k, list("panel", x => !short || !d.cab || x.cab === d.cab).map(s => s.no).sort(Net.nat), v); else if (opts) inp = sel(k, opts, v);
       else if (long) inp = `<textarea name="${k}" rows="2">${esc(v)}</textarea>`; else inp = `<input type="text" name="${k}" value="${esc(v)}"${["pport", "swport", "len", "qty", "got", "done", "ports"].includes(k) ? ' inputmode="decimal"' : ""}${k === "ip" && hint ? ` placeholder="${esc(hint)}"` : ""}>`;
       return `<label class="f${long ? " wide" : ""}">${label}${inp}</label>`; };
     sheet(short ? `${d.tag}: details` : cur ? `Edit ${S.one}: ${nameOf(kind, d)}` : `Add ${S.one}`, `${short ? `<p class="note">${esc([d.type, d.loc, d.cab].filter(Boolean).join(", "))}. The switch port follows the panel port.</p>` : d.ask && !d.answer ? `<p class="warn">${esc(d.ask)}</p>` : ""}<form id="fm"><div class="fg">${(short ? QUICK.map(k => S.fields.find(f => f[0] === k)) : S.fields).map(field).join("")}</div></form><p class="err" id="ferr" role="alert"></p>`, `${short ? `<button type="button" class="btn ghost l" data-edit="point" data-id="${esc(id)}">All details</button>` : cur ? `<button type="button" class="btn ghost l" id="del">Delete</button>` : ""}<button type="button" class="btn ghost" data-close>Cancel</button>${nextId ? `<button class="btn ghost" form="fm" id="sn">Save and next</button>` : ""}<button class="btn" form="fm" id="sv">Save</button>`);
@@ -348,7 +290,7 @@
       let more = []; if (cur) { const p = Plant.planSave(db, kind, id, n); if (p.error) return fail(p.error); more = p.changes.slice(1); }
       if (more.length) { // the new name goes on every record that uses it, all in one step
         $("sv").disabled = true;
-        try { await saveAll([{kind, id, data: n}, ...more], kind, id, cur); if (openCab === cur.no) openCab = n.no; if (openPanel === cur.no) openPanel = n.no; if (openSw === cur.name) openSw = n.name; dlg.close(); render(); toast(DEMO ? "Changed in test mode only" : `Saved. Also changed on ${more.length} other ${more.length > 1 ? "entries" : "entry"}.`); } catch (x) { fail(x.message); }
+        try { await saveAll([{kind, id, data: n}, ...more]); if (openCab === cur.no) openCab = n.no; if (openPanel === cur.no) openPanel = n.no; if (openSw === cur.name) openSw = n.name; dlg.close(); render(); toast(DEMO ? "Changed in test mode only" : `Saved. Also changed on ${more.length} other ${more.length > 1 ? "entries" : "entry"}.`); } catch (x) { fail(x.message); }
         return;
       }
       $("sv").disabled = true; const rec = kind === "point" && n.panel && n.pport && Plant.portRec(db, n.panel, n.pport); if (rec && !n.cable && rec.cable) n.cable = rec.cable; const srec = kind === "point" && n.sw && n.swport && Plant.swRec(db, n.sw, n.swport); if (srec && !n.cable && srec.cable) n.cable = srec.cable;
@@ -377,7 +319,7 @@
     $("doimp").onclick = async e => {
       e.target.disabled = true; let done = 0;
       try {
-        if (DEMO) db = r.db; else { for (let i = 0; i < r.changes.length; i += 200) { const part = r.changes.slice(i, i + 200), {error} = await sb.from(TABLE).upsert(part.map(x => ({site: SITE, kind: x.kind, id: x.id, data: x.data, deleted: false})), {onConflict: "tenant_id,site,kind,id"}); if (error) throw new Error(`Stopped after ${done} entries. Import the same file again to finish.`); done += part.length; } await reload(); }
+        if (DEMO) db = r.db; else { for (let i = 0; i < r.changes.length; i += 200) { const part = r.changes.slice(i, i + 200), ok = await push(part.map(x => ({kind: x.kind, id: x.id, data: x.data, deleted: false})), true).catch(() => null); if (!ok) throw new Error(`Stopped after ${done} entries. Import the same file again to finish.`); done += part.length; } await reload(); }
         dlg.close(); render(); toast(`${r.changes.length} entries imported`);
       } catch (x) { $("ferr").textContent = x.message; e.target.disabled = false; if (!DEMO) await reload().catch(() => {}); }
     };
@@ -390,21 +332,19 @@
 
   /* ---------- Events ---------- */
   const guard = (b, fn) => async () => { b.disabled = true; try { await fn(); } catch (x) { toast(x.message); } b.disabled = false; };
-  $("in").onclick = () => showLogin();
-  $("refresh").onclick = guard($("refresh"), async () => { await reload(); render(); toast("Showing the newest data"); });
+  $("refresh").onclick = guard($("refresh"), async () => { await enter(); toast("Showing the newest data"); });
   $("export").onclick = guard($("export"), exportXl); $("import").onclick = () => $("file").click();
   $("file").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (f) try { await importXl(f); } catch (x) { toast(x.message); } };
-  $("pdf").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; if (!f.length) return; toast("Uploading…"); try { await addDocs(f); } catch (x) { toast(x.message); } };
+
   $("print").onclick = () => { const t = TABS.find(x => x[0] === tab); sheet("Print or save as PDF", `<p>The full document has every tab: the diagram, PO items, cabinets, points and fibre ring.</p>`, `<button type="button" class="btn ghost" id="p1">Only ${esc(t[1])}</button><button type="button" class="btn" id="p2">Full document</button>`); $("p1").onclick = () => printDoc(false); $("p2").onclick = () => printDoc(true); };
-  $("out").onclick = guard($("out"), async () => { if (!DEMO) await sb.auth.signOut({scope: "local"}).catch(() => {}); db = null; stamp = {}; docs = []; tenant = ""; await openPublic(); });
+
+
   dlg.addEventListener("click", e => { if (e.target === dlg && !$("fm")) dlg.close(); });
   document.addEventListener("click", e => {
-    const b = e.target.closest("[data-close],[data-tab],[data-edit],[data-add],[data-cab],[data-group],[data-pp],[data-sp],[data-panel],[data-sw],[data-graph],[data-doc],[data-docsave],[data-docdel],[data-docadd],[data-quick]"); if (!b) return; const s = b.dataset;
+    const b = e.target.closest("[data-close],[data-tab],[data-edit],[data-add],[data-cab],[data-group],[data-pp],[data-sp],[data-panel],[data-sw],[data-graph],[data-quick]"); if (!b) return; const s = b.dataset;
     if ("close" in s) dlg.close(); else if (s.quick) quick(s.quick); else if (s.tab) { if (dlg.open) dlg.close(); show(s.tab); $("t-" + s.tab).focus(); } else if (s.edit) form(s.edit, s.id); else if (s.add) form(s.add, "", s.type && {type: s.type});
     else if (s.panel || s.sw) { if (dlg.open) dlg.close(); const t = s.panel ? "panels" : "switches", stay = tab === t && b.closest(".cabs"); if (s.panel) openPanel = s.panel; else openSw = s.sw; show(t); const x = document.querySelector(".cabs"); if (x && !stay) x.scrollIntoView({block: "start"}); }
     else if ("graph" in s) { graph = !graph; render(); }
-    else if ("docadd" in s) $("pdf").click(); else if (s.docdel) dropDoc(s.docdel);
-    else if (s.doc || s.docsave) { b.disabled = true; openDoc(s.doc || s.docsave, !s.doc).catch(x => toast(x.message)).finally(() => b.disabled = false); }
     else if (s.group) group(s.group); else if (s.pp) portForm(s.pp); else if (s.sp) portForm(s.sp, true);
     else if (s.cab) { if (dlg.open) dlg.close(); const same = tab === "cabs"; openCab = s.cab; show("cabs"); const x = document.querySelector(".cabs"); if (x && !(same && b.closest(".cabs"))) x.scrollIntoView({block: "start"}); }
   });
@@ -423,6 +363,5 @@
   $("main").innerHTML = `<p class="note" style="margin-top:28px">Opening…</p>`;
   const fail = x => { $("main").innerHTML = `<p class="warn" style="margin-top:28px">${esc(x.message)}</p>`; };
   if (DEMO) reload().then(() => { mode(true); render(); }).catch(fail);
-  else if (sessionStorage.getItem(KEY)) enter().catch(() => openPublic().catch(fail));
-  else openPublic().catch(fail);
+  else open().catch(fail);
 })();
