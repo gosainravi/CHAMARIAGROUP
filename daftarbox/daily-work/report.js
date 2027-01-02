@@ -81,7 +81,7 @@ async function loadFeed() {
   feedState = "loading";
   try {
     const ago = n => new Date(Date.now() - n * 864e5).toISOString(), to = ago(-1);
-    const parts = await Promise.all([DWSync.readings([...Object.keys(SRC), "trendmicro_detail"], ago(400), to), DWSync.readings(["commvault_detail", "acronis_detail"], ago(100), to)]);
+    const parts = await Promise.all([DWSync.readings([...Object.keys(SRC), "trendmicro_detail"], ago(400), to), DWSync.readings(["commvault_detail", "acronis_detail", "sonicwall", "fortigate", "ruckus"], ago(100), to)]);
     feed = parts.flatMap(p => p || []).map(local); feedState = "ok";
   } catch (e) { console.error(e); feedState = "bad"; }
   feedAt = Date.now(); later();
@@ -302,6 +302,14 @@ const segbar = q => `<span class="sb">${q.map(([c, n, t]) => `<i class="${c}" st
 const legend = q => `<span class="lg">${q.map(([c, n, t]) => `<span><i class="${c}"></i><b>${n}</b> ${esc(t)}</span>`).join("")}</span>`;
 const glance = x => `<section class="box noprint"><div class="box-h"><h2>All sections</h2></div><div class="box-b">${Object.entries(states(x)).map(([id, q]) => `<button type="button" class="gl" data-jump="${id}"><b>${NAMES[id]}</b>${segbar(q.seg.length ? q.seg : [[q.tone === "ok" ? "ok" : "todo", 1, q.text]])}<small>${esc(q.text)}</small></button>`).join("")}</div></section>`;
 const tabItems = x => Object.entries(states(x)).map(([id, q]) => [id, NAMES[id], q.tone, q.text + ((x.day.seen || {})[id] ? ", seen" : "")]);
+// What the IT portal read by itself from the firewalls and the WiFi controller. It stands beside the check done in person and does not fill it.
+const AUTO = {net:[["fortigate", "FortiGate firewall, office"]], wifi:[["ruckus", "WiFi controller"]], vpn:[["fortigate", "FortiGate firewall, office"], ["sonicwall", "SonicWall firewall, Chairman's Home"]]};
+function autoBox(id, x) {
+  if (!AUTO[id] || !DWSync.online() || feedState !== "ok") return "";
+  const rows = AUTO[id].map(([src, name]) => { const r = reading(src, x.date), old = r ? null : lastReading(src, x.date), st = r ? {ok:"ok", warning:"warn", critical:"bad"}[r.status] || "warn" : "", up = r ? num(r.metrics.uptime_days) : null;
+    return [{v:name, b:1}, r ? pill(st, {ok:"Working", warn:"Check", bad:"Problem"}[st]) : pill("warn", "No reading"), r ? {v:r.summary || "-", s:up === null ? "" : "Running for " + plural(up, "day")} : old ? "Last reading " + nice(old.date) : "No reading in the last 100 days", r ? r.time.slice(0, 5) : "-"]; });
+  return `<section class="box noprint"><div class="box-h"><h2>Read automatically</h2><span class="sub">Beside the check done in person</span></div><div class="box-b"><div class="scroll"><table class="t"><thead><tr><th>System</th><th>Status</th><th>Reading</th><th>Read at</th></tr></thead><tbody>${rows.map(l => `<tr>${l.map(c => cellHtml(c)).join("")}</tr>`).join("")}</tbody></table></div></div></section>`;
+}
 function picture(id, x, form) {
   const {s, cfg, day, date} = x, q = states(x)[id], c1 = "var(--c1)", c2 = "var(--c2)"; if (!q) return "";
   const last = n => Array.from({length:n}, (_, i) => add(date, i - n + 1)), row_ = (name, b) => `<div class="vr"><span>${esc(name)}</span>${b}</div>`;
@@ -326,7 +334,7 @@ function picture(id, x, form) {
   if (id === "ac" && x.acStored) charts = bars({title:"Storage by user", sub:"OneDrive and mailbox together", wide:1, rows:[...new Map(x.acStored.rows.map(u => [u.u, u.total])).entries()].filter(u => u[1]).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({name, n, text:DR.size(n)})), none:"No sizes in this reading."});
   if (form === "paper") return (more ? `<div class="pv">${more}</div>` : "") + (charts ? `<div class="charts">${charts}</div>` : "");
   const top_ = q.seg.length ? segbar(q.seg) + legend(q.seg) : "";
-  return `<div class="noprint">${top_ || more ? `<section class="box viz"><div class="box-b">${top_}${more}</div></section>` : ""}${charts ? `<div class="charts">${charts}</div>` : ""}</div>`;
+  return `<div class="noprint">${top_ || more ? `<section class="box viz"><div class="box-b">${top_}${more}</div></section>` : ""}${charts ? `<div class="charts">${charts}</div>` : ""}</div>` + autoBox(id, x);
 }
 
 /* ---------- The printed report (PDF). It has its own layout: a summary page with rings, then one part after the other ---------- */
