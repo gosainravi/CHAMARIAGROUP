@@ -13,9 +13,9 @@
   const DEMO = ["localhost", "127.0.0.1"].includes(location.hostname) && new URLSearchParams(location.search).has("demo");
   const $ = id => document.getElementById(id), esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const COLOR = {"CCTV": "cctv", "ANPR camera": "cctv", "WiFi": "wifi", "LAN point": "data", "Access control": "lock", "Attendance": "att", "Printer": "data", "Other": "other"};
-  const TABS = [["diagram", "Diagram", "Network diagram"], ["po", "PO items", "PO items"], ["cabs", "Cabinets", "Cabinets and ports"], ["cctv", "CCTV", "CCTV cameras"], ["wifi", "WiFi", "WiFi access points"], ["lan", "LAN points", "LAN points and printers"], ["access", "Access and attendance", "Access control and attendance"], ["panels", "Patch panels", "Patch panels"], ["switches", "Switches", "Switches"], ["liu", "LIU", "LIU (fibre boxes)"], ["fibre", "Fibre ring", "Fibre ring"], ["equip", "Equipment", "Firewall, recorders and IP-PBX"], ["ip", "IP and VLAN", "IP addresses, VLANs and internet"], ["ready", "Site readiness", "Site readiness"], ["check", "To check", "To check"]];
+  const TABS = [["diagram", "Diagram", "Network diagram"], ["po", "PO items", "PO items"], ["cabs", "Cabinets", "Cabinets and ports"], ["cctv", "CCTV", "CCTV cameras"], ["wifi", "WiFi", "WiFi access points"], ["lan", "LAN points", "LAN points and printers"], ["access", "Access and attendance", "Access control and attendance"], ["panels", "Patch panels", "Patch panels"], ["switches", "Switches", "Switches"], ["liu", "LIU", "LIU (fibre boxes)"], ["fibre", "Fibre ring", "Fibre ring"], ["equip", "Equipment", "Firewall, recorders and IP-PBX"], ["ip", "IP and VLAN", "IP addresses, VLANs and internet"], ["docs", "Documents", "Documents"], ["ready", "Site readiness", "Site readiness"], ["check", "To check", "To check"]];
   const OPEN = ["diagram", "po", "cabs", "cctv", "wifi", "lan", "access", "panels", "switches", "liu", "fibre", "equip"]; // tabs without sign-in
-  let sb = null, db = null, stamp = {}, tab = "diagram", q = "", fCab = "", fStatus = "", openCab = "", openPanel = "", openSw = "", graph = true, can = false;
+  let sb = null, db = null, stamp = {}, tab = "diagram", q = "", fCab = "", fStatus = "", openCab = "", openPanel = "", openSw = "", graph = true, can = false, tenant = "", docs = [], docErr = "";
   const tabs = () => TABS.filter(x => can || OPEN.includes(x[0]));
 
   const load = ([src, integrity]) => new Promise((ok, no) => { const s = Object.assign(document.createElement("script"), {src, integrity, crossOrigin: "anonymous", onload: ok, onerror: () => { s.remove(); no(new Error("A needed file did not load. Check the internet connection and try again.")); }}); document.head.append(s); });
@@ -37,10 +37,45 @@
   }
   async function enter() {
     const {data: {session}} = await (await client()).auth.getSession(); if (!session) throw new Error("Please sign in again.");
-    const {data, error} = await sb.from("profiles").select("role,approved").eq("id", session.user.id).maybeSingle();
+    const {data, error} = await sb.from("profiles").select("role,approved,tenant_id").eq("id", session.user.id).maybeSingle();
     if (error) throw new Error("The account could not be checked. Try again.");
     if (!data || !data.approved || data.role !== "owner") { await sb.auth.signOut({scope: "local"}); throw new Error("This account cannot edit this page."); }
-    await reload(); mode(true); render();
+    tenant = data.tenant_id; await reload(); mode(true); render();
+  }
+
+  /* ---------- Documents ---------- */
+  // Private PDF files. They open only with the owner's sign-in and have no public address.
+  const DOCS = "network-docs", DOCMAX = 10 * 1024 * 1024, folder = () => `${tenant}/${SITE}`, store = () => sb.storage.from(DOCS), docTitle = n => n.replace(/\.pdf$/i, "");
+  async function loadDocs() {
+    if (DEMO) return; docErr = "";
+    const {data, error} = await store().list(folder(), {limit: 200, sortBy: {column: "name", order: "asc"}});
+    if (error) { docs = []; docErr = "The documents could not be loaded. Use Refresh to try again."; return; }
+    docs = data.filter(f => /\.pdf$/i.test(f.name)).map(f => ({name: f.name, size: (f.metadata || {}).size || 0, at: f.created_at}));
+  }
+  async function addDocs(files) {
+    let n = 0; const bad = [];
+    for (const f of files) {
+      const name = docTitle(f.name).normalize("NFKD").replace(/[^\w !().,&+-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 140) + ".pdf";
+      if (!/\.pdf$/i.test(f.name) || name === ".pdf") { bad.push(`${f.name} is not a PDF.`); continue; }
+      if (f.size > DOCMAX) { bad.push(`${f.name} is larger than 10 MB.`); continue; }
+      if (docs.some(d => d.name.toLowerCase() === name.toLowerCase())) { bad.push(`${docTitle(name)} is already in the list. Remove the old one first.`); continue; }
+      if (DEMO) docs.push({name, size: f.size, at: new Date().toISOString(), blob: f});
+      else { const {error} = await store().upload(`${folder()}/${name}`, f, {contentType: "application/pdf"}); if (error) { bad.push(`${f.name} was not saved. Check the internet connection and try again.`); continue; } }
+      n++;
+    }
+    if (n) await loadDocs(); render(); toast([n ? `${n} ${n > 1 ? "documents" : "document"} ${DEMO ? "added in test mode only" : "saved"}.` : "", ...bad].filter(Boolean).join(" "));
+  }
+  async function openDoc(name, asFile) {
+    const w = asFile ? null : window.open("", "_blank"); // opened first, so the browser does not block it
+    try {
+      let blob = (docs.find(d => d.name === name) || {}).blob;
+      if (!blob) { const {data, error} = await store().download(`${folder()}/${name}`); if (error) throw new Error("The document could not be opened. Try again."); blob = data; }
+      const u = URL.createObjectURL(blob); if (w) w.location = u; else Object.assign(document.createElement("a"), {href: u, download: name}).click(); setTimeout(() => URL.revokeObjectURL(u), 6e5);
+    } catch (x) { if (w) w.close(); throw x; }
+  }
+  function dropDoc(name) {
+    sheet("Remove document", `<p>Remove <b>${esc(docTitle(name))}</b> from this page? It cannot be brought back.</p><p class="err" id="derr" role="alert"></p>`, `<button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn" id="ddel">Remove</button>`);
+    $("ddel").onclick = async e => { e.target.disabled = true; try { if (DEMO) docs = docs.filter(d => d.name !== name); else { const {data, error} = await store().remove([`${folder()}/${name}`]); if (error || !data.length) throw new Error("The document was not removed. Try again."); await loadDocs(); } dlg.close(); render(); toast("Document removed"); } catch (x) { $("derr").textContent = x.message; e.target.disabled = false; } };
   }
   async function reload() {
     if (DEMO) { if (!db) { const r = await fetch("../network-data/chhata-seed.json").catch(() => null); db = {...empty(), ...(r && r.ok ? await r.json() : {})}; } return; }
@@ -51,7 +86,7 @@
       for (const r of data) { if (!next[r.kind]) continue; next[r.kind][r.id] = r.data; st[r.kind + "|" + r.id] = r.updated_at; }
       if (data.length < 1000) break;
     }
-    db = next; stamp = st;
+    db = next; stamp = st; await loadDocs();
   }
   async function save(kind, id, data, deleted = false) {
     if (!can) throw new Error("Sign in to make changes.");
@@ -225,6 +260,7 @@
     ip: all => { const dev = [...list("equip", x => x.type !== "LIU").map(x => ({...x, k: "equip", n: x.name})), ...list("switch").map(x => ({...x, k: "switch", n: x.name, type: "Switch"})), ...list("point", p => p.type !== "LAN point").map(x => ({...x, k: "point", n: x.tag}))], rows = dev.filter(d => match(d, all)).sort((a, b) => (Net.ipRange(a.ip) || [1e12])[0] - (Net.ipRange(b.ip) || [1e12])[0]), have = dev.filter(d => d.ip).length;
       return `${all ? "" : bar(`${have} of ${dev.length} have an IP`)}${box("IP addresses", table(["IP address", "Device", "Type", "Cabinet", "VLAN", "MAC address", "Model"], rows.map(d => `<tr><td class="m">${d.ip ? esc(d.ip) : '<span class="missing">Not filled</span>'}</td><td>${link(d.k, d.id, d.n)}</td><td>${c(d.type)}</td><td>${cabLink(d.cab)}</td><td>${c(d.vlan)}</td><td class="m">${c(d.mac)}</td><td>${c(d.model)}</td></tr>`), "Nothing matches."))}${box("VLANs", table(["VLAN", "Name", "Subnet", "Gateway", "WiFi name", "Access", "Remarks"], list("vlan").sort((a, b) => Net.nat(a.no, b.no)).map(v => `<tr><td>${link("vlan", v.id, v.no)}</td><td>${c(v.name)}</td><td class="m">${c(v.subnet)}</td><td class="m">${c(v.gateway)}</td><td>${c(v.ssid)}</td><td>${c(v.access)}</td><td>${c(v.remarks)}</td></tr>`), "The VLAN plan is not added yet."), addBtn("vlan", "Add VLAN"))}${box("Internet", table(["Line", "Type", "Speed", "Public IP", "Firewall port", "Support", "Status"], list("line").map(l => `<tr><td>${link("line", l.id, l.name)}</td><td>${c(l.type)}</td><td>${c(l.speed)}</td><td class="m">${c(l.pubip)}</td><td>${c(l.wan)}</td><td>${c(l.support)}</td><td>${pill(l.status)}</td></tr>`), "No internet line added yet."), addBtn("line", "Add internet line"))}`; },
     ready: () => { const r = list("ready").sort((a, b) => Net.nat(a.sno, b.sno)); return box("Before the vendor starts work", `<p class="note">${r.filter(x => x.status === "Ready").length} of ${r.length} are ready.</p>` + table(["S.No.", "Item", "Who", "Needed by", "Status", "Checked on", "Remarks"], r.map(x => `<tr><td class="num">${c(x.sno)}</td><td>${link("ready", x.id, x.item)}</td><td>${c(x.who)}</td><td>${c(x.due)}</td><td>${x.status ? pill(x.status) : '<span class="missing">Not checked</span>'}</td><td>${c(x.on)}</td><td>${c(x.remarks)}</td></tr>`), "Nothing added yet."), addBtn("ready", "Add item")); },
+    docs: () => box("Project documents", (docErr ? `<p class="warn">${esc(docErr)}</p>` : table(["Document", "Size", "Added", ""], docs.map(d => `<tr><td><button type="button" class="lnk" data-doc="${esc(d.name)}">${esc(docTitle(d.name))}</button></td><td>${d.size ? (d.size < 1048576 ? Math.max(1, Math.round(d.size / 1024)) + " KB" : (d.size / 1048576).toFixed(1) + " MB") : "–"}</td><td>${d.at ? new Date(d.at).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}) : "–"}</td><td class="ed"><div class="bt"><button type="button" class="btn ghost small" data-docsave="${esc(d.name)}">Download</button><button type="button" class="btn ghost small" data-docdel="${esc(d.name)}">Remove</button></div></td></tr>`), "No documents yet. Add the PO copy and the vendor's PDF files here.")) + `<p class="legend"><span>PDF files up to 10 MB. Only the signed-in owner can see them.</span></p>`, `<button type="button" class="btn small" data-docadd>Add PDF</button>`),
     check: () => { const k = Plant.checks(db), N = {bad: ["Problem", "bad"], warn: ["Check", "warn"], ask: ["Question", ""]}; return box("Open points", k.length ? `<ul class="ck">${["bad", "warn", "ask"].flatMap(l => k.filter(x => x.level === l)).map(x => `<li><span class="pill ${N[x.level][1]}">${N[x.level][0]}</span><p>${esc(x.text)}</p>${x.id ? `<button type="button" class="btn ghost small" data-edit="${x.kind}" data-id="${esc(x.id)}">Open</button>` : ""}</li>`).join("")}</ul>` : "<p>Nothing to check.</p>"); }
   };
   function tiles() {
@@ -307,14 +343,17 @@
   $("refresh").onclick = guard($("refresh"), async () => { await reload(); render(); toast("Showing the newest data"); });
   $("export").onclick = guard($("export"), exportXl); $("import").onclick = () => $("file").click();
   $("file").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (f) try { await importXl(f); } catch (x) { toast(x.message); } };
+  $("pdf").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; if (!f.length) return; toast("Uploading…"); try { await addDocs(f); } catch (x) { toast(x.message); } };
   $("print").onclick = () => { const t = TABS.find(x => x[0] === tab); sheet("Print or save as PDF", `<p>The full document has every tab: the diagram, PO items, cabinets, points and fibre ring.</p>`, `<button type="button" class="btn ghost" id="p1">Only ${esc(t[1])}</button><button type="button" class="btn" id="p2">Full document</button>`); $("p1").onclick = () => printDoc(false); $("p2").onclick = () => printDoc(true); };
-  $("out").onclick = guard($("out"), async () => { if (!DEMO) await sb.auth.signOut({scope: "local"}).catch(() => {}); db = null; stamp = {}; await openPublic(); });
+  $("out").onclick = guard($("out"), async () => { if (!DEMO) await sb.auth.signOut({scope: "local"}).catch(() => {}); db = null; stamp = {}; docs = []; tenant = ""; await openPublic(); });
   dlg.addEventListener("click", e => { if (e.target === dlg && !$("fm")) dlg.close(); });
   document.addEventListener("click", e => {
-    const b = e.target.closest("[data-close],[data-tab],[data-edit],[data-add],[data-cab],[data-group],[data-port],[data-panel],[data-sw],[data-graph]"); if (!b) return; const s = b.dataset;
+    const b = e.target.closest("[data-close],[data-tab],[data-edit],[data-add],[data-cab],[data-group],[data-port],[data-panel],[data-sw],[data-graph],[data-doc],[data-docsave],[data-docdel],[data-docadd]"); if (!b) return; const s = b.dataset;
     if ("close" in s) dlg.close(); else if (s.tab) { if (dlg.open) dlg.close(); show(s.tab); $("t-" + s.tab).focus(); } else if (s.edit) form(s.edit, s.id); else if (s.add) form(s.add, "", s.type && {type: s.type});
     else if (s.panel || s.sw) { if (dlg.open) dlg.close(); const t = s.panel ? "panels" : "switches", stay = tab === t && b.closest(".cabs"); if (s.panel) openPanel = s.panel; else openSw = s.sw; show(t); const x = document.querySelector(".cabs"); if (x && !stay) x.scrollIntoView({block: "start"}); }
     else if ("graph" in s) { graph = !graph; render(); }
+    else if ("docadd" in s) $("pdf").click(); else if (s.docdel) dropDoc(s.docdel);
+    else if (s.doc || s.docsave) { b.disabled = true; openDoc(s.doc || s.docsave, !s.doc).catch(x => toast(x.message)).finally(() => b.disabled = false); }
     else if (s.group) group(s.group); else if (s.port) { const [cab, panel, pport] = s.port.split("|"); form("point", "", {cab, panel, pport}); }
     else if (s.cab) { if (dlg.open) dlg.close(); const same = tab === "cabs"; openCab = s.cab; show("cabs"); const x = document.querySelector(".cabs"); if (x && !(same && b.closest(".cabs"))) x.scrollIntoView({block: "start"}); }
   });
