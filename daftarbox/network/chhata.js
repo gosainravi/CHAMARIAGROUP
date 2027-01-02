@@ -178,7 +178,7 @@
   }
   function render() {
     if (!db) return; const todo = can ? Plant.checks(db).length : 0, t = TABS.find(x => x[0] === tab);
-    $("main").innerHTML = `<div class="ph"><div><h1>Chhata Plant Network</h1><p>Every cabinet, cable and device of the Chhata plant.${DEMO ? " Test mode: changes are not saved." : ""}</p></div></div>${tiles()}
+    $("main").innerHTML = `<div class="ph"><div><h1>Evolvepack IT Project</h1><p>Every cabinet, cable and device of the Evolvepack plant.${DEMO ? " Test mode: changes are not saved." : ""}</p></div></div>${tiles()}
       <div class="tabs" role="tablist">${tabs().map(([id, n]) => `<button type="button" role="tab" id="t-${id}" data-tab="${id}" aria-selected="${id === tab}" aria-controls="panel" tabindex="${id === tab ? 0 : -1}">${n}${id === "check" && todo ? `<span class="n">${todo}</span>` : ""}</button>`).join("")}</div>
       <div class="sec" id="panel" role="tabpanel" aria-labelledby="t-${tab}"><h2>${t[2]}</h2>${view[tab]()}</div>`;
     const dia = document.querySelector(".dia:not(.wide)"); if (dia) dia.scrollLeft = (dia.scrollWidth - dia.clientWidth) / 2;
@@ -225,7 +225,7 @@
   async function exportXl() {
     if (!window.XLSX) await load(XL); const wb = XLSX.utils.book_new();
     for (const s of Plant.toSheets(db)) { if (!can && s.rows.length < 2) continue; const keep = s.rows[0].map((_, i) => can || s.rows.slice(1).some(r => r[i])), rows = s.rows.map(r => r.filter((_, i) => keep[i])), ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = rows[0].map((h, i) => ({wch: Math.min(48, Math.max(h.length + 2, ...rows.slice(1).map(r => String(r[i] || "").length + 1)))})); ws["!autofilter"] = {ref: ws["!ref"]}; XLSX.utils.book_append_sheet(wb, ws, s.name); }
-    const d = new Date(), p = n => String(n).padStart(2, "0"); XLSX.writeFile(wb, `Chhata-Plant-Network-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`);
+    const d = new Date(), p = n => String(n).padStart(2, "0"); XLSX.writeFile(wb, `Evolvepack-IT-Project-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`);
   }
   async function importXl(file) {
     if (!window.XLSX) await load(XL); let wb; try { wb = XLSX.read(await file.arrayBuffer()); } catch { throw new Error("This file could not be read. Choose an Excel file."); }
